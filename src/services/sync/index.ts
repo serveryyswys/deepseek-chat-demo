@@ -356,18 +356,33 @@ export const flushDeletes = (): Promise<void> => {
 }
 
 const run = async (config: S3Config): Promise<void> => {
-  /** 中途改了连接参数（桶名、密钥、前缀等）就不再继续，等下一轮用新配置重来 */
-  const disconnected = (): boolean => !sameConfig(syncConfig(), config)
-  const halt = (): void => {
-    useSyncStatus.setState({ syncing: false, phase: null, done: 0, total: 0, error: null })
+  /** 连接参数里被改动的字段名，仅用于提示，不含具体值 */
+  const configDiff = (): string[] => {
+    const next = syncConfig()
+    if (!next) {
+      return ['<配置不完整>']
+    }
+    return (Object.keys(config) as (keyof S3Config)[]).filter((key) => config[key] !== next[key])
+  }
+  const halt = (error: string | null = null): void => {
+    useSyncStatus.setState({ syncing: false, phase: null, done: 0, total: 0, error })
+  }
+  /** 写操作前确认连接参数没被改：改了立即停，等下一轮用新配置 */
+  const changed = (): boolean => {
+    if (sameConfig(syncConfig(), config)) {
+      return false
+    }
+    const fields = configDiff()
+    console.warn('[sync] 连接信息已变更，本轮同步停止', fields)
+    halt(`连接信息已变更，本轮同步已停止（${fields.join('/') || '配置不完整'}）`)
+    return true
   }
   useSyncStatus.setState({ syncing: true, error: null, phase: null, done: 0, total: 0 })
   try {
     const me = deviceId()
     let local = await loadAllSessions()
     const first = await readRemote(config)
-    if (disconnected()) {
-      halt()
+    if (changed()) {
       return
     }
 
@@ -409,8 +424,7 @@ const run = async (config: S3Config): Promise<void> => {
     report('push', 0, pushTotal)
     let pushed = 0
     for (const session of resolution.upload) {
-      if (disconnected()) {
-        halt()
+      if (changed()) {
         return
       }
       await putObject(
@@ -422,19 +436,16 @@ const run = async (config: S3Config): Promise<void> => {
       pushed += 1
       report('push', pushed, pushTotal)
     }
-    if (disconnected()) {
-      halt()
+    if (changed()) {
       return
     }
     report('push', pushTotal, pushTotal)
-    await pushFiles(config, local, first.files, disconnected)
-    if (disconnected()) {
-      halt()
+    await pushFiles(config, local, first.files, changed)
+    if (changed()) {
       return
     }
     await flushDeletes()
-    if (disconnected()) {
-      halt()
+    if (changed()) {
       return
     }
 
@@ -469,10 +480,6 @@ const run = async (config: S3Config): Promise<void> => {
     report('download', 0, total)
     let done = 0
     for (const item of pullList) {
-      if (disconnected()) {
-        halt()
-        return
-      }
       const blob = await getObject(
         config,
         `${config.prefix}${DEVICES}${item.owner}/${SESSIONS}${item.id}.json`
@@ -509,8 +516,7 @@ const run = async (config: S3Config): Promise<void> => {
         entries.set(item.id, { id: session.id, updatedAt: session.updatedAt, owner: item.owner })
       }
     }
-    if (disconnected()) {
-      halt()
+    if (changed()) {
       return
     }
     const manifest: Manifest = {
@@ -553,10 +559,6 @@ const run = async (config: S3Config): Promise<void> => {
       report('download', done, total)
       const absent: string[] = []
       for (const id of missing) {
-        if (disconnected()) {
-          halt()
-          return
-        }
         const blob = await getObject(config, `${config.prefix}${FILES}${id}`)
         if (blob) {
           await saveFiles([{ id, blob }])
