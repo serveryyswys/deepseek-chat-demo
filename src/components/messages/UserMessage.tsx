@@ -404,15 +404,12 @@ export const UserMessage = memo(function UserMessage({
             }}
           />
           <div className={styles.editorActions}>
-            <div className={styles.editorPicker}>{extensionsEnabled ? <ModelPicker /> : null}</div>
-            <div className={styles.editorButtons}>
-              <Button size="s" variant="outlined" onClick={closeEditor}>
-                {t('cancel')}
-              </Button>
-              <Button size="s" disabled={!canSend} onClick={sendEdit}>
-                {t('send')}
-              </Button>
-            </div>
+            <Button size="s" variant="outlined" onClick={closeEditor}>
+              {t('cancel')}
+            </Button>
+            <Button size="s" disabled={!canSend} onClick={sendEdit}>
+              {t('send')}
+            </Button>
           </div>
         </div>
       ) : (
