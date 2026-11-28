@@ -5,7 +5,7 @@ import { showToast } from '../../components/base/toastState.js'
 import { translate } from '../../i18n/index.js'
 import { ApiError, streamMessage } from '../api/client.js'
 import type { ChatModel, CreateMessageRequest, MessageParam, MessageUsage } from '../api/types.js'
-import { markBalanceInsufficient } from '../balance.js'
+import { markBalanceInsufficient, refreshBalance } from '../balance.js'
 import { addUsage, mergeUsage, sumUsage } from '../budget.js'
 import {
   classifyApiError,
@@ -1523,6 +1523,8 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
     const usage = sumUsage(billedTotal, billed)
     if (usage) {
       addUsage(usage, reply.model ?? initial.model ?? MODEL)
+      // 本轮已按用量计费，余额随之变化，立即复查一次
+      refreshBalance()
     }
     // 回答正常结束后生成「猜你想问」，只取最近几轮并截断
     if (reply.status === 'done' && useSettings.getState().suggestionsEnabled) {

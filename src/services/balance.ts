@@ -3,10 +3,10 @@ import { create } from 'zustand'
 import { fetchBalance } from './api/balance.js'
 import { useSettings } from './settings.js'
 
-/** 余额轮询间隔：一次 GET，成本可忽略 */
-export const BALANCE_POLL_INTERVAL = 60_000
+/** 余额轮询间隔：与官网一致，20 秒一次 */
+export const BALANCE_POLL_INTERVAL = 20_000
 /** 切回页面时距上次检查超过该时间才立刻重查，避免来回切页频繁请求 */
-const REFRESH_ON_VISIBLE_AFTER = 30_000
+const REFRESH_ON_VISIBLE_AFTER = 10_000
 
 export type BalanceStatus = 'idle' | 'checking' | 'ok' | 'insufficient' | 'error'
 
@@ -66,6 +66,14 @@ export const markBalanceInsufficient = () => {
   useBalance.setState({ status: 'insufficient', checkedAt: Date.now() })
 }
 
+/** 一轮请求结束后立刻复查余额：用量会改变余额，不必等下一次轮询 */
+export const refreshBalance = () => {
+  const { apiKey } = useSettings.getState()
+  if (apiKey) {
+    void useBalance.getState().check(apiKey)
+  }
+}
+
 /** 应用内唯一的余额轮询入口：Key 变化时立刻重查，之后按固定间隔轮询 */
 export const useBalancePolling = () => {
   const apiKey = useSettings((state) => state.apiKey)
@@ -78,13 +86,14 @@ export const useBalancePolling = () => {
       return
     }
     let stopped = false
+    // 打开或刷新页面先查一次，不因标签页在后台而跳过
+    void check(apiKey)
     const run = () => {
       if (stopped || document.visibilityState !== 'visible') {
         return
       }
       void check(apiKey)
     }
-    run()
     const timer = window.setInterval(run, BALANCE_POLL_INTERVAL)
     const onVisibilityChange = () => {
       if (stopped || document.visibilityState !== 'visible') {
