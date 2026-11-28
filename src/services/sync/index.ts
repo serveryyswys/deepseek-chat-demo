@@ -572,34 +572,71 @@ const run = async (config: S3Config): Promise<void> => {
       }
       recover.push({ id, owner: info.owner })
     }
-    const pullList = [...pulled.pull, ...recover]
+    const pullList: { id: string; owner: string }[] = []
+    const queued = new Set<string>()
+    const addPull = (id: string, owner: string) => {
+      if (!queued.has(id)) {
+        queued.add(id)
+        pullList.push({ id, owner })
+      }
+    }
+    for (const item of pulled.pull) {
+      addPull(item.id, item.owner)
+    }
+    for (const item of recover) {
+      addPull(item.id, item.owner)
+    }
+    // 恢复模式不看时间戳，云端有的会话对象一律重拉一遍
+    if (restore) {
+      for (const [id, info] of second.sessions) {
+        addPull(id, info.owner)
+      }
+    }
 
     let total = pullList.length
     report('download', 0, total)
     let done = 0
     const restored: string[] = []
-    await runPool(pullList, concurrency, async (item) => {
-      const blob = await getObject(
-        config,
-        `${config.prefix}${DEVICES}${item.owner}/${SESSIONS}${item.id}.json`
-      )
-      if (blob) {
-        try {
-          const payload = JSON.parse(await blob.text()) as { session?: unknown }
-          const session = payload.session as Session | undefined
-          if (session?.id) {
-            await saveSessions([session])
-            if (restore) {
-              restored.push(session.id)
+    const pull = async (list: { id: string; owner: string }[]): Promise<void> => {
+      await runPool(list, concurrency, async (item) => {
+        const blob = await getObject(
+          config,
+          `${config.prefix}${DEVICES}${item.owner}/${SESSIONS}${item.id}.json`
+        )
+        if (blob) {
+          try {
+            const payload = JSON.parse(await blob.text()) as { session?: unknown }
+            const session = payload.session as Session | undefined
+            if (session?.id) {
+              await saveSessions([session])
+              if (restore) {
+                restored.push(session.id)
+              }
             }
+          } catch {
+            // 单个会话损坏不影响其他会话
           }
-        } catch {
-          // 单个会话损坏不影响其他会话
         }
+        done += 1
+        report('download', done, total)
+      })
+    }
+    await pull(pullList)
+
+    // 拉完核对一遍：该有的会话没落地就再补一次，仍失败就明确提示，而不是当作已完成
+    let pullFailed = 0
+    if (pullList.length) {
+      const present = new Set((await loadAllSessions()).map((session) => session.id))
+      const missing = pullList.filter((item) => !present.has(item.id))
+      if (missing.length) {
+        done = 0
+        total = missing.length
+        report('download', 0, total)
+        await pull(missing)
+        const after = new Set((await loadAllSessions()).map((session) => session.id))
+        pullFailed = missing.filter((item) => !after.has(item.id)).length
       }
-      done += 1
-      report('download', done, total)
-    })
+    }
 
     // 恢复模式下云端内容已经落地：本机的删除记录与待发指令不再适用于这些会话
     if (restored.length) {
@@ -692,7 +729,8 @@ const run = async (config: S3Config): Promise<void> => {
       done: 0,
       total: 0,
       lastSyncAt: Date.now(),
-      error: null,
+      // 有会话没拉到就说清楚，下一次同步会继续补
+      error: pullFailed > 0 ? `有 ${pullFailed} 个会话未拉取成功，下次同步会重试` : null,
     })
   } catch (error) {
     useSyncStatus.setState({

@@ -381,30 +381,54 @@ export type S3Object = { key: string; lastModified: number }
 export const listObjects = async (config: S3Config, prefix: string): Promise<S3Object[]> => {
   const objects: S3Object[] = []
   let token: string | null = null
-  do {
+  /** 服务端截断了却没给令牌时，用 start-after 从上一页末尾继续 */
+  let startAfter: string | null = null
+  let more = true
+  while (more) {
     const response = await send(config, 'GET', '', {
       query: {
         'list-type': '2',
         prefix,
         ...(token ? { 'continuation-token': token } : {}),
+        ...(startAfter ? { 'start-after': startAfter } : {}),
       },
     })
     if (!response.ok) {
       throw new Error(await describe('LIST', response))
     }
     const xml = xmlRoot(new DOMParser().parseFromString(await response.text(), 'application/xml'))
+    const keys: string[] = []
     for (const entry of Array.from(xml.querySelectorAll('Contents'))) {
       const key = entry.querySelector('Key')?.textContent
       if (!key) {
         continue
       }
+      keys.push(key)
       const modified = entry.querySelector('LastModified')?.textContent ?? ''
       objects.push({ key, lastModified: Date.parse(modified) || 0 })
     }
-    token =
-      xml.querySelector('IsTruncated')?.textContent === 'true'
-        ? (xml.querySelector('NextContinuationToken')?.textContent ?? null)
-        : null
-  } while (token)
+    const truncated = xml.querySelector('IsTruncated')?.textContent?.trim() === 'true'
+    const next =
+      xml.querySelector('NextContinuationToken')?.textContent?.trim() ||
+      xml.querySelector('NextMarker')?.textContent?.trim() ||
+      null
+    if (!truncated) {
+      more = false
+      break
+    }
+    if (next) {
+      token = next
+      startAfter = null
+      continue
+    }
+    // 有些兼容实现只标 IsTruncated 不给令牌：按最后一页的最后一个键继续，翻不动就停
+    const last = keys[keys.length - 1]
+    if (!last || last === startAfter) {
+      more = false
+      break
+    }
+    startAfter = last
+    token = null
+  }
   return objects
 }

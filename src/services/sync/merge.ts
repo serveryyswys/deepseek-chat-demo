@@ -169,12 +169,10 @@ export const resolveSessions = (
     const localAt = localSession?.updatedAt ?? 0
     const remoteAt = remote?.updatedAt ?? 0
     if (mode === 'restore') {
-      // 只拉取：云端有就以云端为准，时间相同视为已经是同一份，避免每轮重复下载
+      // 只拉取：云端有就以云端为准，不看时间戳，保证真正全量重拉
       if (remote) {
         entries.push({ id, updatedAt: remoteAt, owner: remote.owner })
-        if (!localSession || localAt !== remoteAt) {
-          pull.push({ id, owner: remote.owner })
-        }
+        pull.push({ id, owner: remote.owner })
       }
       continue
     }
