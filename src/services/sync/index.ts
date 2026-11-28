@@ -28,7 +28,8 @@ import {
   type Manifest,
   type Tombstones,
 } from './merge.js'
-import { getObject, listObjects, putObject, type S3Config } from './s3.js'
+import { getObject, listObjects, putObject, putObjectChunked, type S3Config } from './s3.js'
+import { runPool } from '../../utils/pool.js'
 import { readTombstones, setTombstoneListener, writeTombstones } from './tombstones.js'
 
 /**
@@ -128,8 +129,6 @@ type Remote = {
   files: Set<string>
   /** 云端的所有会话内容对象：清单丢失或坏掉时靠它把会话找回来 */
   sessions: Map<string, RemoteSession>
-  /** 这次列表拿到的对象总数，用于诊断 */
-  objects: number
   /** 清单与指令的解析缓存：拉取阶段对未变化的对象直接复用 */
   manifestsByKey: Map<string, { lastModified: number; manifest: Manifest }>
   deletesByKey: Map<string, { lastModified: number; deletes: { id: string; at: number }[] }>
@@ -254,16 +253,7 @@ const readRemote = async (config: S3Config, reuse?: Remote): Promise<Remote> => 
       sessions.set(id, { owner: parts[0], lastModified: object.lastModified })
     }
   }
-  return {
-    manifests,
-    deletes,
-    legacy,
-    files,
-    sessions,
-    objects: objects.length,
-    manifestsByKey,
-    deletesByKey,
-  }
+  return { manifests, deletes, legacy, files, sessions, manifestsByKey, deletesByKey }
 }
 
 /** 连接参数是否一致：中途被改动时本轮立即停下，避免把旧配置的写入混进新目标 */
@@ -287,6 +277,7 @@ const pushFiles = async (
   config: S3Config,
   sessions: Session[],
   existing: Set<string>,
+  concurrency: number,
   disconnected: () => boolean
 ): Promise<void> => {
   const pending: string[] = []
@@ -300,23 +291,24 @@ const pushFiles = async (
   }
   report('files', 0, pending.length)
   let done = 0
-  for (const id of pending) {
+  await runPool(pending, concurrency, async (id) => {
     if (disconnected()) {
       return
     }
     const blob = await loadFile(id)
     if (blob) {
-      await putObject(
+      await putObjectChunked(
         config,
         `${config.prefix}${FILES}${id}`,
         blob,
-        blob.type || 'application/octet-stream'
+        blob.type || 'application/octet-stream',
+        concurrency
       )
       existing.add(id)
     }
     done += 1
     report('files', done, pending.length)
-  }
+  })
 }
 
 /** 扫描本地缺哪些附件，避免重复下载 */
@@ -367,6 +359,7 @@ export const flushDeletes = (): Promise<void> => {
 }
 
 const run = async (config: S3Config): Promise<void> => {
+  const concurrency = useSettings.getState().syncConcurrency
   /** 连接参数里被改动的字段名，仅用于提示，不含具体值 */
   const configDiff = (): string[] => {
     const next = syncConfig()
@@ -384,7 +377,6 @@ const run = async (config: S3Config): Promise<void> => {
       return false
     }
     const fields = configDiff()
-    console.warn('[sync] 连接信息已变更，本轮同步停止', fields)
     halt(`连接信息已变更，本轮同步已停止（${fields.join('/') || '配置不完整'}）`)
     return true
   }
@@ -434,7 +426,7 @@ const run = async (config: S3Config): Promise<void> => {
     const pushTotal = resolution.upload.length + 1
     report('push', 0, pushTotal)
     let pushed = 0
-    for (const session of resolution.upload) {
+    await runPool(resolution.upload, concurrency, async (session) => {
       if (changed()) {
         return
       }
@@ -446,12 +438,12 @@ const run = async (config: S3Config): Promise<void> => {
       )
       pushed += 1
       report('push', pushed, pushTotal)
-    }
+    })
     if (changed()) {
       return
     }
     report('push', pushTotal, pushTotal)
-    await pushFiles(config, local, first.files, changed)
+    await pushFiles(config, local, first.files, concurrency, changed)
     if (changed()) {
       return
     }
@@ -486,15 +478,6 @@ const run = async (config: S3Config): Promise<void> => {
       recover.push({ id, owner: info.owner })
     }
     const pullList = [...pulled.pull, ...recover]
-    console.info('[sync] 本轮', {
-      云端对象: second.objects,
-      清单: second.manifests.length,
-      云端会话: second.sessions.size,
-      候选: recover.length,
-      本地: local.length,
-      拉取: pulled.pull.length,
-      墓碑: Object.keys(tombstonesNow).length,
-    })
 
     let total = pullList.length
     report('download', 0, total)

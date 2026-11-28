@@ -328,6 +328,10 @@ export const en = {
   settingsSyncPathStyle: 'Path-style URL',
   settingsSyncPathStyleDescription: 'Usually required by self-hosted services such as MinIO',
   settingsSyncInterval: 'Sync interval',
+  settingsSyncConcurrency: 'Parallel uploads',
+  settingsSyncConcurrencyDescription:
+    'How many objects and chunks upload at once. Set 1 to upload them one by one; higher is faster but uses more bandwidth.',
+  settingsSyncConcurrencyUnit: '',
   settingsSyncIntervalUnit: 'min',
   settingsSyncNow: 'Sync now',
   settingsSyncNever: 'Not synced yet',

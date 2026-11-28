@@ -71,6 +71,8 @@ type Settings = {
   syncPrefix: string
   syncUsePathStyle: boolean
   syncIntervalMinutes: number
+  /** 同时上传的对象数，1 表示逐个上传 */
+  syncConcurrency: number
   /** 扩展功能：输入框内的模型选择器与推理等级滑条 */
   extensionsEnabled: boolean
   /** 扩展功能：模型列表改为动态请求 GET /models（需先填 API Key） */
@@ -133,6 +135,7 @@ const KEYS = {
   syncPrefix: 'chat-demo:sync-prefix',
   syncUsePathStyle: 'chat-demo:sync-path-style',
   syncIntervalMinutes: 'chat-demo:sync-interval',
+  syncConcurrency: 'chat-demo:sync-concurrency',
   extensionsEnabled: 'chat-demo:extensions-enabled',
   dynamicModels: 'chat-demo:dynamic-models',
   model: 'chat-demo:model',
@@ -274,6 +277,7 @@ export const useSettings = create<Settings>(() => ({
   // 自建服务（MinIO 等）默认走路径风格
   syncUsePathStyle: read(KEYS.syncUsePathStyle) !== 'false',
   syncIntervalMinutes: readLimit(KEYS.syncIntervalMinutes, 5, 1, 60),
+  syncConcurrency: readLimit(KEYS.syncConcurrency, 4, 1, 8),
   extensionsEnabled: read(KEYS.extensionsEnabled) === 'true',
   dynamicModels: read(KEYS.dynamicModels) === 'true',
   model: initialModel(),
@@ -586,6 +590,12 @@ export const setSyncPrefix = (value: string) => setSyncText('syncPrefix', 'syncP
 export const setSyncUsePathStyle = (syncUsePathStyle: boolean) => {
   write(KEYS.syncUsePathStyle, String(syncUsePathStyle))
   useSettings.setState({ syncUsePathStyle })
+}
+
+export const setSyncConcurrency = (syncConcurrency: number) => {
+  const value = Math.min(8, Math.max(1, Math.round(syncConcurrency)))
+  write(KEYS.syncConcurrency, String(value))
+  useSettings.setState({ syncConcurrency: value })
 }
 
 export const setSyncIntervalMinutes = (syncIntervalMinutes: number) => {

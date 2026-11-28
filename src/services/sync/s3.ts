@@ -1,8 +1,11 @@
 /**
  * S3 兼容存储的最小客户端：浏览器内用 SigV4 签名，直接读写对象。
- * 只用到 PUT / GET / HEAD / ListObjectsV2，因此桶必须允许页面来源的 CORS，
- * 且密钥会保存在本机浏览器里（建议用只授权该前缀的专用密钥）。
+ * 用到 PUT / GET / HEAD / ListObjectsV2，大文件分片额外用 POST 与 DELETE，
+ * 因此桶必须允许页面来源的 CORS，且密钥会保存在本机浏览器里
+ * （建议用只授权该前缀的专用密钥）。
  */
+
+import { runPool } from '../../utils/pool.js'
 
 export type S3Config = {
   endpoint: string
@@ -197,6 +200,147 @@ export const putObject = async (
   const response = await send(config, 'PUT', key, { body, contentType })
   if (!response.ok) {
     throw new Error(await describe('PUT', response))
+  }
+}
+
+/** 超过这个大小才分块；小对象直接一次 PUT，少两次往返 */
+const CHUNK_THRESHOLD = 8 * 1024 * 1024
+/** S3 分片下限 5 MiB（最后一片除外） */
+const MIN_PART_SIZE = 5 * 1024 * 1024
+const MAX_PART_SIZE = 64 * 1024 * 1024
+const MAX_PARTS = 1000
+
+const xmlText = (value: string): string =>
+  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+const multipartXml = async (method: string, response: Response): Promise<Document> => {
+  if (!response.ok) {
+    throw new Error(await describe(method, response))
+  }
+  return xmlRoot(new DOMParser().parseFromString(await response.text(), 'application/xml'))
+}
+
+/** 开始分片上传，返回服务端的 UploadId */
+const createMultipartUpload = async (
+  config: S3Config,
+  key: string,
+  contentType: string
+): Promise<string> => {
+  const response = await send(config, 'POST', key, { query: { uploads: '' }, contentType })
+  const xml = await multipartXml('POST', response)
+  const uploadId = xml.querySelector('UploadId')?.textContent
+  if (!uploadId) {
+    throw new Error('分片上传未返回 UploadId')
+  }
+  return uploadId
+}
+
+const uploadPart = async (
+  config: S3Config,
+  key: string,
+  uploadId: string,
+  number: number,
+  body: Blob
+): Promise<string> => {
+  const response = await send(config, 'PUT', key, {
+    query: { partNumber: String(number), uploadId },
+    body,
+  })
+  if (!response.ok) {
+    throw new Error(await describe('PUT', response))
+  }
+  const etag = response.headers.get('ETag')
+  if (!etag) {
+    throw new Error('分片上传未返回 ETag（检查桶的 CORS 是否暴露 ETag）')
+  }
+  return etag
+}
+
+const completeMultipartUpload = async (
+  config: S3Config,
+  key: string,
+  uploadId: string,
+  parts: { number: number; etag: string }[]
+): Promise<void> => {
+  const body = encoder.encode(
+    `<CompleteMultipartUpload>${parts
+      .sort((a, b) => a.number - b.number)
+      .map(
+        (part) =>
+          `<Part><PartNumber>${part.number}</PartNumber><ETag>${xmlText(part.etag)}</ETag></Part>`
+      )
+      .join('')}</CompleteMultipartUpload>`
+  )
+  const response = await send(config, 'POST', key, {
+    query: { uploadId },
+    body,
+    contentType: 'application/xml',
+  })
+  if (!response.ok) {
+    throw new Error(await describe('POST', response))
+  }
+}
+
+const abortMultipartUpload = async (
+  config: S3Config,
+  key: string,
+  uploadId: string
+): Promise<void> => {
+  await send(config, 'DELETE', key, { query: { uploadId } })
+}
+
+/** 分片大小随文件增长，控制在 5–64 MiB 且不超过 S3 的分片数上限 */
+export const partSizeFor = (size: number): number =>
+  Math.max(
+    MIN_PART_SIZE,
+    Math.min(MAX_PART_SIZE, Math.max(Math.ceil(size / 8), Math.ceil(size / MAX_PARTS)))
+  )
+
+/**
+ * 上传附件：小文件一次 PUT；大文件按动态分片并行上传，任一步失败就中止分片并回退单次 PUT，
+ * 兼容不支持分片或将 ETag 挡在 CORS 之外的服务。
+ */
+export const putObjectChunked = async (
+  config: S3Config,
+  key: string,
+  blob: Blob,
+  contentType: string,
+  concurrency: number
+): Promise<void> => {
+  if (blob.size < CHUNK_THRESHOLD) {
+    await putObject(config, key, blob, contentType)
+    return
+  }
+  const partSize = partSizeFor(blob.size)
+  const count = Math.ceil(blob.size / partSize)
+  let uploadId: string | null = null
+  try {
+    uploadId = await createMultipartUpload(config, key, contentType)
+    const parts: { number: number; etag: string }[] = []
+    await runPool(
+      Array.from({ length: count }, (_, index) => index + 1),
+      concurrency,
+      async (number) => {
+        const start = (number - 1) * partSize
+        const chunk = blob.slice(start, Math.min(start + partSize, blob.size))
+        parts.push({
+          number,
+          etag: await uploadPart(config, key, uploadId as string, number, chunk),
+        })
+      }
+    )
+    await completeMultipartUpload(config, key, uploadId, parts)
+  } catch (error) {
+    if (uploadId) {
+      await abortMultipartUpload(config, key, uploadId).catch(() => {
+        // 中止失败也不影响回退后的结果，未完成的分片不会成为对象
+      })
+    }
+    try {
+      await putObject(config, key, blob, contentType)
+    } catch {
+      throw error
+    }
   }
 }
 

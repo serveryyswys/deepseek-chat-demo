@@ -309,6 +309,10 @@ export const zh = {
   settingsSyncPathStyle: '路径风格',
   settingsSyncPathStyleDescription: 'MinIO 等自建服务通常需要打开',
   settingsSyncInterval: '同步间隔',
+  settingsSyncConcurrency: '并发上传',
+  settingsSyncConcurrencyDescription:
+    '同时上传的对象与分片数，1 表示逐个上传；越大越快，也越占带宽。',
+  settingsSyncConcurrencyUnit: '个',
   settingsSyncIntervalUnit: '分钟',
   settingsSyncNow: '立即同步',
   settingsSyncNever: '尚未同步',

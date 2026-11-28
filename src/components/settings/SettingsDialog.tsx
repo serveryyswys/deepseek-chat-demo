@@ -66,6 +66,7 @@ import {
   setSyncEnabled,
   setSyncEndpoint,
   setSyncIntervalMinutes,
+  setSyncConcurrency,
   setSyncPrefix,
   setSyncRegion,
   setSyncSecretKey,
@@ -999,6 +1000,7 @@ const SyncSettings = () => {
   const prefix = useSettings((state) => state.syncPrefix)
   const pathStyle = useSettings((state) => state.syncUsePathStyle)
   const interval = useSettings((state) => state.syncIntervalMinutes)
+  const concurrency = useSettings((state) => state.syncConcurrency)
   const syncing = useSyncStatus((state) => state.syncing)
   const phase = useSyncStatus((state) => state.phase)
   const done = useSyncStatus((state) => state.done)
@@ -1096,6 +1098,22 @@ const SyncSettings = () => {
                 label={t('settingsSyncInterval')}
                 disabled={false}
                 onChange={setSyncIntervalMinutes}
+              />
+            }
+          />
+          <SettingCell
+            label={t('settingsSyncConcurrency')}
+            description={t('settingsSyncConcurrencyDescription')}
+            status={null}
+            action={
+              <LimitNumberInput
+                value={concurrency}
+                min={1}
+                max={8}
+                unit={t('settingsSyncConcurrencyUnit')}
+                label={t('settingsSyncConcurrency')}
+                disabled={false}
+                onChange={setSyncConcurrency}
               />
             }
           />
