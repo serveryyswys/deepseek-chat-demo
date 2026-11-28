@@ -340,6 +340,9 @@ export const en = {
   settingsSyncConcurrencyDescription:
     'Upload and download this many objects and chunks at once. Turn it off to transfer one at a time.',
   settingsSyncConcurrencyUnit: '',
+  settingsSyncTurbo: 'Turbo transfer',
+  settingsSyncTurboDescription:
+    'Transfer at a much higher concurrency. Available only while parallel transfer is on; the actual speed depends on the storage limits.',
   settingsSyncIntervalUnit: 'min',
   settingsSyncNow: 'Sync now',
   settingsSyncRecover: 'Restore from cloud',

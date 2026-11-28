@@ -14,6 +14,13 @@ export const isChatModel = (value: unknown): value is ChatModel =>
 
 export const EFFORT_LEVELS: readonly EffortLevel[] = ['off', 'low', 'high', 'max']
 
+/** 极速传输可选的并发数 */
+export const TURBO_CONCURRENCY = [16, 32, 64, 128] as const
+export type TurboConcurrency = (typeof TURBO_CONCURRENCY)[number]
+
+export const isTurboConcurrency = (value: unknown): value is TurboConcurrency =>
+  typeof value === 'number' && (TURBO_CONCURRENCY as readonly number[]).includes(value)
+
 export const isEffortLevel = (value: unknown): value is EffortLevel =>
   typeof value === 'string' && (EFFORT_LEVELS as readonly string[]).includes(value)
 
@@ -75,6 +82,9 @@ type Settings = {
   syncParallel: boolean
   /** 同时传输的对象数，1 表示逐个传输 */
   syncConcurrency: number
+  /** 极速传输：使用更高的并发数，仅并发传输开启时生效 */
+  syncTurbo: boolean
+  syncTurboConcurrency: TurboConcurrency
   /** 扩展功能：输入框内的模型选择器与推理等级滑条 */
   extensionsEnabled: boolean
   /** 扩展功能：模型列表改为动态请求 GET /models（需先填 API Key） */
@@ -139,6 +149,8 @@ const KEYS = {
   syncIntervalMinutes: 'chat-demo:sync-interval',
   syncParallel: 'chat-demo:sync-parallel',
   syncConcurrency: 'chat-demo:sync-concurrency',
+  syncTurbo: 'chat-demo:sync-turbo',
+  syncTurboConcurrency: 'chat-demo:sync-turbo-concurrency',
   extensionsEnabled: 'chat-demo:extensions-enabled',
   dynamicModels: 'chat-demo:dynamic-models',
   model: 'chat-demo:model',
@@ -282,6 +294,11 @@ export const useSettings = create<Settings>(() => ({
   syncIntervalMinutes: readLimit(KEYS.syncIntervalMinutes, 5, 1, 60),
   syncParallel: read(KEYS.syncParallel) !== 'false',
   syncConcurrency: readLimit(KEYS.syncConcurrency, 4, 1, 8),
+  syncTurbo: read(KEYS.syncTurbo) === 'true',
+  syncTurboConcurrency: (() => {
+    const value = Number(read(KEYS.syncTurboConcurrency))
+    return isTurboConcurrency(value) ? value : 32
+  })(),
   extensionsEnabled: read(KEYS.extensionsEnabled) === 'true',
   dynamicModels: read(KEYS.dynamicModels) === 'true',
   model: initialModel(),
@@ -605,6 +622,17 @@ export const setSyncConcurrency = (syncConcurrency: number) => {
   const value = Math.min(8, Math.max(1, Math.round(syncConcurrency)))
   write(KEYS.syncConcurrency, String(value))
   useSettings.setState({ syncConcurrency: value })
+}
+
+export const setSyncTurbo = (syncTurbo: boolean) => {
+  write(KEYS.syncTurbo, String(syncTurbo))
+  useSettings.setState({ syncTurbo })
+}
+
+export const setSyncTurboConcurrency = (value: number) => {
+  const next = isTurboConcurrency(value) ? value : 32
+  write(KEYS.syncTurboConcurrency, String(next))
+  useSettings.setState({ syncTurboConcurrency: next })
 }
 
 export const setSyncIntervalMinutes = (syncIntervalMinutes: number) => {

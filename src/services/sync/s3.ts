@@ -313,13 +313,15 @@ export const putObjectChunked = async (
   }
   const partSize = partSizeFor(blob.size)
   const count = Math.ceil(blob.size / partSize)
+  // 文件级已经在并发；分片再开满会叠乘，限制单文件的分片并行数
+  const lanes = Math.min(Math.max(1, concurrency), 8)
   let uploadId: string | null = null
   try {
     uploadId = await createMultipartUpload(config, key, contentType)
     const parts: { number: number; etag: string }[] = []
     await runPool(
       Array.from({ length: count }, (_, index) => index + 1),
-      concurrency,
+      lanes,
       async (number) => {
         const start = (number - 1) * partSize
         const chunk = blob.slice(start, Math.min(start + partSize, blob.size))

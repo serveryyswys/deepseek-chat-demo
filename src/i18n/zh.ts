@@ -318,6 +318,9 @@ export const zh = {
   settingsSyncConcurrency: '并发传输',
   settingsSyncConcurrencyDescription: '同时上传与下载的对象和分片数；关闭后一律逐个传输。',
   settingsSyncConcurrencyUnit: '个',
+  settingsSyncTurbo: '极速传输',
+  settingsSyncTurboDescription:
+    '用更高的并发同时传输，仅在并发传输开启时可用；实际速度取决于对方存储的限制。',
   settingsSyncIntervalUnit: '分钟',
   settingsSyncNow: '立即同步',
   settingsSyncRecover: '恢复云端会话',

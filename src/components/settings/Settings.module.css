@@ -671,6 +671,11 @@
   }
 }
 
+/* 依赖项未开启时整项置灰：开关与选值都不可用 */
+.cellDisabled {
+  opacity: 0.5;
+}
+
 /* 动态模型开关在没填 API Key 时不可用 */
 .switchDisabled {
   opacity: 0.4;

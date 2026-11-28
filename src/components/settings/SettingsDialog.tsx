@@ -68,6 +68,9 @@ import {
   setSyncIntervalMinutes,
   setSyncParallel,
   setSyncConcurrency,
+  setSyncTurbo,
+  setSyncTurboConcurrency,
+  TURBO_CONCURRENCY,
   setSyncPrefix,
   setSyncRegion,
   setSyncSecretKey,
@@ -1014,6 +1017,8 @@ const SyncSettings = () => {
   const interval = useSettings((state) => state.syncIntervalMinutes)
   const parallel = useSettings((state) => state.syncParallel)
   const concurrency = useSettings((state) => state.syncConcurrency)
+  const turbo = useSettings((state) => state.syncTurbo)
+  const turboConcurrency = useSettings((state) => state.syncTurboConcurrency)
   const debug = isDebugMode()
   const syncing = useSyncStatus((state) => state.syncing)
   const phase = useSyncStatus((state) => state.phase)
@@ -1132,8 +1137,34 @@ const SyncSettings = () => {
                   max={8}
                   unit={t('settingsSyncConcurrencyUnit')}
                   label={t('settingsSyncConcurrency')}
-                  disabled={!parallel}
+                  disabled={!parallel || turbo}
                   onChange={setSyncConcurrency}
+                />
+              </div>
+            }
+          />
+          <SettingCell
+            label={t('settingsSyncTurbo')}
+            description={t('settingsSyncTurboDescription')}
+            status={null}
+            className={parallel ? undefined : styles.cellDisabled}
+            action={
+              <div className={styles.limitControl}>
+                <LimitSwitch
+                  checked={turbo}
+                  label={t('settingsSyncTurbo')}
+                  disabled={!parallel}
+                  onChange={setSyncTurbo}
+                />
+                <Select
+                  ariaLabel={t('settingsSyncTurbo')}
+                  value={String(turboConcurrency)}
+                  options={TURBO_CONCURRENCY.map((value) => ({
+                    value: String(value),
+                    label: String(value),
+                  }))}
+                  disabled={!parallel || !turbo}
+                  onChange={(value) => setSyncTurboConcurrency(Number(value))}
                 />
               </div>
             }

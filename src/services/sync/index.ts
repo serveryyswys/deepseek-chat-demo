@@ -420,8 +420,12 @@ const repairActivityTimes = async (sessions: Session[]): Promise<Session[]> => {
 
 const run = async (config: S3Config): Promise<void> => {
   const settings = useSettings.getState()
-  /** 关闭并发传输时，上传与下载都按 1 个任务逐个进行 */
-  const concurrency = settings.syncParallel ? settings.syncConcurrency : 1
+  /** 关闭并发传输时一律逐个；极速传输优先于普通并发数 */
+  const concurrency = !settings.syncParallel
+    ? 1
+    : settings.syncTurbo
+      ? settings.syncTurboConcurrency
+      : settings.syncConcurrency
   /** 恢复会话时记下的下限：更早的云端删除指令不再生效 */
   const deleteFloor = readDeleteFloor()
   /** 连接参数里被改动的字段名，仅用于提示，不含具体值 */
