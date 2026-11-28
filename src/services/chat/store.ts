@@ -20,7 +20,7 @@ import {
   uploadAttachment,
   useUploads,
 } from '../attachments.js'
-import { useSettings } from '../settings.js'
+import { safetyCheckParam, useSettings } from '../settings.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
 import * as db from './db.js'
 import {
@@ -69,8 +69,6 @@ const MODEL: ChatModel = 'deepseek-flash'
 const SYSTEM_PROMPT = '该助手为DeepSeek，由深度求索公司创造。'
 /** 保留最近打开的详情；当前会话、生成中及尚未成功保存的会话不淘汰。 */
 const SESSION_CACHE_LIMIT = 5
-/** 安全审核固定开启，所有请求都走扩展模式 */
-const SAFETY_CHECK = { level: 'high' } as const
 /** 服务端判定 file_id 失效后，重新补传并重发的最多次数（不含首次请求） */
 const FILE_RETRY_LIMIT = 2
 /** 退避基数，第 n 次重试等待 2^n 倍；连续失败达到上限就放弃，把原始报错展示出来 */
@@ -1245,6 +1243,8 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         const roundStart = reply.blocks.length
         // deepseek-v4-pro 不支持服务端工具调用与自动标题，声明了会整条请求被拒
         const supportsTools = model === MODEL
+        // 安全审核：关闭时不携带 safety_check，等同服务端默认的 low
+        const safety = safetyCheckParam()
         const events = streamMessage(
           settings.apiKey ?? '',
           {
@@ -1259,7 +1259,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             messages,
             thinking: { type: thinkingEnabled ? 'enabled' : 'disabled' },
             ...(effort === 'off' ? {} : { reasoning_effort: effort }),
-            safety_check: SAFETY_CHECK,
+            ...(safety ? { safety_check: safety } : {}),
             ...(supportsTools
               ? {
                   tools: serverTools(

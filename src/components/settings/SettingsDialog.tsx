@@ -44,6 +44,8 @@ import {
   setRateLimitCount,
   setRateLimitEnabled,
   setRateLimitWindow,
+  setSafetyCheckEnabled,
+  setSafetyCheckLevel,
   setSuggestionsEnabled,
   setThemePreference,
   setTtsVoice,
@@ -143,6 +145,7 @@ const SettingsContent = ({
               <RegenerateLimitSetting />
               <RateLimitSetting />
               <DailyBudgetSetting />
+              <SafetyCheckSetting />
             </>
           ) : section === 'extensions' ? (
             <ExtensionsSettings />
@@ -574,6 +577,42 @@ const DailyBudgetSetting = () => {
             disabled={!enabled}
             fractionDigits={2}
             onChange={setBudgetLimit}
+          />
+        </div>
+      }
+    />
+  )
+}
+
+/**
+ * 内容安全审核：请求里的 safety_check。官方 chat-demo 固定用 high，
+ * 这里默认沿用，可降到 low 或关闭（不传该字段）。
+ */
+const SafetyCheckSetting = () => {
+  const t = useTranslate()
+  const enabled = useSettings((state) => state.safetyCheckEnabled)
+  const level = useSettings((state) => state.safetyCheckLevel)
+  return (
+    <SettingCell
+      label={t('settingsSafetyCheck')}
+      description={t('settingsSafetyCheckDescription')}
+      status={null}
+      action={
+        <div className={styles.limitControl}>
+          <Select
+            ariaLabel={t('settingsSafetyCheckLevel')}
+            value={level}
+            disabled={!enabled}
+            options={[
+              { value: 'high', label: t('settingsSafetyCheckHigh') },
+              { value: 'low', label: t('settingsSafetyCheckLow') },
+            ]}
+            onChange={(value) => setSafetyCheckLevel(value === 'low' ? 'low' : 'high')}
+          />
+          <LimitSwitch
+            checked={enabled}
+            label={t('settingsSafetyCheck')}
+            onChange={setSafetyCheckEnabled}
           />
         </div>
       }

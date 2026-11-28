@@ -1,5 +1,6 @@
 import { streamMessage } from '../api/client.js'
 import type { ChatModel, CreateMessageRequest, MessageParam, MessageUsage } from '../api/types.js'
+import { safetyCheckParam } from '../settings.js'
 import { FILE_TOOLS, runFileTool, SUBAGENT_TOOL } from './fileTools.js'
 import { applyEvent, settleReply, toToolRoundMessages } from './reply.js'
 import type { AssistantMessage, FileAttachment } from './types.js'
@@ -65,6 +66,8 @@ export const runSubagent = async (options: SubagentOptions): Promise<string> => 
       content: `子任务：${task || '（主代理没有说明，请按上面的任务自行判断并给出结论）'}\n\n${fileHint}`,
     },
   ]
+  // 与主请求一致地携带安全审核参数
+  const safety = safetyCheckParam()
 
   /** 最近一次有正文的结论：末轮可能只发工具调用，或把结论写进思考块 */
   let answer = ''
@@ -91,7 +94,7 @@ export const runSubagent = async (options: SubagentOptions): Promise<string> => 
           messages,
           thinking: { type: 'enabled' },
           tools,
-          safety_check: { level: 'high' },
+          ...(safety ? { safety_check: safety } : {}),
         },
         signal
       )

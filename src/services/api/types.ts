@@ -207,7 +207,8 @@ export type CreateMessageRequest = {
   reasoning_effort?: Exclude<EffortLevel, 'off'>
   /** deepseek-v4-pro 不支持服务端工具，请求时不携带该字段 */
   tools?: (DeepseekWebSearchTool | DeepseekReadUrlTool | ClientToolDefinition)[]
-  safety_check: { level: 'high' }
+  /** 内容安全审核；不传等同 low（服务端默认检查） */
+  safety_check?: { level: 'high' | 'low' }
   title?: { enabled: boolean }
 }
 

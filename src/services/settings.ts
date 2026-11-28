@@ -44,6 +44,10 @@ type Settings = {
   /** 防沉迷：每日消费金额上限（元） */
   budgetLimitEnabled: boolean
   budgetLimit: number
+  /** 内容安全审核：请求是否携带 safety_check */
+  safetyCheckEnabled: boolean
+  /** 审核级别：high 为基础风控，low 等同不传 */
+  safetyCheckLevel: 'high' | 'low'
   /** 扩展功能：输入框内的模型选择器与推理等级滑条 */
   extensionsEnabled: boolean
   /** 扩展功能：模型列表改为动态请求 GET /models（需先填 API Key） */
@@ -84,6 +88,8 @@ const KEYS = {
   outputSpeed: 'chat-demo:output-speed',
   budgetLimitEnabled: 'chat-demo:budget-limit-enabled',
   budgetLimit: 'chat-demo:budget-limit',
+  safetyCheckEnabled: 'chat-demo:safety-check-enabled',
+  safetyCheckLevel: 'chat-demo:safety-check-level',
   extensionsEnabled: 'chat-demo:extensions-enabled',
   dynamicModels: 'chat-demo:dynamic-models',
   model: 'chat-demo:model',
@@ -200,6 +206,9 @@ export const useSettings = create<Settings>(() => ({
   outputSpeed: readLimit(KEYS.outputSpeed, 0, 0, 240),
   budgetLimitEnabled: read(KEYS.budgetLimitEnabled) === 'true',
   budgetLimit: readAmount(KEYS.budgetLimit, 1, 0.01, 9999),
+  // 官方 chat-demo 固定开启 high，这里保留同样默认，允许关闭或降到 low
+  safetyCheckEnabled: read(KEYS.safetyCheckEnabled) !== 'false',
+  safetyCheckLevel: read(KEYS.safetyCheckLevel) === 'low' ? 'low' : 'high',
   extensionsEnabled: read(KEYS.extensionsEnabled) === 'true',
   dynamicModels: read(KEYS.dynamicModels) === 'true',
   model: initialModel(),
@@ -300,6 +309,22 @@ export const setBudgetLimitEnabled = (budgetLimitEnabled: boolean) => {
 export const setBudgetLimit = (budgetLimit: number) => {
   write(KEYS.budgetLimit, String(budgetLimit))
   useSettings.setState({ budgetLimit })
+}
+
+export const setSafetyCheckEnabled = (safetyCheckEnabled: boolean) => {
+  write(KEYS.safetyCheckEnabled, String(safetyCheckEnabled))
+  useSettings.setState({ safetyCheckEnabled })
+}
+
+export const setSafetyCheckLevel = (safetyCheckLevel: 'high' | 'low') => {
+  write(KEYS.safetyCheckLevel, safetyCheckLevel)
+  useSettings.setState({ safetyCheckLevel })
+}
+
+/** 请求里的 safety_check：关闭审核时不携带该字段 */
+export const safetyCheckParam = (): { level: 'high' | 'low' } | undefined => {
+  const { safetyCheckEnabled, safetyCheckLevel } = useSettings.getState()
+  return safetyCheckEnabled ? { level: safetyCheckLevel } : undefined
 }
 
 export const setExtensionsEnabled = (extensionsEnabled: boolean) => {

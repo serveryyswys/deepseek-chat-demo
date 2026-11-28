@@ -214,6 +214,12 @@ export const zh = {
   previewResizeHandle: '调整预览宽度',
   settingsDailyBudget: '防沉迷',
   settingsDailyBudgetDescription: '每日可消费金额上限，达到后当天不再发起请求，次日 01:00 恢复',
+  settingsSafetyCheck: '内容安全审核',
+  settingsSafetyCheckDescription:
+    '请求携带 safety_check，审核模型的输入与输出；关闭后不带该字段，等同服务端默认检查',
+  settingsSafetyCheckLevel: '审核级别',
+  settingsSafetyCheckHigh: '严格（high）',
+  settingsSafetyCheckLow: '默认（low）',
   dailyLimitGreeting: '你好，请等会儿再来吧',
   dailyLimitBanner: '今日使用额度已达上限，将于 {time} 恢复',
   dailyLimitToast: '今日使用额度已达上限，请明天再来',

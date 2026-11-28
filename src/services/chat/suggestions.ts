@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { streamMessage } from '../api/client.js'
 import type { MessageUsage } from '../api/types.js'
 import { addUsage, mergeUsage } from '../budget.js'
-import { useSettings } from '../settings.js'
+import { safetyCheckParam, useSettings } from '../settings.js'
 
 /** 让模型只输出问题本身，方便逐行解析 */
 const SUGGESTION_PROMPT =
@@ -46,6 +46,7 @@ export const requestSuggestions = async (messageId: string, context: string): Pr
   }))
   const controller = new AbortController()
   const timer = window.setTimeout(() => controller.abort(), TIMEOUT_MS)
+  const safety = safetyCheckParam()
   let usage: MessageUsage | null = null
   let text = ''
   try {
@@ -56,7 +57,7 @@ export const requestSuggestions = async (messageId: string, context: string): Pr
         system: SUGGESTION_PROMPT,
         messages: [{ role: 'user', content: `对话记录：\n${context}\n\n请输出三个问题。` }],
         thinking: { type: 'disabled' },
-        safety_check: { level: 'high' },
+        ...(safety ? { safety_check: safety } : {}),
       },
       controller.signal
     )
