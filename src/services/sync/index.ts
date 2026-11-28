@@ -128,6 +128,8 @@ type Remote = {
   files: Set<string>
   /** 云端的所有会话内容对象：清单丢失或坏掉时靠它把会话找回来 */
   sessions: Map<string, RemoteSession>
+  /** 这次列表拿到的对象总数，用于诊断 */
+  objects: number
   /** 清单与指令的解析缓存：拉取阶段对未变化的对象直接复用 */
   manifestsByKey: Map<string, { lastModified: number; manifest: Manifest }>
   deletesByKey: Map<string, { lastModified: number; deletes: { id: string; at: number }[] }>
@@ -252,7 +254,16 @@ const readRemote = async (config: S3Config, reuse?: Remote): Promise<Remote> => 
       sessions.set(id, { owner: parts[0], lastModified: object.lastModified })
     }
   }
-  return { manifests, deletes, legacy, files, sessions, manifestsByKey, deletesByKey }
+  return {
+    manifests,
+    deletes,
+    legacy,
+    files,
+    sessions,
+    objects: objects.length,
+    manifestsByKey,
+    deletesByKey,
+  }
 }
 
 /** 连接参数是否一致：中途被改动时本轮立即停下，避免把旧配置的写入混进新目标 */
@@ -475,6 +486,15 @@ const run = async (config: S3Config): Promise<void> => {
       recover.push({ id, owner: info.owner })
     }
     const pullList = [...pulled.pull, ...recover]
+    console.info('[sync] 本轮', {
+      云端对象: second.objects,
+      清单: second.manifests.length,
+      云端会话: second.sessions.size,
+      候选: recover.length,
+      本地: local.length,
+      拉取: pulled.pull.length,
+      墓碑: Object.keys(tombstonesNow).length,
+    })
 
     let total = pullList.length
     report('download', 0, total)
