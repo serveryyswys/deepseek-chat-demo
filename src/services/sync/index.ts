@@ -476,7 +476,7 @@ const run = async (config: S3Config): Promise<void> => {
       }
     }
 
-    // 附件：只下载本地缺的；桶里没有的记下来，一段时间内不再重试
+    // 附件：只下扫描里确实存在的；本地缺、桶里也没有的连请求都不发
     const after = await loadAllSessions()
     const now = Date.now()
     const marked = await loadMissingFiles()
@@ -492,7 +492,9 @@ const run = async (config: S3Config): Promise<void> => {
         .filter((entry) => now - entry.at <= MISSING_TTL && !first.files.has(entry.id))
         .map((entry) => entry.id)
     )
-    const missing = (await missingFileIds(after)).filter((id) => !skip.has(id))
+    const missing = (await missingFileIds(after)).filter(
+      (id) => first.files.has(id) && !skip.has(id)
+    )
     if (missing.length) {
       total += missing.length
       report('download', done, total)
