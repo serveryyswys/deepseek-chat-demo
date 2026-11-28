@@ -11,6 +11,7 @@ import {
   IconLoadingOutline16,
   IconRightUpOutline14,
   IconSettingsOutline16,
+  IconSlidersOutline16,
   IconThinkOutline16,
   IconUploadOutline14,
 } from '../base/icons.js'
@@ -29,11 +30,23 @@ import {
   setBudgetLimitEnabled,
   setCotProvider,
   setCotTranslationEnabled,
+  setCustomPrompt,
+  setCustomPromptEnabled,
   setDynamicModels,
   setExtensionsEnabled,
   setFineReadingEnabled,
   setMaxSubagentDepth,
+  setMaxTokens,
+  setMaxTokensEnabled,
+  setModelParamsEnabled,
+  setModelParamsMaster,
+  setStopSequences,
+  setStopSequencesEnabled,
   setSubagentsEnabled,
+  setTemperature,
+  setTemperatureEnabled,
+  setTopP,
+  setTopPEnabled,
   setCursorEnabled,
   setForkEnabled,
   setOutputSpeed,
@@ -71,11 +84,23 @@ export const SettingsDialog = () => {
   return open ? <SettingsContent historyImport={historyImport} /> : null
 }
 
-const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode }[] = [
+const sections: {
+  value: SettingsSection
+  label: TranslationKey
+  icon: ReactNode
+  /** 只在扩展里打开「调整模型参数」后出现 */
+  requiresModelParams?: boolean
+}[] = [
   {
     value: 'general',
     label: 'settingDialogAsideGeneralOptionLabel',
     icon: <IconSettingsOutline16 />,
+  },
+  {
+    value: 'params',
+    label: 'settingDialogAsideModelParamsOptionLabel',
+    icon: <IconSlidersOutline16 />,
+    requiresModelParams: true,
   },
   {
     value: 'extensions',
@@ -104,6 +129,10 @@ const SettingsContent = ({
   const historyDelete = useHistoryDelete()
   const replacingHistory = useChatStore((state) => state.importingHistory)
   const historyBusy = historyImport.busy || historyDelete.busy || replacingHistory
+  const modelParamsEnabled = useSettings((state) => state.modelParamsEnabled)
+  // 「模型参数」页只由扩展里的「调整模型参数」控制；关闭时退回通用设置
+  const showParams = modelParamsEnabled
+  const activeSection = section === 'params' && !showParams ? 'general' : section
   return (
     <>
       <Modal
@@ -119,22 +148,27 @@ const SettingsContent = ({
         }}
       >
         <div role="tablist" className={styles.navigation}>
-          {sections.map((item) => (
-            <button
-              key={item.value}
-              type="button"
-              role="tab"
-              aria-selected={section === item.value}
-              className={clsx(styles.navItem, section === item.value && styles.navItemActive)}
-              onClick={() => setSection(item.value)}
-            >
-              {item.icon}
-              {t(item.label)}
-            </button>
-          ))}
+          {sections
+            .filter((item) => !item.requiresModelParams || showParams)
+            .map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                role="tab"
+                aria-selected={activeSection === item.value}
+                className={clsx(
+                  styles.navItem,
+                  activeSection === item.value && styles.navItemActive
+                )}
+                onClick={() => setSection(item.value)}
+              >
+                {item.icon}
+                {t(item.label)}
+              </button>
+            ))}
         </div>
         <div role="tabpanel" className={styles.content}>
-          {section === 'general' ? (
+          {activeSection === 'general' ? (
             <>
               <ThemeSetting />
               <LocaleSetting />
@@ -144,11 +178,14 @@ const SettingsContent = ({
               <RegenerateLimitSetting />
               <RateLimitSetting />
               <DailyBudgetSetting />
-              <SafetyCheckSetting />
+              {/* 未启用模型参数页时，内容安全审核留在通用设置 */}
+              {showParams ? null : <SafetyCheckSetting />}
             </>
-          ) : section === 'extensions' ? (
+          ) : activeSection === 'params' ? (
+            <ModelParamsSettings />
+          ) : activeSection === 'extensions' ? (
             <ExtensionsSettings />
-          ) : section === 'about' ? (
+          ) : activeSection === 'about' ? (
             <AboutSettings />
           ) : (
             <>
@@ -401,6 +438,7 @@ const LimitNumberInput = ({
   label,
   disabled,
   fractionDigits = 0,
+  wide = false,
   onChange,
 }: {
   value: number
@@ -411,6 +449,8 @@ const LimitNumberInput = ({
   disabled: boolean
   /** 允许的小数位，金额用 2，次数与秒数用 0 */
   fractionDigits?: number
+  /** 位数较多的数值（如 token 上限）加宽输入框 */
+  wide?: boolean
   onChange: (value: number) => void
 }) => {
   const [text, setText] = useState(String(value))
@@ -430,7 +470,7 @@ const LimitNumberInput = ({
         type="number"
         inputMode={fractionDigits > 0 ? 'decimal' : 'numeric'}
         aria-label={label}
-        className={styles.numberInput}
+        className={clsx(styles.numberInput, wide && styles.numberInputWide)}
         min={min}
         max={max}
         step={1 / 10 ** fractionDigits}
@@ -585,7 +625,7 @@ const DailyBudgetSetting = () => {
 
 /**
  * 内容安全审核：开启时请求携带 safety_check（high），关闭时不带该字段。
- * 官方 chat-demo 固定开启，这里默认沿用。
+ * 启用「模型参数」页时放在该页，否则留在通用设置。
  */
 const SafetyCheckSetting = () => {
   const t = useTranslate()
@@ -606,6 +646,186 @@ const SafetyCheckSetting = () => {
   )
 }
 
+/** 多行文本参数：开关 + 输入框，开关关闭时输入框只读但保留内容 */
+const ParamsTextCell = ({
+  label,
+  description,
+  placeholder,
+  checked,
+  disabled = false,
+  value,
+  onToggle,
+  onChange,
+}: {
+  label: string
+  description: string
+  placeholder: string
+  checked: boolean
+  disabled?: boolean
+  value: string
+  onToggle: (checked: boolean) => void
+  onChange: (value: string) => void
+}) => (
+  <div className={clsx(styles.cell, styles.paramsCell)}>
+    <div className={styles.row}>
+      <div className={styles.text}>
+        <div className={styles.label}>{label}</div>
+        <div className={styles.description}>{description}</div>
+      </div>
+      <LimitSwitch checked={checked} label={label} disabled={disabled} onChange={onToggle} />
+    </div>
+    <textarea
+      aria-label={label}
+      className={styles.paramsText}
+      placeholder={placeholder}
+      value={value}
+      disabled={disabled || !checked}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  </div>
+)
+
+/** 数值参数：开关 + 数值，单项或总开关关闭时不可编辑 */
+const ParamsNumberCell = ({
+  label,
+  description,
+  enabled,
+  disabled,
+  value,
+  min,
+  max,
+  unit,
+  wide,
+  onToggle,
+  onChange,
+}: {
+  label: string
+  description: string
+  enabled: boolean
+  disabled: boolean
+  value: number
+  min: number
+  max: number
+  unit: string
+  wide?: boolean
+  onToggle: (enabled: boolean) => void
+  onChange: (value: number) => void
+}) => (
+  <SettingCell
+    label={label}
+    description={description}
+    status={null}
+    action={
+      <div className={styles.limitControl}>
+        <LimitSwitch checked={enabled} label={label} disabled={disabled} onChange={onToggle} />
+        <LimitNumberInput
+          value={value}
+          min={min}
+          max={max}
+          unit={unit}
+          label={label}
+          disabled={disabled || !enabled}
+          fractionDigits={wide ? 0 : 2}
+          wide={wide}
+          onChange={onChange}
+        />
+      </div>
+    }
+  />
+)
+
+/**
+ * 模型参数：自定义提示词与内容安全审核在前，不受总开关影响；
+ * 采样与输出参数由总开关统一启停，关闭时按服务端默认（不携带字段）。
+ */
+const ModelParamsSettings = () => {
+  const t = useTranslate()
+  const master = useSettings((state) => state.modelParamsMaster)
+  const customPromptEnabled = useSettings((state) => state.customPromptEnabled)
+  const customPrompt = useSettings((state) => state.customPrompt)
+  const temperatureEnabled = useSettings((state) => state.temperatureEnabled)
+  const temperature = useSettings((state) => state.temperature)
+  const topPEnabled = useSettings((state) => state.topPEnabled)
+  const topP = useSettings((state) => state.topP)
+  const maxTokensEnabled = useSettings((state) => state.maxTokensEnabled)
+  const maxTokens = useSettings((state) => state.maxTokens)
+  const stopSequencesEnabled = useSettings((state) => state.stopSequencesEnabled)
+  const stopSequences = useSettings((state) => state.stopSequences)
+  return (
+    <>
+      <ParamsTextCell
+        label={t('settingsCustomPrompt')}
+        description={t('settingsCustomPromptDescription')}
+        placeholder={t('settingsCustomPromptPlaceholder')}
+        checked={customPromptEnabled}
+        value={customPrompt}
+        onToggle={setCustomPromptEnabled}
+        onChange={setCustomPrompt}
+      />
+      <SafetyCheckSetting />
+      <SettingCell
+        label={t('settingsModelParamsMaster')}
+        description={t('settingsModelParamsMasterDescription')}
+        status={null}
+        action={
+          <LimitSwitch
+            checked={master}
+            label={t('settingsModelParamsMaster')}
+            onChange={setModelParamsMaster}
+          />
+        }
+      />
+      <ParamsNumberCell
+        label={t('settingsTemperature')}
+        description={t('settingsTemperatureDescription')}
+        enabled={temperatureEnabled}
+        disabled={!master}
+        value={temperature}
+        min={0}
+        max={2}
+        unit=""
+        onToggle={setTemperatureEnabled}
+        onChange={setTemperature}
+      />
+      <ParamsNumberCell
+        label={t('settingsTopP')}
+        description={t('settingsTopPDescription')}
+        enabled={topPEnabled}
+        disabled={!master}
+        value={topP}
+        min={0}
+        max={1}
+        unit=""
+        onToggle={setTopPEnabled}
+        onChange={setTopP}
+      />
+      <ParamsNumberCell
+        label={t('settingsMaxTokens')}
+        description={t('settingsMaxTokensDescription')}
+        enabled={maxTokensEnabled}
+        disabled={!master}
+        value={maxTokens}
+        min={1}
+        max={393216}
+        unit={t('settingsTokenUnit')}
+        wide
+        onToggle={setMaxTokensEnabled}
+        onChange={setMaxTokens}
+      />
+      <ParamsTextCell
+        label={t('settingsStopSequences')}
+        description={t('settingsStopSequencesDescription')}
+        placeholder={t('settingsStopSequencesPlaceholder')}
+        checked={stopSequencesEnabled}
+        disabled={!master}
+        value={stopSequences}
+        onToggle={setStopSequencesEnabled}
+        onChange={setStopSequences}
+      />
+    </>
+  )
+}
+
 /**
  * 扩展功能：输入框内的模型选择器与推理等级滑条。
  * 滑条参考 Microqian2th 的开源插件 dsh-codex-effort-slider（MIT）。
@@ -614,6 +834,7 @@ const ExtensionsSettings = () => {
   const t = useTranslate()
   const apiKey = useSettings((state) => state.apiKey)
   const extensionsEnabled = useSettings((state) => state.extensionsEnabled)
+  const modelParamsEnabled = useSettings((state) => state.modelParamsEnabled)
   const dynamicModels = useSettings((state) => state.dynamicModels)
   const cotTranslationEnabled = useSettings((state) => state.cotTranslationEnabled)
   const cotProvider = useSettings((state) => state.cotProvider)
@@ -652,6 +873,18 @@ const ExtensionsSettings = () => {
             checked={extensionsEnabled}
             label={t('settingsExtensions')}
             onChange={setExtensionsEnabled}
+          />
+        }
+      />
+      <SettingCell
+        label={t('settingsModelParams')}
+        description={t('settingsModelParamsDescription')}
+        status={null}
+        action={
+          <LimitSwitch
+            checked={modelParamsEnabled}
+            label={t('settingsModelParams')}
+            onChange={setModelParamsEnabled}
           />
         }
       />

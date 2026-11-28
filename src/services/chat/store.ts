@@ -20,7 +20,7 @@ import {
   uploadAttachment,
   useUploads,
 } from '../attachments.js'
-import { safetyCheckParam, useSettings } from '../settings.js'
+import { customPromptSuffix, modelParams, safetyCheckParam, useSettings } from '../settings.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
 import * as db from './db.js'
 import {
@@ -1245,21 +1245,25 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         const supportsTools = model === MODEL
         // 安全审核：关闭时不携带 safety_check，等同服务端默认的 low
         const safety = safetyCheckParam()
+        // 自定义提示词追加在默认提示词之后，不受模型参数总开关影响
+        const customPrompt = customPromptSuffix()
+        const systemPrompt = customPrompt ? `${SYSTEM_PROMPT}\n\n${customPrompt}` : SYSTEM_PROMPT
         const events = streamMessage(
           settings.apiKey ?? '',
           {
             model,
             system: textAgent
-              ? `${SYSTEM_PROMPT}\n\n${buildToolProtocol({
+              ? `${systemPrompt}\n\n${buildToolProtocol({
                   files: fineReading,
                   subagents: settings.subagentsEnabled && !fineReadingFailed,
                   cursor: settings.cursorEnabled && !fineReadingFailed,
                 })}`
-              : SYSTEM_PROMPT,
+              : systemPrompt,
             messages,
             thinking: { type: thinkingEnabled ? 'enabled' : 'disabled' },
             ...(effort === 'off' ? {} : { reasoning_effort: effort }),
             ...(safety ? { safety_check: safety } : {}),
+            ...modelParams(),
             ...(supportsTools
               ? {
                   tools: serverTools(

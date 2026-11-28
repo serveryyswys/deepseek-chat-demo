@@ -590,6 +590,44 @@
   flex-shrink: 0;
 }
 
+/* 位数较多的数值（token 上限）需要更宽的输入框 */
+.numberInputWide {
+  width: 72px;
+}
+
+/* 模型参数里的多行输入：标题行右侧是开关，输入框在下方整行 */
+.paramsCell {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.paramsText {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 64px;
+  max-height: 180px;
+  padding: 8px 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  outline: none;
+  background-color: var(--dsw-specific-login-input);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  resize: vertical;
+}
+
+.paramsText:focus-visible {
+  border-color: var(--dsw-alias-brand-primary);
+}
+
+.paramsText:disabled {
+  color: var(--dsw-alias-label-caption);
+  cursor: not-allowed;
+}
+
 /* 动态模型开关在没填 API Key 时不可用 */
 .switchDisabled {
   opacity: 0.4;

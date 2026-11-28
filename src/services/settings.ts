@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { ChatModel, EffortLevel } from './api/types.js'
+import type { ChatModel, CreateMessageRequest, EffortLevel } from './api/types.js'
 import type { TtsVoice } from './api/speech.js'
 import { normalizeLocation, type UserLocation } from './location.js'
 
@@ -46,6 +46,21 @@ type Settings = {
   budgetLimit: number
   /** 内容安全审核：开启时请求携带 safety_check（high） */
   safetyCheckEnabled: boolean
+  /** 设置里显示「模型参数」页 */
+  modelParamsEnabled: boolean
+  /** 模型参数总开关：关闭时采样与输出参数一律按默认（不携带字段） */
+  modelParamsMaster: boolean
+  temperatureEnabled: boolean
+  temperature: number
+  topPEnabled: boolean
+  topP: number
+  maxTokensEnabled: boolean
+  maxTokens: number
+  stopSequencesEnabled: boolean
+  stopSequences: string
+  /** 自定义提示词：追加在默认系统提示词之后 */
+  customPromptEnabled: boolean
+  customPrompt: string
   /** 扩展功能：输入框内的模型选择器与推理等级滑条 */
   extensionsEnabled: boolean
   /** 扩展功能：模型列表改为动态请求 GET /models（需先填 API Key） */
@@ -87,6 +102,18 @@ const KEYS = {
   budgetLimitEnabled: 'chat-demo:budget-limit-enabled',
   budgetLimit: 'chat-demo:budget-limit',
   safetyCheckEnabled: 'chat-demo:safety-check-enabled',
+  modelParamsEnabled: 'chat-demo:model-params-enabled',
+  modelParamsMaster: 'chat-demo:model-params-master',
+  temperatureEnabled: 'chat-demo:temperature-enabled',
+  temperature: 'chat-demo:temperature',
+  topPEnabled: 'chat-demo:top-p-enabled',
+  topP: 'chat-demo:top-p',
+  maxTokensEnabled: 'chat-demo:max-tokens-enabled',
+  maxTokens: 'chat-demo:max-tokens',
+  stopSequencesEnabled: 'chat-demo:stop-sequences-enabled',
+  stopSequences: 'chat-demo:stop-sequences',
+  customPromptEnabled: 'chat-demo:custom-prompt-enabled',
+  customPrompt: 'chat-demo:custom-prompt',
   extensionsEnabled: 'chat-demo:extensions-enabled',
   dynamicModels: 'chat-demo:dynamic-models',
   model: 'chat-demo:model',
@@ -205,6 +232,19 @@ export const useSettings = create<Settings>(() => ({
   budgetLimit: readAmount(KEYS.budgetLimit, 1, 0.01, 9999),
   // 官方 chat-demo 固定开启 high，这里保留同样默认，允许关闭
   safetyCheckEnabled: read(KEYS.safetyCheckEnabled) !== 'false',
+  modelParamsEnabled: read(KEYS.modelParamsEnabled) === 'true',
+  modelParamsMaster: read(KEYS.modelParamsMaster) === 'true',
+  // 各项默认值即服务端默认：开启后不改值也不会改变行为
+  temperatureEnabled: read(KEYS.temperatureEnabled) === 'true',
+  temperature: readAmount(KEYS.temperature, 1, 0, 2),
+  topPEnabled: read(KEYS.topPEnabled) === 'true',
+  topP: readAmount(KEYS.topP, 1, 0, 1),
+  maxTokensEnabled: read(KEYS.maxTokensEnabled) === 'true',
+  maxTokens: readLimit(KEYS.maxTokens, 8192, 1, 393216),
+  stopSequencesEnabled: read(KEYS.stopSequencesEnabled) === 'true',
+  stopSequences: read(KEYS.stopSequences) ?? '',
+  customPromptEnabled: read(KEYS.customPromptEnabled) === 'true',
+  customPrompt: read(KEYS.customPrompt) ?? '',
   extensionsEnabled: read(KEYS.extensionsEnabled) === 'true',
   dynamicModels: read(KEYS.dynamicModels) === 'true',
   model: initialModel(),
@@ -319,6 +359,103 @@ export const safetyCheckParam = (): { level: 'high' } | undefined =>
 export const setExtensionsEnabled = (extensionsEnabled: boolean) => {
   write(KEYS.extensionsEnabled, String(extensionsEnabled))
   useSettings.setState({ extensionsEnabled })
+}
+
+export const setModelParamsEnabled = (modelParamsEnabled: boolean) => {
+  write(KEYS.modelParamsEnabled, String(modelParamsEnabled))
+  useSettings.setState({ modelParamsEnabled })
+}
+
+export const setModelParamsMaster = (modelParamsMaster: boolean) => {
+  write(KEYS.modelParamsMaster, String(modelParamsMaster))
+  useSettings.setState({ modelParamsMaster })
+}
+
+export const setTemperatureEnabled = (temperatureEnabled: boolean) => {
+  write(KEYS.temperatureEnabled, String(temperatureEnabled))
+  useSettings.setState({ temperatureEnabled })
+}
+
+export const setTemperature = (temperature: number) => {
+  const value = Math.min(2, Math.max(0, Math.round(temperature * 100) / 100))
+  write(KEYS.temperature, String(value))
+  useSettings.setState({ temperature: value })
+}
+
+export const setTopPEnabled = (topPEnabled: boolean) => {
+  write(KEYS.topPEnabled, String(topPEnabled))
+  useSettings.setState({ topPEnabled })
+}
+
+export const setTopP = (topP: number) => {
+  const value = Math.min(1, Math.max(0, Math.round(topP * 100) / 100))
+  write(KEYS.topP, String(value))
+  useSettings.setState({ topP: value })
+}
+
+export const setMaxTokensEnabled = (maxTokensEnabled: boolean) => {
+  write(KEYS.maxTokensEnabled, String(maxTokensEnabled))
+  useSettings.setState({ maxTokensEnabled })
+}
+
+export const setMaxTokens = (maxTokens: number) => {
+  const value = Math.min(393216, Math.max(1, Math.round(maxTokens)))
+  write(KEYS.maxTokens, String(value))
+  useSettings.setState({ maxTokens: value })
+}
+
+export const setStopSequencesEnabled = (stopSequencesEnabled: boolean) => {
+  write(KEYS.stopSequencesEnabled, String(stopSequencesEnabled))
+  useSettings.setState({ stopSequencesEnabled })
+}
+
+export const setStopSequences = (stopSequences: string) => {
+  write(KEYS.stopSequences, stopSequences)
+  useSettings.setState({ stopSequences })
+}
+
+export const setCustomPromptEnabled = (customPromptEnabled: boolean) => {
+  write(KEYS.customPromptEnabled, String(customPromptEnabled))
+  useSettings.setState({ customPromptEnabled })
+}
+
+export const setCustomPrompt = (customPrompt: string) => {
+  write(KEYS.customPrompt, customPrompt)
+  useSettings.setState({ customPrompt })
+}
+
+/** 停止词：每行一个，忽略空行 */
+export const parseStopSequences = (value: string): string[] =>
+  value
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+
+/**
+ * 主对话请求的采样与输出参数：总开关关闭或单项未开启时不携带该字段，
+ * 交给服务端默认值；请求始终是流式的。
+ */
+export const modelParams = (): Pick<
+  CreateMessageRequest,
+  'temperature' | 'top_p' | 'max_tokens' | 'stop_sequences'
+> => {
+  const settings = useSettings.getState()
+  if (!settings.modelParamsEnabled || !settings.modelParamsMaster) {
+    return {}
+  }
+  const stop = parseStopSequences(settings.stopSequences)
+  return {
+    ...(settings.temperatureEnabled ? { temperature: settings.temperature } : {}),
+    ...(settings.topPEnabled ? { top_p: settings.topP } : {}),
+    ...(settings.maxTokensEnabled ? { max_tokens: settings.maxTokens } : {}),
+    ...(settings.stopSequencesEnabled && stop.length > 0 ? { stop_sequences: stop } : {}),
+  }
+}
+
+/** 自定义提示词：不受模型参数总开关影响，未开启或为空时不追加 */
+export const customPromptSuffix = (): string => {
+  const settings = useSettings.getState()
+  return settings.customPromptEnabled ? settings.customPrompt.trim() : ''
 }
 
 export const setDynamicModels = (dynamicModels: boolean) => {

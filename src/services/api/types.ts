@@ -209,6 +209,14 @@ export type CreateMessageRequest = {
   tools?: (DeepseekWebSearchTool | DeepseekReadUrlTool | ClientToolDefinition)[]
   /** 内容安全审核；不传等同 low（服务端默认检查） */
   safety_check?: { level: 'high' | 'low' }
+  /** 采样温度；不传用服务端默认 */
+  temperature?: number
+  /** 核采样；不传用服务端默认 */
+  top_p?: number
+  /** 单次回答的 token 上限；不传用服务端默认 */
+  max_tokens?: number
+  /** 生成到这些内容时停止；不传用服务端默认 */
+  stop_sequences?: string[]
   title?: { enabled: boolean }
 }
 
