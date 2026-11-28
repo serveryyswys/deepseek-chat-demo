@@ -12,6 +12,7 @@ import {
   IconRightUpOutline14,
   IconSettingsOutline16,
   IconSlidersOutline16,
+  IconDatabaseOutline16,
   IconThinkOutline16,
   IconUploadOutline14,
 } from '../base/icons.js'
@@ -100,6 +101,8 @@ const sections: {
   icon: ReactNode
   /** 只在扩展里打开「调整模型参数」后出现 */
   requiresModelParams?: boolean
+  /** 只在扩展里打开「协同存储」后出现 */
+  requiresSync?: boolean
 }[] = [
   {
     value: 'general',
@@ -116,6 +119,12 @@ const sections: {
     value: 'extensions',
     label: 'settingDialogAsideExtensionsOptionLabel',
     icon: <IconThinkOutline16 />,
+  },
+  {
+    value: 'sync',
+    label: 'settingDialogAsideSyncOptionLabel',
+    icon: <IconDatabaseOutline16 />,
+    requiresSync: true,
   },
   { value: 'data', label: 'settingDialogAsideDataOptionLabel', icon: <IconDataOutline16 /> },
   {
@@ -140,9 +149,12 @@ const SettingsContent = ({
   const replacingHistory = useChatStore((state) => state.importingHistory)
   const historyBusy = historyImport.busy || historyDelete.busy || replacingHistory
   const modelParamsEnabled = useSettings((state) => state.modelParamsEnabled)
-  // 「模型参数」页只由扩展里的「调整模型参数」控制；关闭时退回通用设置
+  const syncEnabled = useSettings((state) => state.syncEnabled)
+  // 「模型参数」「协同存储」页分别由扩展里的开关控制；关闭时退回通用设置
   const showParams = modelParamsEnabled
-  const activeSection = section === 'params' && !showParams ? 'general' : section
+  const showSync = syncEnabled
+  const activeSection =
+    (section === 'params' && !showParams) || (section === 'sync' && !showSync) ? 'general' : section
   return (
     <>
       <Modal
@@ -159,7 +171,10 @@ const SettingsContent = ({
       >
         <div role="tablist" className={styles.navigation}>
           {sections
-            .filter((item) => !item.requiresModelParams || showParams)
+            .filter(
+              (item) =>
+                (!item.requiresModelParams || showParams) && (!item.requiresSync || showSync)
+            )
             .map((item) => (
               <button
                 key={item.value}
@@ -195,6 +210,8 @@ const SettingsContent = ({
             <ModelParamsSettings />
           ) : activeSection === 'extensions' ? (
             <ExtensionsSettings />
+          ) : activeSection === 'sync' ? (
+            <SyncSettings />
           ) : activeSection === 'about' ? (
             <AboutSettings />
           ) : (
@@ -934,23 +951,6 @@ const SyncSettings = () => {
           : t('settingsSyncNever')
   return (
     <>
-      <SettingCell
-        label={t('settingsSync')}
-        description={t('settingsSyncDescription')}
-        status={null}
-        action={
-          <LimitSwitch
-            checked={enabled}
-            label={t('settingsSync')}
-            onChange={(next) => {
-              setSyncEnabled(next)
-              if (next) {
-                void syncNow()
-              }
-            }}
-          />
-        }
-      />
       {enabled ? (
         <>
           <SyncTextSetting
@@ -1058,6 +1058,7 @@ const ExtensionsSettings = () => {
   const apiKey = useSettings((state) => state.apiKey)
   const extensionsEnabled = useSettings((state) => state.extensionsEnabled)
   const modelParamsEnabled = useSettings((state) => state.modelParamsEnabled)
+  const syncEnabled = useSettings((state) => state.syncEnabled)
   const dynamicModels = useSettings((state) => state.dynamicModels)
   const cotTranslationEnabled = useSettings((state) => state.cotTranslationEnabled)
   const cotProvider = useSettings((state) => state.cotProvider)
@@ -1229,7 +1230,23 @@ const ExtensionsSettings = () => {
           <LimitSwitch checked={forkEnabled} label={t('settingsFork')} onChange={setForkEnabled} />
         }
       />
-      <SyncSettings />
+      <SettingCell
+        label={t('settingsSync')}
+        description={t('settingsSyncDescription')}
+        status={null}
+        action={
+          <LimitSwitch
+            checked={syncEnabled}
+            label={t('settingsSync')}
+            onChange={(next) => {
+              setSyncEnabled(next)
+              if (next) {
+                void syncNow()
+              }
+            }}
+          />
+        }
+      />
     </>
   )
 }

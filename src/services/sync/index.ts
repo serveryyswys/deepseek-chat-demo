@@ -4,6 +4,8 @@ import {
   hasFile,
   loadAllSessions,
   loadFile,
+  loadOutbox,
+  removeOutbox,
   saveFiles,
   saveSessions,
 } from '../chat/db.js'
@@ -41,7 +43,6 @@ const OPS = 'ops/'
 const MANIFEST = 'manifest.json'
 const DEVICE_KEY = 'chat-demo:sync-device'
 const UPLOADED_KEY = 'chat-demo:sync-uploaded-files'
-const SENT_KEY = 'chat-demo:sync-sent-deletes'
 const encoder = new TextEncoder()
 
 export type SyncPhase = 'read' | 'push' | 'files' | 'pull' | 'download'
@@ -92,40 +93,6 @@ const writeMap = (key: string, map: Record<string, string>): void => {
   } catch {
     // 存储不可用时下一轮重新判断
   }
-}
-
-const readSent = (): Tombstones => {
-  try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(SENT_KEY) ?? '{}')
-    if (typeof parsed !== 'object' || parsed === null) {
-      return {}
-    }
-    const map: Tombstones = {}
-    for (const [id, at] of Object.entries(parsed as Record<string, unknown>)) {
-      if (typeof at === 'number' && Number.isFinite(at)) {
-        map[id] = at
-      }
-    }
-    return map
-  } catch {
-    return {}
-  }
-}
-
-const writeSent = (sent: Tombstones): void => {
-  try {
-    localStorage.setItem(SENT_KEY, JSON.stringify(pruneTombstones(sent)))
-  } catch {
-    // 存储不可用时下一轮重发，指令重复无害
-  }
-}
-
-/** 云端已有的指令直接记为已发送，避免其他设备把它当成自己的删除再发一遍 */
-const markSent = (tombstones: Tombstones): void => {
-  if (!Object.keys(tombstones).length) {
-    return
-  }
-  writeSent(mergeTombstones(readSent(), tombstones))
 }
 
 /** 已上传过的附件 id，避免每轮都 HEAD 一遍 */
@@ -291,7 +258,10 @@ const missingFileIds = async (sessions: Session[]): Promise<string[]> => {
   return missing
 }
 
-/** 把还没发过的删除墓碑作为指令上传；删除后立即调用，也用于每轮同步补发 */
+/**
+ * 把发件箱里的删除指令上传；删除后立即调用，也用于每轮同步补发。
+ * 只有上传成功才移除条目：失败就留在 IndexedDB，直到成功或目标会话已不存在。
+ */
 let flushing: Promise<void> | null = null
 
 export const flushDeletes = (): Promise<void> => {
@@ -300,8 +270,7 @@ export const flushDeletes = (): Promise<void> => {
     if (!config) {
       return
     }
-    const sent = readSent()
-    const pending = Object.entries(readTombstones()).filter(([id, at]) => (sent[id] ?? 0) < at)
+    const pending = await loadOutbox()
     if (!pending.length) {
       return
     }
@@ -310,7 +279,7 @@ export const flushDeletes = (): Promise<void> => {
       version: 1,
       deviceId: me,
       at: Date.now(),
-      deletes: pending.map(([id, at]) => ({ id, at })),
+      deletes: pending.map((entry) => ({ id: entry.id, at: entry.at })),
     }
     await putObject(
       config,
@@ -318,11 +287,7 @@ export const flushDeletes = (): Promise<void> => {
       encoder.encode(JSON.stringify(op)),
       'application/json'
     )
-    const next = { ...sent }
-    for (const [id, at] of pending) {
-      next[id] = at
-    }
-    writeSent(next)
+    await removeOutbox(pending.map((entry) => entry.id))
   })().finally(() => {
     flushing = null
   })
@@ -359,8 +324,17 @@ const run = async (): Promise<void> => {
       remoteDeletes[item.id] = Math.max(remoteDeletes[item.id] ?? 0, item.at)
     }
     writeTombstones(pruneTombstones(mergeTombstones(readTombstones(), remoteDeletes)))
-    // 这些指令已经在云端，标记为已发送，避免本设备再次上传
-    markSent(remoteDeletes)
+    // 发件箱里对应的会话若在本地和任何设备清单里都不存在，就没有可删的目标，直接结束事务
+    const known = new Set(local.map((session) => session.id))
+    for (const item of first.manifests) {
+      for (const entry of item.sessions) {
+        known.add(entry.id)
+      }
+    }
+    const stale = (await loadOutbox()).filter((entry) => !known.has(entry.id))
+    if (stale.length) {
+      await removeOutbox(stale.map((entry) => entry.id))
+    }
     const tombstones = readTombstones()
     const resolution = resolveSessions(me, local, first.manifests, tombstones)
 
@@ -404,7 +378,6 @@ const run = async (): Promise<void> => {
       remoteDeletes2[item.id] = Math.max(remoteDeletes2[item.id] ?? 0, item.at)
     }
     writeTombstones(pruneTombstones(mergeTombstones(tombstones, remoteDeletes2)))
-    markSent(remoteDeletes2)
     const pulled = resolveSessions(me, local, second.manifests, readTombstones())
 
     let total = pulled.pull.length

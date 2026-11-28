@@ -136,6 +136,7 @@ export const en = {
   settingDialogAsideGeneralOptionLabel: 'General',
   settingDialogAsideModelParamsOptionLabel: 'Model parameters',
   settingDialogAsideExtensionsOptionLabel: 'Extensions',
+  settingDialogAsideSyncOptionLabel: 'Cloud storage',
   settingDialogAsideDataOptionLabel: 'Data',
   avatarMenuSettingsDialogThemeItemLabel: 'Theme',
   avatarMenuSettingsDialogThemeSelectLightOption: 'Light',

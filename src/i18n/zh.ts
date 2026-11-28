@@ -129,6 +129,7 @@ export const zh = {
   settingDialogAsideGeneralOptionLabel: '通用设置',
   settingDialogAsideModelParamsOptionLabel: '模型参数',
   settingDialogAsideExtensionsOptionLabel: '扩展功能',
+  settingDialogAsideSyncOptionLabel: '协同存储',
   settingDialogAsideDataOptionLabel: '数据管理',
   avatarMenuSettingsDialogThemeItemLabel: '主题',
   avatarMenuSettingsDialogThemeSelectLightOption: '浅色',

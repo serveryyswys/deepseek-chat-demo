@@ -3,13 +3,16 @@ import { toSessionSummary, type Session, type SessionSummary } from './types.js'
 import { addTombstones } from '../sync/tombstones.js'
 
 /** IndexedDB 存储结构版本；新增或调整存储、索引时递增。 */
-const DB_VERSION = 11
+const DB_VERSION = 12
 
 /** 文件原件按附件的本地 id 存储，所有引用同一 id 的消息共用一份；用于缩略图、打开查看，以及没有 serverId 时补传。 */
 export type StoredFile = {
   id: string
   blob: Blob
 }
+
+/** 待发送的删除指令：上传成功或目标会话已不存在时才移除 */
+export type OutboxEntry = { id: string; at: number }
 
 /** 文件引用留在摘要中，删除会话时通过索引判断原件是否仍被引用。 */
 type StoredSessionSummary = SessionSummary & { fileIds: string[] }
@@ -30,6 +33,8 @@ interface ChatDB extends DBSchema {
    */
   sessionsStaging: { key: string; value: Session }
   filesStaging: { key: string; value: StoredFile }
+  /** 协同存储的删除指令发件箱：发送失败时留在这里，成功后移除 */
+  syncOutbox: { key: string; value: OutboxEntry }
 }
 
 let dbPromise: Promise<IDBPDatabase<ChatDB>> | null = null
@@ -58,7 +63,13 @@ const getDB = () =>
   (dbPromise ??= openDB<ChatDB>('chat-demo', DB_VERSION, {
     upgrade(db, _oldVersion, _newVersion, tx) {
       // 初始化当前格式需要的存储与索引，不迁移旧消息。
-      for (const name of ['sessions', 'files', 'sessionsStaging', 'filesStaging'] as const) {
+      for (const name of [
+        'sessions',
+        'files',
+        'sessionsStaging',
+        'filesStaging',
+        'syncOutbox',
+      ] as const) {
         if (!db.objectStoreNames.contains(name)) {
           db.createObjectStore(name, { keyPath: 'id' })
         }
@@ -84,6 +95,25 @@ export const loadSession = async (id: string): Promise<Session | undefined> =>
 
 /** 会话搜索需要遍历全部会话（仅会话内数据，不读取附件原件） */
 export const loadAllSessions = async (): Promise<Session[]> => (await getDB()).getAll('sessions')
+
+/** 待发送的删除指令，按会话 id 去重 */
+export const loadOutbox = async (): Promise<OutboxEntry[]> => (await getDB()).getAll('syncOutbox')
+
+export const addOutbox = async (entries: OutboxEntry[]): Promise<void> => {
+  if (!entries.length) {
+    return
+  }
+  const tx = (await getDB()).transaction('syncOutbox', 'readwrite')
+  await Promise.all([...entries.map((entry) => tx.store.put(entry)), tx.done])
+}
+
+export const removeOutbox = async (ids: string[]): Promise<void> => {
+  if (!ids.length) {
+    return
+  }
+  const tx = (await getDB()).transaction('syncOutbox', 'readwrite')
+  await Promise.all([...ids.map((id) => tx.store.delete(id)), tx.done])
+}
 
 export const saveSession = async (session: Session, files: StoredFile[] = []): Promise<void> => {
   const summary = storedSummary(session)
@@ -185,8 +215,10 @@ export const deleteSession = async (sessionId: string): Promise<void> => {
     })(),
     tx.done,
   ])
-  // 记墓碑：协同存储开启时云端才会跟着删，否则拉取会把它找回来
-  addTombstones([sessionId])
+  // 先把指令写进发件箱，再记墓碑触发送出；记墓碑会立刻通知同步模块
+  const at = Date.now()
+  await addOutbox([{ id: sessionId, at }])
+  addTombstones([sessionId], at)
 }
 
 /** 协同存储拉取：按云端结果删除本地会话，云端已记墓碑，这里不再重复记 */
@@ -364,7 +396,10 @@ export const commitStaging = async (): Promise<SessionSummary[]> => {
   await Promise.all([move('sessionsStaging', 'sessions'), move('filesStaging', 'files'), tx.done])
   // 只给真正消失的会话记墓碑：导入文件里仍存在的 id 不能被当成删除
   const kept = new Set(summaries.map((summary) => summary.id))
-  addTombstones(removedIds.filter((id) => !kept.has(id)))
+  const removed = removedIds.filter((id) => !kept.has(id))
+  const at = Date.now()
+  await addOutbox(removed.map((id) => ({ id, at })))
+  addTombstones(removed, at)
   // 直接返回本次提交的列表，调用方无需在替换成功后再发起可能失败的读取。
   return summaries
 }
