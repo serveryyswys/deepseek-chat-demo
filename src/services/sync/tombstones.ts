@@ -1,4 +1,4 @@
-import { mergeTombstones, pruneTombstones, type Tombstones } from './merge.js'
+import { mergeTombstones, type Tombstones } from './merge.js'
 
 const KEY = 'chat-demo:sync-tombstones'
 /** 恢复会话时记下的时间下限：更早的云端删除指令不再生效 */
@@ -32,7 +32,7 @@ export const readTombstones = (): Tombstones => {
 
 export const writeTombstones = (tombstones: Tombstones): void => {
   try {
-    localStorage.setItem(KEY, JSON.stringify(pruneTombstones(tombstones)))
+    localStorage.setItem(KEY, JSON.stringify(tombstones))
   } catch {
     // 存储不可用时只在内存里生效
   }

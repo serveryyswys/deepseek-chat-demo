@@ -1,10 +1,7 @@
 import type { Session } from '../chat/types.js'
 
-/** 删除墓碑：会话 id → 删除时间（毫秒） */
+/** 删除墓碑：会话 id → 删除时间（毫秒）。永久保留，删除只能由恢复操作撤销。 */
 export type Tombstones = Record<string, number>
-
-/** 墓碑保留 30 天，过期后不再参与合并 */
-export const TOMBSTONE_TTL = 30 * 24 * 60 * 60 * 1000
 
 /** 旧版整包快照（v1），只在桶里还没有清单时读取，用于迁移 */
 export type Snapshot = {
@@ -44,16 +41,6 @@ export const mergeTombstones = (...maps: Tombstones[]): Tombstones => {
     }
   }
   return merged
-}
-
-export const pruneTombstones = (tombstones: Tombstones, now = Date.now()): Tombstones => {
-  const kept: Tombstones = {}
-  for (const [id, at] of Object.entries(tombstones)) {
-    if (now - at < TOMBSTONE_TTL) {
-      kept[id] = at
-    }
-  }
-  return kept
 }
 
 const isSession = (value: unknown): value is Session => {

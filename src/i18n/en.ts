@@ -166,13 +166,21 @@ export const en = {
     'Includes all chat history and locally stored images. Other attachments retain file details only. Your API Key is not included.',
   exportAllDownload: 'Download',
   deleteAllSessions: 'Delete all chats',
+  deleteAllSessionsSync: 'Clear all cloud and local history',
   deleteAllSessionsModalTitle: 'Once deleted, all chats will be cleared and cannot be recovered.',
+  deleteAllSessionsSyncModalTitle:
+    'All cloud and local history will be cleared and cannot be recovered.',
   deleteAllSessionsModalDescription:
     'Locally saved attachments and unsent drafts will also be deleted.',
+  deleteAllSessionsSyncModalDescription:
+    'Cloud and local chats, attachments, and unsent drafts will be deleted.',
   historyDeleting: 'Deleting...',
   historyDeleted: 'Successfully deleted.',
   historyDeleteFailed: 'Failed to delete chats. Please try again.',
   resetAll: 'Reset all settings and chats',
+  resetAllSync: 'Unbind and reset to factory settings',
+  resetAllSyncModalTitle: 'Unbind and reset to factory settings',
+  resetAllSyncAction: 'Reset to factory',
   resetAllModalTitle: 'This clears every setting and chat stored on this device.',
   resetAllModalDescription:
     'That includes the API Key, sync configuration and delete records, then the page reloads. To restore chats from the cloud, enter the connection details again and sync.',

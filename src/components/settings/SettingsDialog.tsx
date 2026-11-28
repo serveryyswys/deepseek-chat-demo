@@ -77,6 +77,7 @@ import {
   type ThemePreference,
 } from '../../services/settings.js'
 import { recoverFromCloud, syncNow, useSyncStatus } from '../../services/sync/index.js'
+import { isDebugMode } from '../../services/debug.js'
 import { resetModels, useModels } from '../../services/models.js'
 import { useTranslate, type TranslationKey, type TranslationMessage } from '../../i18n/index.js'
 import { Button } from '../base/Button.js'
@@ -223,7 +224,7 @@ const SettingsContent = ({
               <ImportHistory historyImport={historyImport} disabled={historyBusy} />
               <ExportHistory disabled={historyBusy} />
               <SettingCell
-                label={t('deleteAllSessions')}
+                label={t(syncEnabled ? 'deleteAllSessionsSync' : 'deleteAllSessions')}
                 status={null}
                 action={
                   <Button
@@ -238,7 +239,7 @@ const SettingsContent = ({
                 }
               />
               <SettingCell
-                label={t('resetAll')}
+                label={t(syncEnabled ? 'resetAllSync' : 'resetAll')}
                 status={null}
                 action={
                   <Button
@@ -271,9 +272,10 @@ const DeleteAllConfirm = ({
   historyDelete: ReturnType<typeof useHistoryDelete>
 }) => {
   const t = useTranslate()
+  const syncEnabled = useSettings((state) => state.syncEnabled)
   return (
     <Modal
-      title={t('deleteAllSessionsModalTitle')}
+      title={t(syncEnabled ? 'deleteAllSessionsSyncModalTitle' : 'deleteAllSessionsModalTitle')}
       className={styles.deleteConfirm}
       onClose={historyDelete.cancel}
       footer={
@@ -291,12 +293,20 @@ const DeleteAllConfirm = ({
             disabled={historyDelete.busy}
             onClick={() => void historyDelete.confirm()}
           >
-            {t(historyDelete.busy ? 'historyDeleting' : 'deleteAllSessions')}
+            {t(
+              historyDelete.busy
+                ? 'historyDeleting'
+                : syncEnabled
+                  ? 'deleteAllSessionsSync'
+                  : 'deleteAllSessions'
+            )}
           </Button>
         </div>
       }
     >
-      {t('deleteAllSessionsModalDescription')}
+      {t(
+        syncEnabled ? 'deleteAllSessionsSyncModalDescription' : 'deleteAllSessionsModalDescription'
+      )}
     </Modal>
   )
 }
@@ -373,9 +383,10 @@ const useResetAll = () => {
 
 const ResetAllConfirm = ({ resetState }: { resetState: ReturnType<typeof useResetAll> }) => {
   const t = useTranslate()
+  const syncEnabled = useSettings((state) => state.syncEnabled)
   return (
     <Modal
-      title={t('resetAllModalTitle')}
+      title={t(syncEnabled ? 'resetAllSyncModalTitle' : 'resetAllModalTitle')}
       className={styles.deleteConfirm}
       onClose={resetState.cancel}
       footer={
@@ -393,7 +404,7 @@ const ResetAllConfirm = ({ resetState }: { resetState: ReturnType<typeof useRese
             disabled={resetState.busy}
             onClick={() => void resetState.confirm()}
           >
-            {t('resetAllAction')}
+            {t(syncEnabled ? 'resetAllSyncAction' : 'resetAllAction')}
           </Button>
         </div>
       }
@@ -1001,6 +1012,7 @@ const SyncSettings = () => {
   const pathStyle = useSettings((state) => state.syncUsePathStyle)
   const interval = useSettings((state) => state.syncIntervalMinutes)
   const concurrency = useSettings((state) => state.syncConcurrency)
+  const debug = isDebugMode()
   const syncing = useSyncStatus((state) => state.syncing)
   const phase = useSyncStatus((state) => state.phase)
   const done = useSyncStatus((state) => state.done)
@@ -1117,22 +1129,24 @@ const SyncSettings = () => {
               />
             }
           />
-          <SettingCell
-            label={t('settingsSyncRecover')}
-            description={t('settingsSyncRecoverDescription')}
-            status={null}
-            action={
-              <Button
-                variant="outlined"
-                size="m"
-                className={styles.cellButton}
-                disabled={!configured || syncing}
-                onClick={() => void recoverFromCloud()}
-              >
-                {t('settingsSyncRecoverAction')}
-              </Button>
-            }
-          />
+          {debug ? (
+            <SettingCell
+              label={t('settingsSyncRecover')}
+              description={t('settingsSyncRecoverDescription')}
+              status={null}
+              action={
+                <Button
+                  variant="outlined"
+                  size="m"
+                  className={styles.cellButton}
+                  disabled={!configured || syncing}
+                  onClick={() => void recoverFromCloud()}
+                >
+                  {t('settingsSyncRecoverAction')}
+                </Button>
+              }
+            />
+          ) : null}
           <div className={styles.cell}>
             <div className={styles.row}>
               <div className={styles.text}>

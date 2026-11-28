@@ -20,10 +20,8 @@ import {
   parseDeleteOp,
   parseManifest,
   parseSnapshot,
-  pruneTombstones,
   resolveSessions,
   sessionFileIds,
-  TOMBSTONE_TTL,
   type DeleteOp,
   type Manifest,
   type Tombstones,
@@ -205,13 +203,8 @@ const readRemote = async (config: S3Config, reuse?: Remote): Promise<Remote> => 
     string,
     { lastModified: number; deletes: { id: string; at: number }[] }
   >()
-  const now = Date.now()
   for (const object of objects) {
     if (!object.key.startsWith(opPrefix)) {
-      continue
-    }
-    // 过期指令不再读取，避免指令对象越积越多时每轮都全量下载
-    if (object.lastModified && now - object.lastModified > TOMBSTONE_TTL) {
       continue
     }
     const cached = reuse?.deletesByKey.get(object.key)
@@ -442,7 +435,7 @@ const run = async (config: S3Config): Promise<void> => {
       }
       remoteDeletes[item.id] = Math.max(remoteDeletes[item.id] ?? 0, item.at)
     }
-    writeTombstones(pruneTombstones(mergeTombstones(readTombstones(), remoteDeletes)))
+    writeTombstones(mergeTombstones(readTombstones(), remoteDeletes))
     // 发件箱里对应的会话若在本地和任何设备清单里都不存在，就没有可删的目标，直接结束事务
     const known = new Set(local.map((session) => session.id))
     for (const item of first.manifests) {
@@ -496,7 +489,7 @@ const run = async (config: S3Config): Promise<void> => {
       }
       remoteDeletes2[item.id] = Math.max(remoteDeletes2[item.id] ?? 0, item.at)
     }
-    writeTombstones(pruneTombstones(mergeTombstones(tombstones, remoteDeletes2)))
+    writeTombstones(mergeTombstones(tombstones, remoteDeletes2))
     const pulled = resolveSessions(me, local, second.manifests, readTombstones())
 
     // 清单丢了或坏掉时，按云端的会话对象把会话找回来：不覆盖本地已有的，也不复活已删除的
