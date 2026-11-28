@@ -1,0 +1,375 @@
+import { create } from 'zustand'
+import type { ChatModel, EffortLevel } from './api/types.js'
+import type { TtsVoice } from './api/speech.js'
+import { normalizeLocation, type UserLocation } from './location.js'
+
+/** 思考过程翻译使用的匿名翻译服务 */
+export type CotProvider = 'google' | 'bing'
+
+/** 内置模型之外的值不写进设置，避免请求体类型漂移 */
+export const CHAT_MODELS: readonly ChatModel[] = ['deepseek-flash', 'deepseek-v4-pro']
+
+export const isChatModel = (value: unknown): value is ChatModel =>
+  typeof value === 'string' && (CHAT_MODELS as readonly string[]).includes(value)
+
+export const EFFORT_LEVELS: readonly EffortLevel[] = ['off', 'low', 'high', 'max']
+
+export const isEffortLevel = (value: unknown): value is EffortLevel =>
+  typeof value === 'string' && (EFFORT_LEVELS as readonly string[]).includes(value)
+
+export type Locale = 'zh-CN' | 'en-US'
+
+/** 主题偏好；默认跟随系统 */
+export type ThemePreference = 'light' | 'dark' | 'system'
+
+/** 本机设置，存 localStorage：API Key、语言、主题、位置、朗读音色、深度思考与智能搜索开关、侧边栏收起状态 */
+type Settings = {
+  apiKey: string | null
+  locale: Locale
+  themePreference: ThemePreference
+  location: UserLocation | null
+  ttsVoice: TtsVoice
+  thinking: boolean
+  search: boolean
+  siderCollapsed: boolean
+  /** 同一回答累计重新生成次数限制（官网 regenerate_quota） */
+  regenerateLimitEnabled: boolean
+  regenerateLimit: number
+  /** 单位时间（秒）内可修改输入/重新生成的次数上限 */
+  rateLimitEnabled: boolean
+  rateLimitWindow: number
+  rateLimitCount: number
+  /** 正文在前端的展示速度（字符/秒），0 表示跟随模型 */
+  outputSpeed: number
+  /** 防沉迷：每日消费金额上限（元） */
+  budgetLimitEnabled: boolean
+  budgetLimit: number
+  /** 扩展功能：输入框内的模型选择器与推理等级滑条 */
+  extensionsEnabled: boolean
+  /** 扩展功能：模型列表改为动态请求 GET /models（需先填 API Key） */
+  dynamicModels: boolean
+  model: ChatModel
+  effort: EffortLevel
+  /** 扩展功能：把展开的思考内容机器翻译为界面语言 */
+  cotTranslationEnabled: boolean
+  cotProvider: CotProvider
+  /** 扩展功能：回答完成后生成三个「猜你想问」 */
+  suggestionsEnabled: boolean
+  /** 扩展功能：超长文本改用 read_file / grep 工具按需读取 */
+  fineReadingEnabled: boolean
+  /** 扩展功能：允许主代理派遣子代理 */
+  subagentsEnabled: boolean
+  /** 子代理最大递归深度 */
+  maxSubagentDepth: number
+  /** 扩展功能：允许模型用光标回改自己写过的正文 */
+  cursorEnabled: boolean
+  /** 扩展功能：回答操作栏提供「在新对话中分支」 */
+  forkEnabled: boolean
+}
+
+const KEYS = {
+  apiKey: 'chat-demo:api-key',
+  locale: 'chat-demo:locale',
+  location: 'chat-demo:location',
+  themePreference: 'chat-demo:theme-preference',
+  ttsVoice: 'chat-demo:tts-voice',
+  thinking: 'chat-demo:thinking',
+  search: 'chat-demo:search',
+  siderCollapsed: 'chat-demo:sider-collapsed',
+  regenerateLimitEnabled: 'chat-demo:regenerate-limit-enabled',
+  regenerateLimit: 'chat-demo:regenerate-limit',
+  rateLimitEnabled: 'chat-demo:rate-limit-enabled',
+  rateLimitWindow: 'chat-demo:rate-limit-window',
+  rateLimitCount: 'chat-demo:rate-limit-count',
+  outputSpeed: 'chat-demo:output-speed',
+  budgetLimitEnabled: 'chat-demo:budget-limit-enabled',
+  budgetLimit: 'chat-demo:budget-limit',
+  extensionsEnabled: 'chat-demo:extensions-enabled',
+  dynamicModels: 'chat-demo:dynamic-models',
+  model: 'chat-demo:model',
+  effort: 'chat-demo:effort',
+  cotTranslationEnabled: 'chat-demo:cot-translation-enabled',
+  cotProvider: 'chat-demo:cot-provider',
+  suggestionsEnabled: 'chat-demo:suggestions-enabled',
+  fineReadingEnabled: 'chat-demo:fine-reading-enabled',
+  subagentsEnabled: 'chat-demo:subagents-enabled',
+  maxSubagentDepth: 'chat-demo:max-subagent-depth',
+  cursorEnabled: 'chat-demo:cursor-enabled',
+  forkEnabled: 'chat-demo:fork-enabled',
+} as const
+
+const read = (key: string) => {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+const write = (key: string, value: string | null) => {
+  try {
+    if (value === null) {
+      localStorage.removeItem(key)
+    } else {
+      localStorage.setItem(key, value)
+    }
+  } catch {
+    // 存储不可用时只在内存中生效
+  }
+}
+
+/** 位置选择模式跟随浏览器语言，与应用内选择的界面语言无关。 */
+export const isChineseBrowser = (): boolean =>
+  (typeof navigator === 'undefined' ? 'zh' : navigator.language).toLowerCase().startsWith('zh')
+
+const initialLocale = (): Locale => {
+  const saved = read(KEYS.locale)
+  if (saved === 'zh-CN' || saved === 'en-US') {
+    return saved
+  }
+  return isChineseBrowser() ? 'zh-CN' : 'en-US'
+}
+
+const initialLocation = (): UserLocation | null => {
+  try {
+    const location = normalizeLocation(JSON.parse(read(KEYS.location) ?? 'null'))
+    if (!location) {
+      return null
+    }
+    return isChineseBrowser()
+      ? location.region === 'CN' && location.province
+        ? location
+        : null
+      : { region: location.region }
+  } catch {
+    return null
+  }
+}
+
+/** 未保存过时跟随系统 */
+const initialThemePreference = (): ThemePreference => {
+  const saved = read(KEYS.themePreference)
+  return saved === 'light' || saved === 'dark' ? saved : 'system'
+}
+
+/** 未保存过时使用服务端默认音色 stella（海星） */
+const initialTtsVoice = (): TtsVoice => (read(KEYS.ttsVoice) === 'tide' ? 'tide' : 'stella')
+
+/** 读取整数限制；非法或越界时回退默认值，避免页面被极端输入卡住 */
+const readLimit = (key: string, fallback: number, min: number, max: number): number => {
+  const value = Number(read(key))
+  return Number.isInteger(value) && value >= min && value <= max ? value : fallback
+}
+
+/** 读取金额（可带小数），非法或越界时回退默认值 */
+const readAmount = (key: string, fallback: number, min: number, max: number): number => {
+  const value = Number(read(key))
+  return Number.isFinite(value) && value >= min && value <= max ? value : fallback
+}
+
+/** 模型与推理等级：只接受已知取值，未知一律回退默认 */
+const initialModel = (): ChatModel => {
+  const saved = read(KEYS.model)
+  return isChatModel(saved) ? saved : 'deepseek-flash'
+}
+
+const initialEffort = (): EffortLevel => {
+  const saved = read(KEYS.effort)
+  const effort = isEffortLevel(saved) ? saved : 'off'
+  // 旧数据里深度思考已开但等级仍是 Off：按 High 处理，避免「已开 + Off」的矛盾状态
+  if (effort === 'off' && read(KEYS.thinking) === 'true') {
+    return 'high'
+  }
+  return effort
+}
+
+export const useSettings = create<Settings>(() => ({
+  apiKey: read(KEYS.apiKey),
+  locale: initialLocale(),
+  location: initialLocation(),
+  themePreference: initialThemePreference(),
+  ttsVoice: initialTtsVoice(),
+  thinking: read(KEYS.thinking) === 'true',
+  search: read(KEYS.search) === 'true',
+  siderCollapsed: read(KEYS.siderCollapsed) === 'true',
+  regenerateLimitEnabled: read(KEYS.regenerateLimitEnabled) === 'true',
+  regenerateLimit: readLimit(KEYS.regenerateLimit, 5, 1, 99),
+  rateLimitEnabled: read(KEYS.rateLimitEnabled) === 'true',
+  rateLimitWindow: readLimit(KEYS.rateLimitWindow, 60, 1, 3600),
+  rateLimitCount: readLimit(KEYS.rateLimitCount, 5, 1, 99),
+  outputSpeed: readLimit(KEYS.outputSpeed, 0, 0, 240),
+  budgetLimitEnabled: read(KEYS.budgetLimitEnabled) === 'true',
+  budgetLimit: readAmount(KEYS.budgetLimit, 1, 0.01, 9999),
+  extensionsEnabled: read(KEYS.extensionsEnabled) === 'true',
+  dynamicModels: read(KEYS.dynamicModels) === 'true',
+  model: initialModel(),
+  effort: initialEffort(),
+  cotTranslationEnabled: read(KEYS.cotTranslationEnabled) === 'true',
+  cotProvider: read(KEYS.cotProvider) === 'bing' ? 'bing' : 'google',
+  suggestionsEnabled: read(KEYS.suggestionsEnabled) === 'true',
+  fineReadingEnabled: read(KEYS.fineReadingEnabled) === 'true',
+  subagentsEnabled: read(KEYS.subagentsEnabled) === 'true',
+  maxSubagentDepth: readLimit(KEYS.maxSubagentDepth, 2, 1, 4),
+  cursorEnabled: read(KEYS.cursorEnabled) === 'true',
+  // 只是界面上的操作入口，默认开启；不想要可以在扩展功能里关掉
+  forkEnabled: read(KEYS.forkEnabled) !== 'false',
+}))
+
+export const setLocale = (locale: Locale) => {
+  write(KEYS.locale, locale)
+  useSettings.setState({ locale })
+}
+
+export const setLocation = (value: UserLocation | null) => {
+  const location = normalizeLocation(value)
+  write(KEYS.location, location ? JSON.stringify(location) : null)
+  useSettings.setState({ location })
+}
+
+export const setThemePreference = (themePreference: ThemePreference) => {
+  write(KEYS.themePreference, themePreference)
+  useSettings.setState({ themePreference })
+}
+
+export const setTtsVoice = (ttsVoice: TtsVoice) => {
+  write(KEYS.ttsVoice, ttsVoice)
+  useSettings.setState({ ttsVoice })
+}
+
+export const setApiKey = (apiKey: string | null) => {
+  write(KEYS.apiKey, apiKey)
+  useSettings.setState({ apiKey })
+}
+
+export const setThinking = (thinking: boolean) => {
+  write(KEYS.thinking, String(thinking))
+  useSettings.setState({ thinking })
+  // 深度思考打开时推理等级不能停在 Off：上次选过就沿用，没选过用 High
+  if (thinking && useSettings.getState().effort === 'off') {
+    setEffort('high')
+  }
+}
+
+export const setSearch = (search: boolean) => {
+  write(KEYS.search, String(search))
+  useSettings.setState({ search })
+}
+
+export const setSiderCollapsed = (siderCollapsed: boolean) => {
+  write(KEYS.siderCollapsed, String(siderCollapsed))
+  useSettings.setState({ siderCollapsed })
+}
+
+export const setRegenerateLimitEnabled = (regenerateLimitEnabled: boolean) => {
+  write(KEYS.regenerateLimitEnabled, String(regenerateLimitEnabled))
+  useSettings.setState({ regenerateLimitEnabled })
+}
+
+export const setRegenerateLimit = (regenerateLimit: number) => {
+  write(KEYS.regenerateLimit, String(regenerateLimit))
+  useSettings.setState({ regenerateLimit })
+}
+
+export const setRateLimitEnabled = (rateLimitEnabled: boolean) => {
+  write(KEYS.rateLimitEnabled, String(rateLimitEnabled))
+  useSettings.setState({ rateLimitEnabled })
+}
+
+export const setRateLimitWindow = (rateLimitWindow: number) => {
+  write(KEYS.rateLimitWindow, String(rateLimitWindow))
+  useSettings.setState({ rateLimitWindow })
+}
+
+export const setRateLimitCount = (rateLimitCount: number) => {
+  write(KEYS.rateLimitCount, String(rateLimitCount))
+  useSettings.setState({ rateLimitCount })
+}
+
+/** 输出速率：0 跟随模型，其余为每秒展示的字符数 */
+export const setOutputSpeed = (outputSpeed: number) => {
+  const value = Math.min(240, Math.max(0, Math.round(outputSpeed)))
+  write(KEYS.outputSpeed, String(value))
+  useSettings.setState({ outputSpeed: value })
+}
+
+export const setBudgetLimitEnabled = (budgetLimitEnabled: boolean) => {
+  write(KEYS.budgetLimitEnabled, String(budgetLimitEnabled))
+  useSettings.setState({ budgetLimitEnabled })
+}
+
+export const setBudgetLimit = (budgetLimit: number) => {
+  write(KEYS.budgetLimit, String(budgetLimit))
+  useSettings.setState({ budgetLimit })
+}
+
+export const setExtensionsEnabled = (extensionsEnabled: boolean) => {
+  write(KEYS.extensionsEnabled, String(extensionsEnabled))
+  useSettings.setState({ extensionsEnabled })
+}
+
+export const setDynamicModels = (dynamicModels: boolean) => {
+  write(KEYS.dynamicModels, String(dynamicModels))
+  useSettings.setState({ dynamicModels })
+}
+
+export const setModel = (model: ChatModel) => {
+  write(KEYS.model, model)
+  useSettings.setState({ model })
+}
+
+export const setEffort = (effort: EffortLevel) => {
+  // Off 表示不做推理：联动关闭深度思考，档位保留，重新开启时恢复
+  if (effort === 'off') {
+    if (useSettings.getState().thinking) {
+      setThinking(false)
+    }
+    return
+  }
+  write(KEYS.effort, effort)
+  useSettings.setState({ effort })
+  // 选到具体档位时联动打开深度思考
+  if (!useSettings.getState().thinking) {
+    setThinking(true)
+  }
+}
+
+export const setCotTranslationEnabled = (cotTranslationEnabled: boolean) => {
+  write(KEYS.cotTranslationEnabled, String(cotTranslationEnabled))
+  useSettings.setState({ cotTranslationEnabled })
+}
+
+export const setCotProvider = (cotProvider: CotProvider) => {
+  write(KEYS.cotProvider, cotProvider)
+  useSettings.setState({ cotProvider })
+}
+
+export const setSuggestionsEnabled = (suggestionsEnabled: boolean) => {
+  write(KEYS.suggestionsEnabled, String(suggestionsEnabled))
+  useSettings.setState({ suggestionsEnabled })
+}
+
+export const setFineReadingEnabled = (fineReadingEnabled: boolean) => {
+  write(KEYS.fineReadingEnabled, String(fineReadingEnabled))
+  useSettings.setState({ fineReadingEnabled })
+}
+
+export const setSubagentsEnabled = (subagentsEnabled: boolean) => {
+  write(KEYS.subagentsEnabled, String(subagentsEnabled))
+  useSettings.setState({ subagentsEnabled })
+}
+
+export const setMaxSubagentDepth = (maxSubagentDepth: number) => {
+  const value = Math.min(4, Math.max(1, Math.round(maxSubagentDepth)))
+  write(KEYS.maxSubagentDepth, String(value))
+  useSettings.setState({ maxSubagentDepth: value })
+}
+
+export const setCursorEnabled = (cursorEnabled: boolean) => {
+  write(KEYS.cursorEnabled, String(cursorEnabled))
+  useSettings.setState({ cursorEnabled })
+}
+
+export const setForkEnabled = (forkEnabled: boolean) => {
+  write(KEYS.forkEnabled, String(forkEnabled))
+  useSettings.setState({ forkEnabled })
+}

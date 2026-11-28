@@ -1,0 +1,92 @@
+.container {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  scrollbar-gutter: stable both-edges;
+  scrollbar-color: var(--scroll-color) transparent;
+}
+
+.scroll {
+  display: contents;
+}
+
+@media not all and (min-width: 768px) {
+  .container {
+    overflow: hidden;
+    scrollbar-gutter: auto;
+  }
+
+  .scroll {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-color: var(--scroll-color) transparent;
+  }
+}
+
+.column {
+  width: calc(var(--message-list-max-width) - 2 * var(--message-list-padding-horizontal));
+  max-width: calc(100% - 40px);
+  margin: 0 auto;
+  padding-bottom: 24px;
+}
+
+.anchor {
+  border-radius: 16px;
+  scroll-margin-top: 16px;
+}
+
+.highlight {
+  animation: messageFlash 2s var(--ds-ease-in-out);
+}
+
+/* 回到底部：与输入框同列右对齐，悬在输入框上方的留白里 */
+.scrollToBottom {
+  position: absolute;
+  right: max(16px, calc((100% - (var(--message-list-max-width) - 64px)) / 2 + 16px));
+  bottom: 186px;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  transition:
+    background-color 0.2s var(--ds-ease-in-out),
+    color 0.2s var(--ds-ease-in-out);
+
+  &:hover {
+    color: var(--dsw-alias-label-primary);
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+@media not all and (min-width: 768px) {
+  .scrollToBottom {
+    right: 16px;
+    bottom: 196px;
+  }
+}
+
+@keyframes messageFlash {
+  0%,
+  35% {
+    background-color: var(--dsw-alias-interactive-bg-hover-accent);
+  }
+
+  100% {
+    background-color: transparent;
+  }
+}

@@ -1,0 +1,210 @@
+/**
+ * 非思考模式的文本工具协议：服务端只允许客户端工具与 deepseek_web_search
+ * 并开启思考时使用，因此关闭思考时改用普通对话轮次模拟读取。
+ * 思考内容只认服务端 thinking 事件，不从正文里猜标签；协议要求模型不输出思考过程。
+ */
+
+/** 协议标签前缀：正文一旦出现它，后面的内容都不展示 */
+const CALL_TAG = '<calltool'
+/** 完整指令：<calltool name="工具名">{JSON 参数}</calltool> */
+const CALL_BLOCK = /<calltool\s+name\s*=\s*["']([^"']+)["']\s*>([\s\S]*?)<\/calltool>/gi
+/** 兜底：只有开标签、没有闭标签（流式中断或模型漏写） */
+const OPEN_TAG = /<calltool\s+name\s*=\s*["']([^"']+)["']\s*>([\s\S]*)$/i
+
+/** 当前会话可用的客户端工具：有文本附件才能读文件，子代理与光标和附件无关 */
+export type ToolProtocolOptions = {
+  files: boolean
+  subagents: boolean
+  cursor: boolean
+}
+
+/** 追加到 system 末尾的协议说明，只列出当前可用的工具 */
+export const buildToolProtocol = ({ files, subagents, cursor }: ToolProtocolOptions): string => {
+  const names = [
+    files ? 'read_file、grep' : '',
+    subagents ? 'dispatch_subagent' : '',
+    cursor ? 'cursor' : '',
+  ]
+  const calls: string[] = []
+  if (files) {
+    calls.push(
+      '<calltool name="read_file">{"file":"文件名","start_line":1,"end_line":400}</calltool>',
+      '<calltool name="grep">{"pattern":"正则表达式","file":"文件名"}</calltool>'
+    )
+  }
+  if (subagents) {
+    calls.push(
+      files
+        ? '<calltool name="dispatch_subagent">{"task":"子任务说明","files":["文件名1","文件名2"]}</calltool>'
+        : '<calltool name="dispatch_subagent">{"task":"子任务说明"}</calltool>'
+    )
+  }
+  if (cursor) {
+    calls.push(
+      '<calltool name="cursor">{"mode":"add","pre":"光标前的句子","next":"光标后的句子"}</calltool>',
+      '<calltool name="cursor">{"mode":"reset"}</calltool>',
+      '<calltool name="cursor">{"mode":"del","target":"要删除的原句"}</calltool>',
+      '<calltool name="cursor">{"mode":"cover","target":"要替换的原句","replacement":"替换后的句子"}</calltool>'
+    )
+  }
+  const capability = [
+    subagents
+      ? '子代理可以独立完成多步任务，不局限于读文件：拆分步骤、并行调研、独立核查时都可以派遣。'
+      : '',
+    cursor
+      ? [
+          'cursor 用来回改自己刚写的内容：add 把插入点移到 pre 与 next 之间，之后写的字会插到那里；reset 回到文末；del 删掉 target；cover 把 target 换成 replacement。target 必须与正文一字不差，不要重写全文。',
+          'cursor 只能改正文：工具调用指令与工具返回结果不属于正文，不能作为 target，也不要试图修改它们。',
+          '光标被移动后仍可以调用工具，工具行和结果会出现在光标处，之后的内容继续接着写。',
+        ].join('\n')
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
+  const params = [
+    files ? 'read_file 支持 file、start_line、end_line、start_char' : '',
+    files ? 'grep 支持 pattern、file、max_results' : '',
+    subagents
+      ? `dispatch_subagent 支持 task${files ? '、files（留空表示使用全部附件）' : '（当前没有附件，不要传 files）'}`
+      : '',
+    cursor ? 'cursor 支持 mode、pre、next、anchor、target、replacement' : '',
+  ].filter(Boolean)
+  return `你有客户端工具：${names.filter(Boolean).join('、')}。
+这些工具由用户浏览器执行，不需要服务端声明，因此不要说没有工具或没有权限；用户问起时直接按下面的格式调用。
+${capability}
+需要时单独输出一行指令，不要解释，也不要放进代码块：
+${calls.join('\n')}
+参数是 JSON 对象：${params.join('；')}。
+
+输出指令后本轮就结束，客户端会在下一轮用 <tool_result> 返回结果，拿到结果再回答。${
+    files ? '文件很长时按结果末尾给出的参数继续读取。' : ''
+  }
+一次可以输出多条指令，也可以同时派遣多个子代理，等全部结果返回后再回答。用户只能看到 <calltool 之前的内容，指令本身不会展示。
+${
+  cursor
+    ? '回答写完后必须用 <calltool name="cursor">{"mode":"reset"}</calltool> 把光标复位到文末，再输出结束语；不要停在光标移动的位置。'
+    : ''
+}
+不要输出思考过程，也不要输出任何思考标签；不需要工具时直接回答。`
+}
+
+export type TextToolCall = {
+  name: 'read_file' | 'grep' | 'dispatch_subagent' | 'cursor'
+  input: Record<string, string>
+  raw: string
+}
+
+const TOOL_NAMES = new Set(['read_file', 'grep', 'dispatch_subagent', 'cursor'])
+
+/** JSON 参数转成统一的字符串表；数组（如 files）用逗号连接 */
+const toStrings = (input: unknown): Record<string, string> => {
+  if (!input || typeof input !== 'object') {
+    return {}
+  }
+  const result: Record<string, string> = {}
+  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+    if (typeof value === 'string' || typeof value === 'number') {
+      result[key] = String(value)
+    } else if (Array.isArray(value)) {
+      result[key] = value.map((item) => String(item)).join(',')
+    }
+  }
+  return result
+}
+
+/** 解析 JSON 参数；解析失败（流式中断的残缺指令）返回 null，跳过该指令 */
+const readJsonBody = (body: string): Record<string, string> | null => {
+  const raw = body
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/```$/, '')
+    .trim()
+  if (!raw) {
+    return null
+  }
+  try {
+    return toStrings(JSON.parse(raw))
+  } catch {
+    return null
+  }
+}
+
+/** 从模型正文中解析 <calltool> 指令 */
+export const parseTextToolCalls = (text: string): TextToolCall[] => {
+  const calls: TextToolCall[] = []
+  for (const match of text.matchAll(CALL_BLOCK)) {
+    const name = match[1].toLowerCase()
+    if (!TOOL_NAMES.has(name)) {
+      continue
+    }
+    const input = readJsonBody(match[2])
+    if (!input) {
+      continue
+    }
+    calls.push({ name: name as TextToolCall['name'], input, raw: match[0] })
+  }
+  if (calls.length === 0) {
+    // 没有闭合标签时按开标签截取，避免流式中断后整条指令被当成正文
+    const match = OPEN_TAG.exec(text)
+    const name = match?.[1].toLowerCase()
+    const input = match ? readJsonBody(match[2]) : null
+    if (match && name && TOOL_NAMES.has(name) && input) {
+      calls.push({ name: name as TextToolCall['name'], input, raw: match[0] })
+    }
+  }
+  return calls
+}
+
+/** 截断点前若留下未闭合的代码围栏（模型常把指令放进代码块），一并去掉 */
+const dropOpenFence = (text: string): string => {
+  const fences = text.match(/```/g)?.length ?? 0
+  return fences % 2 === 1 ? text.slice(0, text.lastIndexOf('```')) : text
+}
+
+/**
+ * 正文里一旦出现协议标签，其后的内容全部隐藏（含半截前缀），
+ * 用于流式渲染时不等轮次结束就先挡住 XML。
+ * 只有紧跟空白与 name= 的才当作指令，正文里解释标签本身不会被吞掉。
+ */
+export const hideToolCallXml = (text: string): string => {
+  const lower = text.toLowerCase()
+  let from = 0
+  for (;;) {
+    const at = lower.indexOf(CALL_TAG, from)
+    if (at < 0) {
+      break
+    }
+    const rest = lower.slice(at + CALL_TAG.length).replace(/^\s+/, '')
+    // 流式中标签还没写完时 rest 为空，也按指令处理
+    if (rest === '' || rest.startsWith('n')) {
+      return dropOpenFence(text.slice(0, at))
+    }
+    from = at + CALL_TAG.length
+  }
+  // 末尾可能只写到 <call、<callt 等前缀，先隐藏避免闪烁
+  const max = Math.min(CALL_TAG.length - 1, text.length)
+  for (let length = max; length > 1; length -= 1) {
+    if (lower.endsWith(CALL_TAG.slice(0, length))) {
+      return dropOpenFence(text.slice(0, text.length - length))
+    }
+  }
+  return text
+}
+
+/** 删除正文里的工具指令，避免展示给用户或回传给模型 */
+export const stripTextToolCalls = (text: string): string =>
+  dropOpenFence(hideToolCallXml(text.replace(CALL_BLOCK, '')))
+    // 指令原本包在代码块里时，删除后只剩一对空围栏
+    .replace(/```[a-z]*\n?\s*```/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+
+/** 工具结果按固定格式回传给模型 */
+export const formatToolResults = (results: string[]): string =>
+  `<tool_result>\n${results.join('\n\n')}\n</tool_result>`
+
+/** 模型否认自己具备读取能力的典型说法，且要提到附件/文件，避免误判“无法访问互联网” */
+const DENIAL =
+  /无法(读取|访问|查看|打开|获取)|不能(读取|访问|查看|打开)|看不到(附件|文件|内容)|没有(读取|访问)[^。\n]{0,6}(文件|附件|权限)|无法直接[^。\n]{0,6}(读取|访问)/
+
+export const deniesToolAbility = (text: string) => /附件|文件|上传/.test(text) && DENIAL.test(text)

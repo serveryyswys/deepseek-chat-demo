@@ -1,0 +1,170 @@
+/* 推理等级滑条：几何与配色对齐 dsh-codex-effort-slider 的产物（MIT，作者 Microqian2th） */
+.track {
+  position: relative;
+  box-sizing: border-box;
+  height: 28px;
+  margin-top: 2px;
+  border-radius: 999px;
+  background: var(--dsw-alias-interactive-bg-active);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
+}
+
+.track:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary);
+  outline-offset: 2px;
+}
+
+.fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 14px 0 0 14px;
+  pointer-events: none;
+}
+
+/* 能量层只覆盖已填充那一段，强度由 opacity 驱动，渐入交给合成器 */
+.energy {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+  border-radius: 14px 0 0 14px;
+  background: linear-gradient(90deg, #3b1178 0%, #6d28d9 30%, #9333ea 62%, #c084fc 100%);
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+}
+
+.sweep {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 18%,
+    rgba(255, 255, 255, 0.3) 50%,
+    transparent 82%
+  );
+  transform: translateX(100%);
+  animation: sweep 2.4s linear infinite;
+}
+
+/* 星星独立一层：不跟着星云淡入，否则高档位的粒子会被压得看不见 */
+.stars {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+  border-radius: 14px 0 0 14px;
+  pointer-events: none;
+}
+
+.star {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  margin-top: -1.5px;
+  animation-name: starSweep;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.starDot {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  width: 3px;
+  height: 3px;
+  margin-left: -1.5px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 4px rgba(255, 255, 255, 0.85);
+  opacity: var(--star-brightness, 1);
+  transform: scale(var(--star-brightness, 1));
+}
+
+@keyframes starSweep {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+
+  6% {
+    opacity: 1;
+  }
+
+  94% {
+    opacity: 1;
+  }
+
+  100% {
+    transform: translate3d(-100%, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes sweep {
+  0% {
+    transform: translateX(100%);
+  }
+
+  100% {
+    transform: translateX(-100%);
+  }
+}
+
+.tick {
+  position: absolute;
+  top: 50%;
+  width: 3px;
+  height: 3px;
+  margin: -1.5px 0 0 -1.5px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 26%, transparent);
+  pointer-events: none;
+}
+
+.tick[data-on='1'] {
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.knob {
+  position: absolute;
+  top: 50%;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 1px 5px rgba(0, 0, 0, 0.34),
+    0 0 0 0.5px rgba(0, 0, 0, 0.06);
+  pointer-events: none;
+}
+
+/* Off 档：没有任何能量，暂停隐形粒子，别白烧 GPU */
+.track[data-energy='0'] .star,
+.track[data-energy='0'] .sweep {
+  animation-play-state: paused;
+}
+
+[data-ds-dark-theme] .starDot {
+  background: #f5f3ff;
+  box-shadow: 0 0 5px rgba(216, 180, 254, 0.95);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .energy {
+    transition: none;
+  }
+
+  .sweep {
+    display: none;
+  }
+}

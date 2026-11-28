@@ -1,0 +1,182 @@
+.wrap {
+  position: fixed;
+  top: 50%;
+  /* 与右侧原生滚动条留出距离，避免和滚动锚点挤在一起 */
+  right: 28px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  width: 34px;
+  transform: translateY(-50%);
+  user-select: none;
+}
+
+/* 与官网 _6ffc3c9 一致：高度跟内容走，颜色贴近页面底色 */
+.capsule {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  z-index: -1;
+  width: 34px;
+  height: calc(100% - 8px);
+  max-height: calc(100% - 8px);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(5px);
+}
+
+[data-ds-dark-theme] .capsule {
+  background: rgba(21, 21, 23, 0.6);
+}
+
+/*
+ * 卡片本身不淡出：收起时只是没有底色、文字透明，短横线始终可见；
+ * 展开时底色与边框淡入，文字同步淡入。
+ */
+.card {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  /* 绝对定位下 fit-content 会被 34px 的容器宽度压扁，这里按内容宽度收缩 */
+  width: max-content;
+  min-width: 34px;
+  max-width: 240px;
+  max-height: 100%;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  background: transparent;
+  box-shadow: none;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition:
+    background-color 0.2s var(--ds-ease-in-out),
+    border-color 0.2s var(--ds-ease-in-out),
+    box-shadow 0.2s var(--ds-ease-in-out);
+}
+
+.card.open {
+  border-color: var(--dsw-alias-border-inverted);
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: var(--dsw-shadow-lv3);
+  pointer-events: auto;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 100%;
+  padding: 15px 0 15px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  /* 卡片最宽 240px，超长提问在行内收缩并用省略号收尾，而不是从左侧裁掉 */
+  max-width: calc(100% - 8px);
+  min-width: 0;
+  height: 30px;
+  margin-right: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  line-height: 20px;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--dsw-alias-label-primary);
+  }
+
+  &:hover .dash {
+    background: var(--dsw-alias-label-primary);
+  }
+}
+
+.text {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-right: 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: var(--dsw-font-xs-13);
+  opacity: 0;
+  transition:
+    opacity 0.1s,
+    color 0.2s;
+}
+
+/* 被编辑/重写过的提问：与消息里的版本切换器一致显示 2/2 */
+.version {
+  flex-shrink: 0;
+  margin-right: 4px;
+  padding: 1.5px 4px;
+  border-radius: 8px;
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 10px;
+  color: var(--dsw-alias-label-caption);
+  background: var(--dsw-alias-markdown-tag);
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+
+.open .text,
+.open .version {
+  opacity: 1;
+}
+
+.dash {
+  flex-shrink: 0;
+  width: 8px;
+  height: 2px;
+  border-radius: 4px;
+  background: var(--dsw-alias-border-l3);
+  transition: background-color 0.2s;
+}
+
+.current .text {
+  color: var(--dsw-alias-brand-text);
+  font-weight: 500;
+}
+
+/* 当前项的版本标签与提问文字一起使用品牌色 */
+.current .version {
+  color: var(--dsw-alias-brand-text);
+  background: var(--dsw-alias-button-ghost-active-fill);
+}
+
+.current .dash {
+  background: var(--dsw-alias-brand-text);
+  transform: scale(1.5);
+}
+
+@media (hover: none) {
+  .wrap {
+    display: none;
+  }
+}
+
+@media not all and (min-width: 768px) {
+  .wrap {
+    display: none;
+  }
+}

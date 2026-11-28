@@ -1,0 +1,146 @@
+import { useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useTranslate } from '../../i18n/index.js'
+import { estimateUsage } from '../../services/budget.js'
+import type { AssistantMessage } from '../../services/chat/types.js'
+import { modelName } from '../../services/models.js'
+import { useAnchoredPosition, useDismiss } from '../base/anchored.js'
+import { IconButton } from '../base/IconButton.js'
+import { IconDatabaseOutline16 } from '../base/icons.js'
+import styles from './UsagePopover.module.css'
+
+/** 与官网一致，按 1M 上下文估算占用比例 */
+const CONTEXT_TOKENS = 1_000_000
+
+const formatPrice = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(2))
+const formatAmount = (value: number) => value.toFixed(5)
+const formatTokens = (value: number) => String(Math.round(value))
+
+const UsageRow = ({
+  label,
+  hint,
+  price,
+  tokens,
+  cost,
+}: {
+  label: string
+  hint?: string
+  price: number
+  tokens: number
+  cost: number
+}) => {
+  const t = useTranslate()
+  return (
+    <div className={styles.row}>
+      <div className={styles.kind}>
+        <span>{label}</span>
+        {hint ? <span className={styles.hint}>{hint}</span> : null}
+      </div>
+      <dl className={styles.detail}>
+        <dt>{t('usagePrice')}</dt>
+        <dd>{t('usagePriceValue', { price: formatPrice(price) })}</dd>
+        <dt>{t('usageTokens')}</dt>
+        <dd>{t('usageTokensValue', { count: formatTokens(tokens) })}</dd>
+        <dt>{t('usageAmount')}</dt>
+        <dd>{t('usageAmountValue', { amount: formatAmount(cost) })}</dd>
+      </dl>
+    </div>
+  )
+}
+
+/** 本轮消耗：回答下方的数据库按钮，点开显示本轮 token、单价、金额与上下文占用 */
+export const UsagePopover = ({ message }: { message: AssistantMessage }) => {
+  const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  const { anchorRef, floatingRef, position } = useAnchoredPosition<HTMLSpanElement, HTMLDivElement>(
+    open,
+    { align: 'end', offset: 6 }
+  )
+  useDismiss(open, [anchorRef, floatingRef], () => setOpen(false))
+  if (!message.usage) {
+    return null
+  }
+  const model = message.model ?? 'deepseek-flash'
+  const estimate = estimateUsage(message.usage, model)
+  const percent = Math.min(100, Math.round((estimate.input.tokens / CONTEXT_TOKENS) * 100))
+  return (
+    <>
+      <span ref={anchorRef} className={styles.anchor}>
+        <IconButton
+          icon={<IconDatabaseOutline16 />}
+          tooltip={t('usageTitle')}
+          tooltipPlacement="bottom"
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+        />
+      </span>
+      {open
+        ? createPortal(
+            <div
+              ref={floatingRef}
+              className={styles.panel}
+              style={position ?? undefined}
+              role="region"
+              aria-label={t('usageTitle')}
+            >
+              <div className={styles.header}>
+                <span className={styles.title}>
+                  <IconDatabaseOutline16 />
+                  {t('usageTitle')}
+                </span>
+                <strong className={styles.total}>
+                  {t('usageAmountValue', { amount: formatAmount(estimate.total) })}
+                </strong>
+              </div>
+              <div className={styles.mode}>
+                {t(estimate.peak ? 'usagePeak' : 'usageOffPeak')} · {modelName(model)}
+              </div>
+              <div className={styles.body}>
+                <UsageRow
+                  label={t('usageInput')}
+                  hint={
+                    estimate.input.cachedTokens > 0
+                      ? t('usageCacheHit', { count: formatTokens(estimate.input.cachedTokens) })
+                      : t('usageCacheMiss')
+                  }
+                  price={estimate.input.price}
+                  tokens={estimate.input.tokens}
+                  cost={estimate.input.cost}
+                />
+                <UsageRow
+                  label={t('usageOutput')}
+                  price={estimate.output.price}
+                  tokens={estimate.output.tokens}
+                  cost={estimate.output.cost}
+                />
+              </div>
+              <div className={styles.footer}>
+                <svg className={styles.progress} width={14} height={14} viewBox="0 0 14 14">
+                  <circle
+                    cx={7}
+                    cy={7}
+                    r={5.5}
+                    fill="none"
+                    stroke="var(--dsw-alias-border-l3)"
+                    strokeWidth={1.5}
+                  />
+                  <circle
+                    cx={7}
+                    cy={7}
+                    r={5.5}
+                    fill="none"
+                    stroke="var(--dsw-alias-brand-primary)"
+                    strokeWidth={1.5}
+                    strokeDasharray={`${(percent / 100) * 34.56} 34.56`}
+                    transform="rotate(-90 7 7)"
+                  />
+                </svg>
+                <span>{t('usageContext', { percent })}</span>
+              </div>
+            </div>,
+            document.body
+          )
+        : null}
+    </>
+  )
+}

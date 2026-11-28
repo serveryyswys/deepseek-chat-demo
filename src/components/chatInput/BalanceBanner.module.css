@@ -1,0 +1,26 @@
+.banner {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 12px 20px;
+  border-radius: 14px 14px 0 0;
+  background-color: var(--dsw-specific-tip);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.content {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  color: var(--dsw-static-neutral-bluish-700);
+}

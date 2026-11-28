@@ -1,0 +1,119 @@
+/* 右侧文本预览：与官网一致，固定宽度、可拖动左边缘调宽，挤窄对话区 */
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  height: 100%;
+  border-left: 1px solid var(--dsw-alias-border-l2);
+  background-color: var(--dsw-alias-bg-base);
+  overflow: hidden;
+}
+
+/* 左边缘的拖动条：默认半透明，悬停加深 */
+.resize {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: -4px;
+  width: 8px;
+  height: 44px;
+  margin-top: -22px;
+  border-radius: 999px;
+  background-color: var(--dsw-alias-border-l2);
+  cursor: col-resize;
+  touch-action: none;
+  opacity: 0;
+  transition:
+    opacity 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.panel:hover .resize {
+  opacity: 1;
+}
+
+.resize:hover {
+  background-color: var(--dsw-alias-button-floating-hover);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 12px;
+  box-sizing: border-box;
+  height: 60px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--dsw-alias-label-primary);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 20px;
+  scrollbar-color: var(--scroll-color) transparent;
+}
+
+.text {
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 14px;
+  line-height: 22px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  tab-size: 2;
+}
+
+/* 代码文件按语言高亮，沿用正文代码块的字色与底色 */
+.code {
+  margin: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.code > pre {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  white-space: pre-wrap;
+  word-break: break-word;
+  tab-size: 2;
+}
+
+/* 移动端整屏覆盖，避免把内容挤得只剩一条 */
+@media not all and (min-width: 768px) {
+  .panel {
+    position: absolute;
+    inset: 0;
+    z-index: 60;
+    width: 100% !important;
+    max-width: none !important;
+    border-left: none;
+  }
+
+  .resize {
+    display: none;
+  }
+
+  .text,
+  .code > pre {
+    font-size: 13px;
+    line-height: 20px;
+  }
+}

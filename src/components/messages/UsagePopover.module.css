@@ -1,0 +1,110 @@
+/* 回答下方的「本轮消耗」按钮与浮层 */
+.anchor {
+  display: inline-flex;
+  align-items: center;
+}
+
+.panel {
+  position: fixed;
+  z-index: 1300;
+  box-sizing: border-box;
+  width: 320px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  padding: 16px;
+  overflow-y: auto;
+  border: 1px solid var(--dsw-alias-border-inverted);
+  border-radius: 16px;
+  background-color: var(--dsw-alias-bg-layer-2);
+  box-shadow: var(--dsw-shadow-lv3);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dsw-alias-label-secondary);
+  font-weight: 500;
+}
+
+.total {
+  flex-shrink: 0;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mode {
+  margin-top: 4px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.row {
+  display: flex;
+  gap: 12px;
+}
+
+.kind {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 92px;
+}
+
+.hint {
+  color: var(--dsw-alias-label-caption);
+  font-size: 12px;
+}
+
+.detail {
+  display: grid;
+  flex: 1;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  min-width: 0;
+}
+
+.detail dt {
+  color: var(--dsw-alias-label-tertiary);
+  white-space: nowrap;
+}
+
+.detail dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--dsw-alias-border-l2-darkmode-thin);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+.progress {
+  flex-shrink: 0;
+}
