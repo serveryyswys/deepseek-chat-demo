@@ -334,11 +334,7 @@ export const flushDeletes = (): Promise<void> => {
   return flushing
 }
 
-const run = async (): Promise<void> => {
-  const config = syncConfig()
-  if (!config) {
-    return
-  }
+const run = async (config: S3Config): Promise<void> => {
   /** 中途改了连接参数（桶名、密钥、前缀等）就不再继续，等下一轮用新配置重来 */
   const disconnected = (): boolean => !sameConfig(syncConfig(), config)
   const halt = (): void => {
@@ -543,11 +539,30 @@ const run = async (): Promise<void> => {
 }
 
 let running: Promise<void> | null = null
+/** 本轮用的连接参数：跑的过程中被改过，就在本轮收尾后立刻用新参数重来 */
+let runningConfig: S3Config | null = null
+let queued = false
 
 /** 立即同步：先合并推送，再拉取；同一时间只跑一轮 */
 export const syncNow = (): Promise<void> => {
-  running ??= run().finally(() => {
+  const config = syncConfig()
+  if (running) {
+    if (!sameConfig(config, runningConfig)) {
+      queued = true
+    }
+    return running
+  }
+  if (!config) {
+    return Promise.resolve()
+  }
+  runningConfig = config
+  running = run(config).finally(() => {
     running = null
+    runningConfig = null
+    if (queued) {
+      queued = false
+      void syncNow()
+    }
   })
   return running
 }
