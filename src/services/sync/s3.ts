@@ -175,6 +175,8 @@ const send = async (
         ...(options.contentType ? { 'Content-Type': options.contentType } : {}),
       },
       body: body as BodyInit | null,
+      // 存储对象只认服务端最新内容：避免浏览器拿缓存回 304，读到过期或空的旧副本
+      cache: 'no-store',
     })
   } catch (error) {
     // fetch 在网络失败或跨域被拦时只抛出 TypeError，给出可操作的提示

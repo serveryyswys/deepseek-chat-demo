@@ -117,6 +117,8 @@ export const syncConfig = (): S3Config | null => {
   }
 }
 
+type RemoteSession = { owner: string; lastModified: number }
+
 type Remote = {
   manifests: Manifest[]
   deletes: { id: string; at: number }[]
@@ -124,6 +126,8 @@ type Remote = {
   legacy: Session[]
   /** 云端已有的附件 id：上传前用它跳过已存在的，不再逐个 HEAD */
   files: Set<string>
+  /** 云端的所有会话内容对象：清单丢失或坏掉时靠它把会话找回来 */
+  sessions: Map<string, RemoteSession>
   /** 清单与指令的解析缓存：拉取阶段对未变化的对象直接复用 */
   manifestsByKey: Map<string, { lastModified: number; manifest: Manifest }>
   deletesByKey: Map<string, { lastModified: number; deletes: { id: string; at: number }[] }>
@@ -231,7 +235,24 @@ const readRemote = async (config: S3Config, reuse?: Remote): Promise<Remote> => 
       }
     }
   }
-  return { manifests, deletes, legacy, files, manifestsByKey, deletesByKey }
+  // 会话内容对象：devices/<设备>/sessions/<会话 id>.json，同一个会话取最新的一份
+  const sessions = new Map<string, RemoteSession>()
+  for (const object of deviceObjects) {
+    const parts = object.key.slice(devicePrefix.length).split('/')
+    if (
+      parts.length !== 3 ||
+      parts[1] !== SESSIONS.replace(/\/$/, '') ||
+      !parts[2].endsWith('.json')
+    ) {
+      continue
+    }
+    const id = parts[2].slice(0, -'.json'.length)
+    const current = sessions.get(id)
+    if (!current || object.lastModified > current.lastModified) {
+      sessions.set(id, { owner: parts[0], lastModified: object.lastModified })
+    }
+  }
+  return { manifests, deletes, legacy, files, sessions, manifestsByKey, deletesByKey }
 }
 
 /** 连接参数是否一致：中途被改动时本轮立即停下，避免把旧配置的写入混进新目标 */
@@ -405,21 +426,6 @@ const run = async (config: S3Config): Promise<void> => {
       halt()
       return
     }
-    const manifest: Manifest = {
-      version: 2,
-      deviceId: me,
-      updatedAt: Date.now(),
-      sessions: resolution.entries,
-    }
-    const own = first.manifests.find((item) => item.deviceId === me)
-    if (!own || JSON.stringify(own.sessions) !== JSON.stringify(manifest.sessions)) {
-      await putObject(
-        config,
-        `${config.prefix}${DEVICES}${me}/${MANIFEST}`,
-        encoder.encode(JSON.stringify(manifest)),
-        'application/json'
-      )
-    }
     report('push', pushTotal, pushTotal)
     await pushFiles(config, local, first.files, disconnected)
     if (disconnected()) {
@@ -441,10 +447,28 @@ const run = async (config: S3Config): Promise<void> => {
     writeTombstones(pruneTombstones(mergeTombstones(tombstones, remoteDeletes2)))
     const pulled = resolveSessions(me, local, second.manifests, readTombstones())
 
-    let total = pulled.pull.length
+    // 清单丢了或坏掉时，按云端的会话对象把会话找回来：不覆盖本地已有的，也不复活已删除的
+    const indexed = new Set(
+      second.manifests.flatMap((item) => item.sessions.map((entry) => entry.id))
+    )
+    const localIds = new Set(local.map((session) => session.id))
+    const tombstonesNow = readTombstones()
+    const recover: { id: string; owner: string }[] = []
+    for (const [id, info] of second.sessions) {
+      if (indexed.has(id) || localIds.has(id)) {
+        continue
+      }
+      if (info.lastModified > 0 && (tombstonesNow[id] ?? 0) >= info.lastModified) {
+        continue
+      }
+      recover.push({ id, owner: info.owner })
+    }
+    const pullList = [...pulled.pull, ...recover]
+
+    let total = pullList.length
     report('download', 0, total)
     let done = 0
-    for (const item of pulled.pull) {
+    for (const item of pullList) {
       if (disconnected()) {
         halt()
         return
@@ -476,8 +500,37 @@ const run = async (config: S3Config): Promise<void> => {
       }
     }
 
+    // 清单最后写：救回来的会话按真实更新时间登记，下一轮才不会重复下载
+    const finalLocal = new Map((await loadAllSessions()).map((session) => [session.id, session]))
+    const entries = new Map(pulled.entries.map((entry) => [entry.id, entry]))
+    for (const item of recover) {
+      const session = finalLocal.get(item.id)
+      if (session) {
+        entries.set(item.id, { id: session.id, updatedAt: session.updatedAt, owner: item.owner })
+      }
+    }
+    if (disconnected()) {
+      halt()
+      return
+    }
+    const manifest: Manifest = {
+      version: 2,
+      deviceId: me,
+      updatedAt: Date.now(),
+      sessions: [...entries.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+    }
+    const own = first.manifests.find((item) => item.deviceId === me)
+    if (!own || JSON.stringify(own.sessions) !== JSON.stringify(manifest.sessions)) {
+      await putObject(
+        config,
+        `${config.prefix}${DEVICES}${me}/${MANIFEST}`,
+        encoder.encode(JSON.stringify(manifest)),
+        'application/json'
+      )
+    }
+
     // 附件：只下扫描里确实存在的；本地缺、桶里也没有的连请求都不发
-    const after = await loadAllSessions()
+    const after = [...finalLocal.values()]
     const now = Date.now()
     const marked = await loadMissingFiles()
     // 过期记录重试；桶里已经有的一律清掉记录，恢复正常下载
@@ -518,7 +571,7 @@ const run = async (config: S3Config): Promise<void> => {
       }
     }
 
-    if (pulled.pull.length || pulled.remove.length) {
+    if (pulled.pull.length || pulled.remove.length || recover.length) {
       await refreshAfterSync()
     }
     useSyncStatus.setState({
