@@ -213,8 +213,7 @@ export const en = {
   regenerateQuotaExceededToast: 'Regeneration limit reached',
   editQuotaExceededToast: 'Edit limit reached',
   settingsRegenerateLimit: 'Regeneration limit',
-  settingsRegenerateLimitDescription:
-    'Stop requesting after an answer has been regenerated or edited this many times (5 on the official site)',
+  settingsRegenerateLimitDescription: 'How many times an answer can be regenerated or edited',
   settingsRateLimit: 'Edit frequency limit',
   settingsRateLimitDescription:
     'How many times an answer can be edited or regenerated within a time window before showing a hint',
@@ -228,11 +227,7 @@ export const en = {
   settingsDailyBudgetDescription:
     'Maximum amount to spend per day; requests stop after that and resume at 01:00',
   settingsSafetyCheck: 'Content safety check',
-  settingsSafetyCheckDescription:
-    'Sends safety_check to review model input and output; when off, the field is omitted and the server default applies',
-  settingsSafetyCheckLevel: 'Level',
-  settingsSafetyCheckHigh: 'Strict (high)',
-  settingsSafetyCheckLow: 'Default (low)',
+  settingsSafetyCheckDescription: 'Stricter screening of input and output',
   dailyLimitGreeting: 'Hi, please come back later',
   dailyLimitBanner: 'Daily usage limit reached. It will recover at {time}',
   dailyLimitToast: 'Daily usage limit reached. Please come back tomorrow',
@@ -259,16 +254,15 @@ export const en = {
   settingsLocaleZhCN: 'Simplified Chinese',
   settingsLocaleEnUS: 'English',
   settingsExtensions: 'Model & reasoning level',
-  settingsExtensionsDescription:
-    'Shows the current model and reasoning level at the bottom right of the input box; switch models or drag the slider to change reasoning effort',
+  settingsExtensionsDescription: 'Switch models and reasoning effort in the input box',
   settingsDynamicModels: 'Fetch official models',
   settingsDynamicModelsDescription:
-    'Load the model list from the official /models endpoint; needs an API key',
+    'Fetch the currently available models from the official service',
   settingsDynamicModelsNoKey: 'Add an API key under Data first',
-  settingsDynamicModelsFailed: 'Fetch failed, falling back to built-in models',
+  settingsDynamicModelsFailed: 'Fetch failed; using built-in models',
   settingsCotTranslation: 'Reasoning translation',
   settingsCotTranslationDescription:
-    'Machine-translate the expanded reasoning into the interface language; reasoning text is sent to the selected service',
+    'Translate reasoning into the interface language; the text is sent to the selected service',
   settingsCotProvider: 'Translation service',
   settingsCotProviderGoogle: 'Google Translate',
   settingsCotProviderBing: 'Bing Translator',
@@ -276,30 +270,25 @@ export const en = {
   cotShowTranslation: 'View translation',
   cotRetry: 'Retry translation',
   settingsOutputSpeed: 'Output speed',
-  settingsOutputSpeedDescription:
-    'Limit how fast the reply is revealed on screen; the model still generates at full speed and long or finished replies appear at once',
+  settingsOutputSpeedDescription: 'Control how fast replies appear on screen',
   outputSpeedFollow: 'Follow model',
   outputSpeedSlow: 'Slow',
   outputSpeedMedium: 'Medium',
   outputSpeedFast: 'Fast',
   settingsSuggestions: 'Suggested questions',
-  settingsSuggestionsDescription:
-    'After each answer, generate three follow-up questions from the last few turns; this adds one extra model call',
+  settingsSuggestionsDescription: 'Suggest three follow-up questions after each answer',
   settingsFineReading: 'Fine-grained reading',
-  settingsFineReadingDescription:
-    'Give the model read_file and grep tools so it reads long files in parts; native tools in thinking mode, text directives otherwise',
-  fineReadingFallbackToast: 'Fine-grained reading unavailable; fell back to truncated reading',
-  toolFallbackToast: 'Sub-agents unavailable; fell back to a plain reply',
+  settingsFineReadingDescription: 'Long files are read in parts instead of being truncated',
+  fineReadingFallbackToast: 'Fine-grained reading unavailable; using truncated reading',
+  toolFallbackToast: 'Sub-agents unavailable; answering directly',
   settingsSubagents: 'Sub-agents',
-  settingsSubagentsDescription:
-    'Let the main agent dispatch sub-agents for independent steps; they are not limited to reading files and can dispatch their own sub-agents or focus on selected files',
-  settingsSubagentDepth: 'Recursion depth',
+  settingsSubagentsDescription: 'Split complex tasks across sub-agents',
+  settingsSubagentDepth: 'Sub-agent depth',
   settingsCursor: 'AI cursor',
-  settingsCursorDescription:
-    'Let the model delete or rewrite sentences it already wrote, or move the caret back and keep writing; the answer updates in place',
+  settingsCursorDescription: 'Let the model revise earlier text and continue from where it changed',
   settingsFork: 'Branch button',
   settingsForkDescription:
-    'Show “Branch in new chat” in each answer’s action bar; it copies this conversation into a new chat, keeping every regenerate/edit-resend version, with a title ending in “ -分支”',
+    'Show “Branch in new chat” under each answer to start a new chat from that answer',
   toolSubagent: 'Dispatching sub-agent: {task}',
   subagentEmptyResult: 'The sub-agent returned nothing',
   subagentFailed: 'Sub-agent failed: {message}',
@@ -311,11 +300,11 @@ export const en = {
   modelPickerEffort: 'Reasoning level',
   modelPickerGroup: 'DeepSeek',
   modelProNoImageToast: 'DeepSeek-V4-Pro does not accept images; switch to DeepSeek-V4.1-Flash',
-  effortUnsupportedToast: 'This server does not support reasoning levels; retried with the default',
+  effortUnsupportedToast: 'The server does not support reasoning levels; retried with the default',
   settingDialogAsideAboutOptionLabel: 'About',
   aboutVersion: 'v{version}',
   aboutDescription:
-    "A modified version of DeepSeek's official chat-demo: closer to the official site, with more features.",
+    "A modified version of DeepSeek's official chat-demo: close to the official site, with extra features.",
   aboutRepository: 'Repository',
   aboutLicense: 'License',
   aboutAcknowledgement: 'Acknowledgements',
