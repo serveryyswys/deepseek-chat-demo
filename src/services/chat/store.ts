@@ -326,7 +326,8 @@ const suggestionContext = (session: Session): string =>
 /** 按当前开关创建回复：深度思考对应 thinking，智能搜索控制 deepseek_web_search。 */
 const createReply = (): AssistantMessage => {
   const { thinking, search, model, extensionsEnabled, cursorEnabled } = useSettings.getState()
-  const cursor = extensionsEnabled && cursorEnabled && model === MODEL && !thinking
+  // 光标只受自身开关约束；关闭模型选择器时请求模型固定为 MODEL，条件依然成立
+  const cursor = cursorEnabled && model === MODEL && !thinking
   return {
     id: createId(),
     role: 'assistant',

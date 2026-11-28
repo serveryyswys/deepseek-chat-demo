@@ -178,9 +178,14 @@
   }
 }
 
-/* 窄屏优先保住开关与发送按钮，模型名只留前缀 */
+/* 窄屏只留推理等级与箭头：模型名塞不下会被截成「DeepSe…」，完整名称在面板里 */
 @media not all and (min-width: 768px) {
   .trigger {
-    max-width: 132px;
+    max-width: none;
+    padding: 0 6px;
+  }
+
+  .triggerModel {
+    display: none;
   }
 }

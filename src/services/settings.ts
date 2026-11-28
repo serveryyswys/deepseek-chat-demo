@@ -211,8 +211,8 @@ export const useSettings = create<Settings>(() => ({
   subagentsEnabled: read(KEYS.subagentsEnabled) === 'true',
   maxSubagentDepth: readLimit(KEYS.maxSubagentDepth, 2, 1, 4),
   cursorEnabled: read(KEYS.cursorEnabled) === 'true',
-  // 只是界面上的操作入口，默认开启；不想要可以在扩展功能里关掉
-  forkEnabled: read(KEYS.forkEnabled) !== 'false',
+  // 各扩展功能互不依赖，分支按钮只在自身开关打开时出现在操作栏
+  forkEnabled: read(KEYS.forkEnabled) === 'true',
 }))
 
 export const setLocale = (locale: Locale) => {

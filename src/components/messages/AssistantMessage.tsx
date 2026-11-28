@@ -65,7 +65,6 @@ export const AssistantMessage = memo(function AssistantMessage({
   const refused = message.stopReason === 'refusal'
   const answer = refused ? null : view.answer
   const outputSpeed = useSettings((state) => state.outputSpeed)
-  const extensionsEnabled = useSettings((state) => state.extensionsEnabled)
   const forkEnabled = useSettings((state) => state.forkEnabled)
   // 光标动画是否还在播放：播完之前不展示底栏、猜你想问与搜索结果汇总
   const [cursorPlaying, setCursorPlaying] = useState(false)
@@ -213,7 +212,7 @@ export const AssistantMessage = memo(function AssistantMessage({
                 regenerateReply(sessionId, message.id)
               }}
             />
-            {extensionsEnabled && forkEnabled ? (
+            {forkEnabled ? (
               <IconButton
                 icon={<IconBranchOutline16 />}
                 tooltip={t('forkInNewChat')}
