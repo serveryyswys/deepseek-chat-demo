@@ -17,7 +17,8 @@ export const groupSessions = (sessions: SessionSummary[], now: number, t = trans
     if (session.pinned) {
       continue
     }
-    const diff = Math.floor((now - startOfDay(session.updatedAt)) / DAY)
+    const time = session.activityAt ?? session.updatedAt
+    const diff = Math.floor((now - startOfDay(time)) / DAY)
     const key =
       diff <= 0
         ? 'sessionHistoryTimelineLabelToday'
@@ -28,7 +29,7 @@ export const groupSessions = (sessions: SessionSummary[], now: number, t = trans
             : diff < 30
               ? 'sessionHistoryTimelineLabel30days'
               : null
-    const groupKey = key ?? monthKey(session.updatedAt) ?? ''
+    const groupKey = key ?? monthKey(time) ?? ''
     const last = groups.at(-1)
     if (last?.key === groupKey) {
       last.sessions.push(session)

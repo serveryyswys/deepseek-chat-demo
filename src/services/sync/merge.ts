@@ -194,7 +194,7 @@ export const sessionFileIds = (sessions: Session[]): string[] => {
   for (const session of sessions) {
     for (const message of session.messages) {
       if (message.role === 'user') {
-        for (const file of message.files) {
+        for (const file of message.files ?? []) {
           ids.add(file.id)
         }
       }

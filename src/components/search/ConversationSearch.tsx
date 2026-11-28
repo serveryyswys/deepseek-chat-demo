@@ -175,7 +175,9 @@ export const ConversationSearch = () => {
           <span className={styles.title}>
             {highlight(result.session.title || t('untitledChat'), query)}
           </span>
-          <span className={styles.date}>{formatDate(result.session.updatedAt, locale)}</span>
+          <span className={styles.date}>
+            {formatDate(result.session.activityAt ?? result.session.updatedAt, locale)}
+          </span>
         </button>
         {result.hits.map((hit) => (
           <button

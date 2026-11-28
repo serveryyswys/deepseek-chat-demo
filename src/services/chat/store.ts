@@ -135,7 +135,7 @@ export const useChatStore = create<ChatState>(() => ({
 const { getState: get, setState: set } = useChatStore
 
 const sortSessions = (sessions: SessionSummary[]) =>
-  [...sessions].sort((a, b) => b.updatedAt - a.updatedAt)
+  [...sessions].sort((a, b) => (b.activityAt ?? b.updatedAt) - (a.activityAt ?? a.updatedAt))
 
 const getSession = (id: string) => {
   const cache = get().sessionCache
@@ -151,6 +151,7 @@ const sameSummary = (a: SessionSummary, b: SessionSummary) =>
   a.title === b.title &&
   a.createdAt === b.createdAt &&
   a.updatedAt === b.updatedAt &&
+  a.activityAt === b.activityAt &&
   !!a.pinned === !!b.pinned
 
 const sessionAccess = new Map<string, number>()
@@ -789,6 +790,7 @@ export const sendMessage = (targetSessionId: string | null) => {
   updateSession(sessionId, (session) => ({
     ...appendBranch(session, history.at(-1)?.id ?? null, [question, reply]),
     updatedAt: now,
+    activityAt: undefined,
   }))
   if (files.length > 0) {
     pendingFiles.set(sessionId, [
@@ -823,6 +825,7 @@ export const regenerateReply = (sessionId: string, messageId?: string) => {
   updateSession(sessionId, (s) => ({
     ...appendBranch(s, question.id, [reply]),
     updatedAt: Date.now(),
+    activityAt: undefined,
   }))
   persist(sessionId)
   void streamReply(sessionId, reply, { history, question })
@@ -868,6 +871,7 @@ export const editMessage = (
   updateSession(sessionId, (s) => ({
     ...appendBranch(s, path[index - 1]?.id ?? null, [question, reply]),
     updatedAt: Date.now(),
+    activityAt: undefined,
   }))
   persist(sessionId)
   void streamReply(sessionId, reply, { history: path.slice(0, index), question })
@@ -918,7 +922,7 @@ export const continueReply = (sessionId: string, messageId: string) => {
     error: undefined,
   }
   updateReply(sessionId, reply)
-  updateSession(sessionId, (s) => ({ ...s, updatedAt: Date.now() }))
+  updateSession(sessionId, (s) => ({ ...s, updatedAt: Date.now(), activityAt: undefined }))
   persist(sessionId)
   void streamReply(sessionId, reply, { history: path.slice(0, -2), question, prefix: previous })
 }

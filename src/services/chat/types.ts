@@ -127,6 +127,8 @@ export type Session = {
   title: string
   createdAt: number
   updatedAt: number
+  /** 展示用的最后活动时间；恢复旧会话时用它保留原始时间，updatedAt 仍用于同步比较 */
+  activityAt?: number
   /** 置顶到会话列表顶部的「置顶」分组 */
   pinned?: boolean
   /** 包含所有分支的消息，按创建顺序存储。 */
@@ -136,7 +138,10 @@ export type Session = {
 }
 
 /** 会话列表元数据；消息只在打开会话时加载。 */
-export type SessionSummary = Pick<Session, 'id' | 'title' | 'createdAt' | 'updatedAt' | 'pinned'>
+export type SessionSummary = Pick<
+  Session,
+  'id' | 'title' | 'createdAt' | 'updatedAt' | 'activityAt' | 'pinned'
+>
 
 /** 显式提取字段，避免将完整会话的消息带进列表。 */
 export const toSessionSummary = (session: SessionSummary): SessionSummary => ({
@@ -144,5 +149,6 @@ export const toSessionSummary = (session: SessionSummary): SessionSummary => ({
   title: session.title,
   createdAt: session.createdAt,
   updatedAt: session.updatedAt,
+  ...(session.activityAt === undefined ? {} : { activityAt: session.activityAt }),
   ...(session.pinned ? { pinned: true } : {}),
 })

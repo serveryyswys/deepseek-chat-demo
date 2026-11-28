@@ -66,6 +66,7 @@ import {
   setSyncEnabled,
   setSyncEndpoint,
   setSyncIntervalMinutes,
+  setSyncParallel,
   setSyncConcurrency,
   setSyncPrefix,
   setSyncRegion,
@@ -1011,6 +1012,7 @@ const SyncSettings = () => {
   const prefix = useSettings((state) => state.syncPrefix)
   const pathStyle = useSettings((state) => state.syncUsePathStyle)
   const interval = useSettings((state) => state.syncIntervalMinutes)
+  const parallel = useSettings((state) => state.syncParallel)
   const concurrency = useSettings((state) => state.syncConcurrency)
   const debug = isDebugMode()
   const syncing = useSyncStatus((state) => state.syncing)
@@ -1118,15 +1120,22 @@ const SyncSettings = () => {
             description={t('settingsSyncConcurrencyDescription')}
             status={null}
             action={
-              <LimitNumberInput
-                value={concurrency}
-                min={1}
-                max={8}
-                unit={t('settingsSyncConcurrencyUnit')}
-                label={t('settingsSyncConcurrency')}
-                disabled={false}
-                onChange={setSyncConcurrency}
-              />
+              <div className={styles.limitControl}>
+                <LimitSwitch
+                  checked={parallel}
+                  label={t('settingsSyncConcurrency')}
+                  onChange={setSyncParallel}
+                />
+                <LimitNumberInput
+                  value={concurrency}
+                  min={1}
+                  max={8}
+                  unit={t('settingsSyncConcurrencyUnit')}
+                  label={t('settingsSyncConcurrency')}
+                  disabled={!parallel}
+                  onChange={setSyncConcurrency}
+                />
+              </div>
             }
           />
           {debug ? (

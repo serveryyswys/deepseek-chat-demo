@@ -371,8 +371,57 @@ export const flushDeletes = (): Promise<void> => {
   return flushing
 }
 
+const ACTIVITY_KEY = 'chat-demo:activity-at-migrated'
+
+const lastActivityAt = (session: Session): number =>
+  session.messages.reduce(
+    (last, message) => Math.max(last, message.createdAt || 0),
+    session.createdAt
+  )
+
+/** 找出展示时间被恢复操作抬高的会话，把展示时间还原到最后一条消息 */
+const activityRepairs = (sessions: Session[], now: number): Session[] => {
+  let index = 0
+  return sessions
+    .filter((session) => session.activityAt === undefined)
+    .map((session) => ({ session, last: lastActivityAt(session) }))
+    .filter(({ session, last }) => last < session.updatedAt - 60_000)
+    .map(({ session, last }) => ({
+      ...session,
+      activityAt: last,
+      updatedAt: now + (index += 1),
+    }))
+}
+
+/**
+ * 一次性修复：恢复功能曾把 updatedAt 抬到恢复时刻，列表时间会全部变成当天。
+ * 这里把展示时间还原到最后一条消息，updatedAt 仍抬到现在以便同步上传。
+ */
+const repairActivityTimes = async (sessions: Session[]): Promise<Session[]> => {
+  try {
+    if (localStorage.getItem(ACTIVITY_KEY) === 'true') {
+      return sessions
+    }
+  } catch {
+    return sessions
+  }
+  const repaired = activityRepairs(sessions, Date.now())
+  if (repaired.length) {
+    await saveSessions(repaired)
+    await refreshAfterSync()
+  }
+  try {
+    localStorage.setItem(ACTIVITY_KEY, 'true')
+  } catch {
+    // 存储不可用时下次再试
+  }
+  return repaired.length ? loadAllSessions() : sessions
+}
+
 const run = async (config: S3Config): Promise<void> => {
-  const concurrency = useSettings.getState().syncConcurrency
+  const settings = useSettings.getState()
+  /** 关闭并发传输时，上传与下载都按 1 个任务逐个进行 */
+  const concurrency = settings.syncParallel ? settings.syncConcurrency : 1
   /** 恢复会话时记下的下限：更早的云端删除指令不再生效 */
   const deleteFloor = readDeleteFloor()
   /** 连接参数里被改动的字段名，仅用于提示，不含具体值 */
@@ -399,6 +448,7 @@ const run = async (config: S3Config): Promise<void> => {
   try {
     const me = deviceId()
     let local = await loadAllSessions()
+    local = await repairActivityTimes(local)
     // 会话重新出现在本地（从别的设备拉回、导入或恢复）时，旧的删除记录不再适用：
     // 否则下一轮会把刚上传的内容当成待删除，甚至把删除指令发给其他设备
     const restoredTombstones = readTombstones()
@@ -513,7 +563,7 @@ const run = async (config: S3Config): Promise<void> => {
     let total = pullList.length
     report('download', 0, total)
     let done = 0
-    for (const item of pullList) {
+    await runPool(pullList, concurrency, async (item) => {
       const blob = await getObject(
         config,
         `${config.prefix}${DEVICES}${item.owner}/${SESSIONS}${item.id}.json`
@@ -531,7 +581,7 @@ const run = async (config: S3Config): Promise<void> => {
       }
       done += 1
       report('download', done, total)
-    }
+    })
 
     if (pulled.remove.length) {
       const localIds = new Set(local.map((session) => session.id))
@@ -592,7 +642,7 @@ const run = async (config: S3Config): Promise<void> => {
       total += missing.length
       report('download', done, total)
       const absent: string[] = []
-      for (const id of missing) {
+      await runPool(missing, concurrency, async (id) => {
         const blob = await getObject(config, `${config.prefix}${FILES}${id}`)
         if (blob) {
           await saveFiles([{ id, blob }])
@@ -601,7 +651,7 @@ const run = async (config: S3Config): Promise<void> => {
         }
         done += 1
         report('download', done, total)
-      }
+      })
       if (absent.length) {
         await addMissingFiles(absent.map((id) => ({ id, at: now })))
       }
@@ -673,9 +723,9 @@ export const recoverFromCloud = async (): Promise<void> => {
   await removeOutbox((await loadOutbox()).map((entry) => entry.id))
   await syncNow()
   const local = await loadAllSessions()
-  const revived = local.filter((session) => session.updatedAt <= at)
-  if (revived.length) {
-    await saveSessions(revived.map((session, index) => ({ ...session, updatedAt: at + index + 1 })))
+  const repaired = activityRepairs(local, at)
+  if (repaired.length) {
+    await saveSessions(repaired)
     await refreshAfterSync()
     await syncNow()
   }

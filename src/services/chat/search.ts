@@ -83,7 +83,9 @@ const loadSearchSessions = async (): Promise<Session[]> => {
   for (const [id, session] of Object.entries(cache)) {
     merged.set(id, session)
   }
-  return [...merged.values()].sort((a, b) => b.updatedAt - a.updatedAt)
+  return [...merged.values()].sort(
+    (a, b) => (b.activityAt ?? b.updatedAt) - (a.activityAt ?? a.updatedAt)
+  )
 }
 
 let sessionsCache: { at: number; sessions: Session[] } | null = null
