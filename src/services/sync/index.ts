@@ -30,7 +30,14 @@ import {
 } from './merge.js'
 import { getObject, listObjects, putObject, putObjectChunked, type S3Config } from './s3.js'
 import { runPool } from '../../utils/pool.js'
-import { readTombstones, setTombstoneListener, writeTombstones } from './tombstones.js'
+import {
+  readDeleteFloor,
+  readTombstones,
+  removeTombstones,
+  setDeleteFloor,
+  setTombstoneListener,
+  writeTombstones,
+} from './tombstones.js'
 
 /**
  * 云端布局（v2）：
@@ -334,7 +341,20 @@ export const flushDeletes = (): Promise<void> => {
     if (!config) {
       return
     }
-    const pending = await loadOutbox()
+    const all = await loadOutbox()
+    if (!all.length) {
+      return
+    }
+    // 会话仍在本地说明它已经被拉回或恢复，这条删除指令已经过期：
+    // 继续上传会让本机和其他设备再次把它删掉
+    const localIds = new Set((await loadAllSessions()).map((session) => session.id))
+    const revived = all.filter((entry) => localIds.has(entry.id))
+    if (revived.length) {
+      const ids = revived.map((entry) => entry.id)
+      await removeOutbox(ids)
+      removeTombstones(ids)
+    }
+    const pending = all.filter((entry) => !localIds.has(entry.id))
     if (!pending.length) {
       return
     }
@@ -360,6 +380,8 @@ export const flushDeletes = (): Promise<void> => {
 
 const run = async (config: S3Config): Promise<void> => {
   const concurrency = useSettings.getState().syncConcurrency
+  /** 恢复会话时记下的下限：更早的云端删除指令不再生效 */
+  const deleteFloor = readDeleteFloor()
   /** 连接参数里被改动的字段名，仅用于提示，不含具体值 */
   const configDiff = (): string[] => {
     const next = syncConfig()
@@ -384,6 +406,16 @@ const run = async (config: S3Config): Promise<void> => {
   try {
     const me = deviceId()
     let local = await loadAllSessions()
+    // 会话重新出现在本地（从别的设备拉回、导入或恢复）时，旧的删除记录不再适用：
+    // 否则下一轮会把刚上传的内容当成待删除，甚至把删除指令发给其他设备
+    const restoredTombstones = readTombstones()
+    const restoredIds = local
+      .filter((session) => restoredTombstones[session.id] !== undefined)
+      .map((session) => session.id)
+    if (restoredIds.length) {
+      removeTombstones(restoredIds)
+      await removeOutbox(restoredIds)
+    }
     const first = await readRemote(config)
     if (changed()) {
       return
@@ -405,6 +437,9 @@ const run = async (config: S3Config): Promise<void> => {
 
     const remoteDeletes: Tombstones = {}
     for (const item of first.deletes) {
+      if (item.at <= deleteFloor) {
+        continue
+      }
       remoteDeletes[item.id] = Math.max(remoteDeletes[item.id] ?? 0, item.at)
     }
     writeTombstones(pruneTombstones(mergeTombstones(readTombstones(), remoteDeletes)))
@@ -456,6 +491,9 @@ const run = async (config: S3Config): Promise<void> => {
     const second = await readRemote(config, first)
     const remoteDeletes2: Tombstones = {}
     for (const item of second.deletes) {
+      if (item.at <= deleteFloor) {
+        continue
+      }
       remoteDeletes2[item.id] = Math.max(remoteDeletes2[item.id] ?? 0, item.at)
     }
     writeTombstones(pruneTombstones(mergeTombstones(tombstones, remoteDeletes2)))
@@ -625,6 +663,29 @@ export const syncNow = (): Promise<void> => {
     }
   })
   return running
+}
+
+/**
+ * 从云端恢复会话：清掉本机删除记录，并忽略此刻之前的云端删除指令，再重新拉取。
+ * 取回的会话若比删除指令还旧，会把更新时间抬到本次恢复之后重新上传，
+ * 这样其他设备即使仍读到旧指令也不会再删掉它们。
+ */
+export const recoverFromCloud = async (): Promise<void> => {
+  if (running) {
+    await running
+  }
+  const at = Date.now()
+  setDeleteFloor(at)
+  writeTombstones({})
+  await removeOutbox((await loadOutbox()).map((entry) => entry.id))
+  await syncNow()
+  const local = await loadAllSessions()
+  const revived = local.filter((session) => session.updatedAt <= at)
+  if (revived.length) {
+    await saveSessions(revived.map((session, index) => ({ ...session, updatedAt: at + index + 1 })))
+    await refreshAfterSync()
+    await syncNow()
+  }
 }
 
 // 删除等操作落墓碑时立刻把指令发出去，不等下一轮同步

@@ -334,6 +334,10 @@ export const en = {
   settingsSyncConcurrencyUnit: '',
   settingsSyncIntervalUnit: 'min',
   settingsSyncNow: 'Sync now',
+  settingsSyncRecover: 'Restore from cloud',
+  settingsSyncRecoverDescription:
+    'Clear local delete records and pull existing chats back from the cloud. Use it after accidental deletion.',
+  settingsSyncRecoverAction: 'Restore',
   settingsSyncNever: 'Not synced yet',
   settingsSyncLastAt: 'Last sync {time}',
   settingsSyncRunning: 'Syncing…',

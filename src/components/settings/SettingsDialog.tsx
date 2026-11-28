@@ -76,7 +76,7 @@ import {
   useSettings,
   type ThemePreference,
 } from '../../services/settings.js'
-import { syncNow, useSyncStatus } from '../../services/sync/index.js'
+import { recoverFromCloud, syncNow, useSyncStatus } from '../../services/sync/index.js'
 import { resetModels, useModels } from '../../services/models.js'
 import { useTranslate, type TranslationKey, type TranslationMessage } from '../../i18n/index.js'
 import { Button } from '../base/Button.js'
@@ -1115,6 +1115,22 @@ const SyncSettings = () => {
                 disabled={false}
                 onChange={setSyncConcurrency}
               />
+            }
+          />
+          <SettingCell
+            label={t('settingsSyncRecover')}
+            description={t('settingsSyncRecoverDescription')}
+            status={null}
+            action={
+              <Button
+                variant="outlined"
+                size="m"
+                className={styles.cellButton}
+                disabled={!configured || syncing}
+                onClick={() => void recoverFromCloud()}
+              >
+                {t('settingsSyncRecoverAction')}
+              </Button>
             }
           />
           <div className={styles.cell}>
