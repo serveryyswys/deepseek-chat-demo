@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { toSessionSummary, type Session, type SessionSummary } from './types.js'
+import { addTombstones } from '../sync/tombstones.js'
 
 /** IndexedDB 存储结构版本；新增或调整存储、索引时递增。 */
 const DB_VERSION = 11
@@ -184,7 +185,63 @@ export const deleteSession = async (sessionId: string): Promise<void> => {
     })(),
     tx.done,
   ])
+  // 记墓碑：协同存储开启时云端才会跟着删，否则拉取会把它找回来
+  addTombstones([sessionId])
 }
+
+/** 协同存储拉取：按云端结果删除本地会话，云端已记墓碑，这里不再重复记 */
+export const deleteSessions = async (ids: string[]): Promise<void> => {
+  if (!ids.length) {
+    return
+  }
+  const tx = (await getDB()).transaction(['sessions', 'sessionSummaries', 'files'], 'readwrite')
+  await Promise.all([
+    (async () => {
+      try {
+        const summaries = tx.objectStore('sessionSummaries')
+        for (const id of ids) {
+          const summary = await summaries.get(id)
+          await tx.objectStore('sessions').delete(id)
+          await summaries.delete(id)
+          for (const fileId of summary?.fileIds ?? []) {
+            if ((await summaries.index('fileIds').count(fileId)) === 0) {
+              await tx.objectStore('files').delete(fileId)
+            }
+          }
+        }
+      } catch (error) {
+        abortTransaction(tx)
+        throw error
+      }
+    })(),
+    tx.done,
+  ])
+}
+
+/** 协同存储拉取：一次写入多个会话与摘要 */
+export const saveSessions = async (sessions: Session[]): Promise<void> => {
+  if (!sessions.length) {
+    return
+  }
+  const tx = (await getDB()).transaction(['sessions', 'sessionSummaries'], 'readwrite')
+  await Promise.all([
+    (async () => {
+      try {
+        for (const session of sessions) {
+          await tx.objectStore('sessions').put(session)
+          await tx.objectStore('sessionSummaries').put(storedSummary(session))
+        }
+      } catch (error) {
+        abortTransaction(tx)
+        throw error
+      }
+    })(),
+    tx.done,
+  ])
+}
+
+export const hasFile = async (id: string): Promise<boolean> =>
+  (await (await getDB()).getKey('files', id)) !== undefined
 
 const putFiles = async (store: 'files' | 'filesStaging', files: StoredFile[]) => {
   if (!files.length) {
@@ -269,6 +326,8 @@ export const updateStagingFileTypes = async (
  */
 export const commitStaging = async (): Promise<SessionSummary[]> => {
   const summaries: SessionSummary[] = []
+  /** 被整体替换掉的旧会话 id：协同存储要靠墓碑把它们从云端删掉 */
+  const removedIds: string[] = []
   const tx = (await getDB()).transaction(
     ['sessions', 'sessionSummaries', 'files', 'sessionsStaging', 'filesStaging'],
     'readwrite'
@@ -276,6 +335,9 @@ export const commitStaging = async (): Promise<SessionSummary[]> => {
   const move = async (from: 'sessionsStaging' | 'filesStaging', to: 'sessions' | 'files') => {
     try {
       const target = tx.objectStore(to)
+      if (to === 'sessions') {
+        removedIds.push(...((await tx.objectStore('sessions').getAllKeys()) as string[]))
+      }
       await target.clear()
       if (to === 'sessions') {
         await tx.objectStore('sessionSummaries').clear()
@@ -300,6 +362,9 @@ export const commitStaging = async (): Promise<SessionSummary[]> => {
     }
   }
   await Promise.all([move('sessionsStaging', 'sessions'), move('filesStaging', 'files'), tx.done])
+  // 只给真正消失的会话记墓碑：导入文件里仍存在的 id 不能被当成删除
+  const kept = new Set(summaries.map((summary) => summary.id))
+  addTombstones(removedIds.filter((id) => !kept.has(id)))
   // 直接返回本次提交的列表，调用方无需在替换成功后再发起可能失败的读取。
   return summaries
 }

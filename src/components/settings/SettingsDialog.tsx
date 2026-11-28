@@ -59,11 +59,21 @@ import {
   setRateLimitWindow,
   setSafetyCheckEnabled,
   setSuggestionsEnabled,
+  setSyncAccessKey,
+  setSyncBucket,
+  setSyncEnabled,
+  setSyncEndpoint,
+  setSyncIntervalMinutes,
+  setSyncPrefix,
+  setSyncRegion,
+  setSyncSecretKey,
+  setSyncUsePathStyle,
   setThemePreference,
   setTtsVoice,
   useSettings,
   type ThemePreference,
 } from '../../services/settings.js'
+import { syncNow, useSyncStatus } from '../../services/sync/index.js'
 import { resetModels, useModels } from '../../services/models.js'
 import { useTranslate, type TranslationKey, type TranslationMessage } from '../../i18n/index.js'
 import { Button } from '../base/Button.js'
@@ -826,6 +836,188 @@ const ModelParamsSettings = () => {
   )
 }
 
+/** 连接信息输入：失焦或回车才写入，避免每敲一个字就触发一次同步 */
+const SyncTextSetting = ({
+  label,
+  value,
+  placeholder,
+  secret = false,
+  onCommit,
+}: {
+  label: string
+  value: string
+  placeholder?: string
+  secret?: boolean
+  onCommit: (value: string) => void
+}) => {
+  const [text, setText] = useState(value)
+  useEffect(() => setText(value), [value])
+  const commit = () => {
+    const next = text.trim()
+    if (next !== value) {
+      onCommit(next)
+    }
+  }
+  return (
+    <SettingCell
+      label={label}
+      status={null}
+      action={
+        <input
+          className={styles.syncInput}
+          aria-label={label}
+          type={secret ? 'password' : 'text'}
+          value={text}
+          placeholder={placeholder}
+          spellCheck={false}
+          autoComplete="off"
+          onChange={(event) => setText(event.target.value)}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+              event.preventDefault()
+              commit()
+              event.currentTarget.blur()
+            }
+          }}
+        />
+      }
+    />
+  )
+}
+
+/** 协同存储：S3 兼容存储的连接信息、同步间隔与手动同步 */
+const SyncSettings = () => {
+  const t = useTranslate()
+  const enabled = useSettings((state) => state.syncEnabled)
+  const endpoint = useSettings((state) => state.syncEndpoint)
+  const region = useSettings((state) => state.syncRegion)
+  const bucket = useSettings((state) => state.syncBucket)
+  const accessKey = useSettings((state) => state.syncAccessKey)
+  const secretKey = useSettings((state) => state.syncSecretKey)
+  const prefix = useSettings((state) => state.syncPrefix)
+  const pathStyle = useSettings((state) => state.syncUsePathStyle)
+  const interval = useSettings((state) => state.syncIntervalMinutes)
+  const syncing = useSyncStatus((state) => state.syncing)
+  const lastSyncAt = useSyncStatus((state) => state.lastSyncAt)
+  const error = useSyncStatus((state) => state.error)
+  const configured = Boolean(
+    endpoint.trim() && bucket.trim() && accessKey.trim() && secretKey.trim()
+  )
+  const status = !configured
+    ? t('settingsSyncIncomplete')
+    : error
+      ? t('settingsSyncError', { message: error })
+      : syncing
+        ? t('settingsSyncRunning')
+        : lastSyncAt
+          ? t('settingsSyncLastAt', { time: new Date(lastSyncAt).toLocaleTimeString() })
+          : t('settingsSyncNever')
+  return (
+    <>
+      <SettingCell
+        label={t('settingsSync')}
+        description={t('settingsSyncDescription')}
+        status={null}
+        action={
+          <LimitSwitch
+            checked={enabled}
+            label={t('settingsSync')}
+            onChange={(next) => {
+              setSyncEnabled(next)
+              if (next) {
+                void syncNow()
+              }
+            }}
+          />
+        }
+      />
+      {enabled ? (
+        <>
+          <SyncTextSetting
+            label={t('settingsSyncEndpoint')}
+            value={endpoint}
+            placeholder="https://s3.example.com"
+            onCommit={setSyncEndpoint}
+          />
+          <SyncTextSetting
+            label={t('settingsSyncRegion')}
+            value={region}
+            placeholder="us-east-1"
+            onCommit={setSyncRegion}
+          />
+          <SyncTextSetting
+            label={t('settingsSyncBucket')}
+            value={bucket}
+            placeholder="my-bucket"
+            onCommit={setSyncBucket}
+          />
+          <SyncTextSetting
+            label={t('settingsSyncAccessKey')}
+            value={accessKey}
+            onCommit={setSyncAccessKey}
+          />
+          <SyncTextSetting
+            label={t('settingsSyncSecretKey')}
+            value={secretKey}
+            secret
+            onCommit={setSyncSecretKey}
+          />
+          <SyncTextSetting
+            label={t('settingsSyncPrefix')}
+            value={prefix}
+            placeholder="chat-demo/"
+            onCommit={setSyncPrefix}
+          />
+          <SettingCell
+            label={t('settingsSyncPathStyle')}
+            description={t('settingsSyncPathStyleDescription')}
+            status={null}
+            action={
+              <LimitSwitch
+                checked={pathStyle}
+                label={t('settingsSyncPathStyle')}
+                onChange={setSyncUsePathStyle}
+              />
+            }
+          />
+          <SettingCell
+            label={t('settingsSyncInterval')}
+            status={null}
+            action={
+              <LimitNumberInput
+                value={interval}
+                min={1}
+                max={60}
+                unit={t('settingsSyncIntervalUnit')}
+                label={t('settingsSyncInterval')}
+                disabled={false}
+                onChange={setSyncIntervalMinutes}
+              />
+            }
+          />
+          <div className={styles.cell}>
+            <div className={styles.row}>
+              <div className={styles.text}>
+                <div className={clsx(styles.description, error && styles.error)}>{status}</div>
+              </div>
+              <Button
+                variant="outlined"
+                size="m"
+                className={styles.cellButton}
+                disabled={!configured || syncing}
+                onClick={() => void syncNow()}
+              >
+                {t('settingsSyncNow')}
+              </Button>
+            </div>
+          </div>
+        </>
+      ) : null}
+    </>
+  )
+}
+
 /**
  * 扩展功能：输入框内的模型选择器与推理等级滑条。
  * 滑条参考 Microqian2th 的开源插件 dsh-codex-effort-slider（MIT）。
@@ -1006,6 +1198,7 @@ const ExtensionsSettings = () => {
           <LimitSwitch checked={forkEnabled} label={t('settingsFork')} onChange={setForkEnabled} />
         }
       />
+      <SyncSettings />
     </>
   )
 }

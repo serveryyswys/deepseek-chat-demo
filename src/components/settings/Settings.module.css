@@ -628,6 +628,29 @@
   cursor: not-allowed;
 }
 
+/* 协同存储的连接信息输入框 */
+.syncInput {
+  box-sizing: border-box;
+  width: min(220px, 46vw);
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  outline: none;
+  background-color: var(--dsw-specific-login-input);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.syncInput::placeholder {
+  color: var(--dsw-alias-label-caption);
+}
+
+.syncInput:focus-visible {
+  border-color: var(--dsw-alias-brand-primary);
+}
+
 /* 动态模型开关在没填 API Key 时不可用 */
 .switchDisabled {
   opacity: 0.4;

@@ -61,6 +61,16 @@ type Settings = {
   /** 自定义提示词：追加在默认系统提示词之后 */
   customPromptEnabled: boolean
   customPrompt: string
+  /** 协同存储：把会话同步到 S3 兼容存储 */
+  syncEnabled: boolean
+  syncEndpoint: string
+  syncRegion: string
+  syncBucket: string
+  syncAccessKey: string
+  syncSecretKey: string
+  syncPrefix: string
+  syncUsePathStyle: boolean
+  syncIntervalMinutes: number
   /** 扩展功能：输入框内的模型选择器与推理等级滑条 */
   extensionsEnabled: boolean
   /** 扩展功能：模型列表改为动态请求 GET /models（需先填 API Key） */
@@ -114,6 +124,15 @@ const KEYS = {
   stopSequences: 'chat-demo:stop-sequences',
   customPromptEnabled: 'chat-demo:custom-prompt-enabled',
   customPrompt: 'chat-demo:custom-prompt',
+  syncEnabled: 'chat-demo:sync-enabled',
+  syncEndpoint: 'chat-demo:sync-endpoint',
+  syncRegion: 'chat-demo:sync-region',
+  syncBucket: 'chat-demo:sync-bucket',
+  syncAccessKey: 'chat-demo:sync-access-key',
+  syncSecretKey: 'chat-demo:sync-secret-key',
+  syncPrefix: 'chat-demo:sync-prefix',
+  syncUsePathStyle: 'chat-demo:sync-path-style',
+  syncIntervalMinutes: 'chat-demo:sync-interval',
   extensionsEnabled: 'chat-demo:extensions-enabled',
   dynamicModels: 'chat-demo:dynamic-models',
   model: 'chat-demo:model',
@@ -245,6 +264,16 @@ export const useSettings = create<Settings>(() => ({
   stopSequences: read(KEYS.stopSequences) ?? '',
   customPromptEnabled: read(KEYS.customPromptEnabled) === 'true',
   customPrompt: read(KEYS.customPrompt) ?? '',
+  syncEnabled: read(KEYS.syncEnabled) === 'true',
+  syncEndpoint: read(KEYS.syncEndpoint) ?? '',
+  syncRegion: read(KEYS.syncRegion) ?? 'us-east-1',
+  syncBucket: read(KEYS.syncBucket) ?? '',
+  syncAccessKey: read(KEYS.syncAccessKey) ?? '',
+  syncSecretKey: read(KEYS.syncSecretKey) ?? '',
+  syncPrefix: read(KEYS.syncPrefix) ?? 'chat-demo/',
+  // 自建服务（MinIO 等）默认走路径风格
+  syncUsePathStyle: read(KEYS.syncUsePathStyle) !== 'false',
+  syncIntervalMinutes: readLimit(KEYS.syncIntervalMinutes, 5, 1, 60),
   extensionsEnabled: read(KEYS.extensionsEnabled) === 'true',
   dynamicModels: read(KEYS.dynamicModels) === 'true',
   model: initialModel(),
@@ -523,4 +552,44 @@ export const setCursorEnabled = (cursorEnabled: boolean) => {
 export const setForkEnabled = (forkEnabled: boolean) => {
   write(KEYS.forkEnabled, String(forkEnabled))
   useSettings.setState({ forkEnabled })
+}
+
+const setSyncText = (
+  key: keyof typeof KEYS,
+  field:
+    | 'syncEndpoint'
+    | 'syncRegion'
+    | 'syncBucket'
+    | 'syncAccessKey'
+    | 'syncSecretKey'
+    | 'syncPrefix',
+  value: string
+) => {
+  write(KEYS[key], value)
+  useSettings.setState({ [field]: value } as Pick<Settings, typeof field>)
+}
+
+export const setSyncEnabled = (syncEnabled: boolean) => {
+  write(KEYS.syncEnabled, String(syncEnabled))
+  useSettings.setState({ syncEnabled })
+}
+
+export const setSyncEndpoint = (value: string) => setSyncText('syncEndpoint', 'syncEndpoint', value)
+export const setSyncRegion = (value: string) => setSyncText('syncRegion', 'syncRegion', value)
+export const setSyncBucket = (value: string) => setSyncText('syncBucket', 'syncBucket', value)
+export const setSyncAccessKey = (value: string) =>
+  setSyncText('syncAccessKey', 'syncAccessKey', value)
+export const setSyncSecretKey = (value: string) =>
+  setSyncText('syncSecretKey', 'syncSecretKey', value)
+export const setSyncPrefix = (value: string) => setSyncText('syncPrefix', 'syncPrefix', value)
+
+export const setSyncUsePathStyle = (syncUsePathStyle: boolean) => {
+  write(KEYS.syncUsePathStyle, String(syncUsePathStyle))
+  useSettings.setState({ syncUsePathStyle })
+}
+
+export const setSyncIntervalMinutes = (syncIntervalMinutes: number) => {
+  const value = Math.min(60, Math.max(1, Math.round(syncIntervalMinutes)))
+  write(KEYS.syncIntervalMinutes, String(value))
+  useSettings.setState({ syncIntervalMinutes: value })
 }

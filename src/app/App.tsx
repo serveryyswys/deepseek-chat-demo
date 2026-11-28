@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useTranslate } from '../i18n/index.js'
 import { useSettings } from '../services/settings.js'
 import { useBalancePolling } from '../services/balance.js'
+import { useSyncSchedule } from '../services/sync/useSyncSchedule.js'
 import { syncDailySpend } from '../services/budget.js'
 import { useIsMobile, useMobileViewport, usePreventPageScroll } from './viewport.js'
 import {
@@ -58,6 +59,8 @@ export const App = () => {
   usePreventPageScroll(isMobile)
   // 余额轮询：Key 变化立即查询，之后按间隔轮询，不足时在输入框上方提示
   useBalancePolling()
+  // 协同存储：启动时先合并推送再拉取，之后按设置的间隔重复
+  useSyncSchedule()
 
   useEffect(() => {
     document.documentElement.lang = locale

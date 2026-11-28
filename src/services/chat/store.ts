@@ -390,6 +390,34 @@ export const initChat = (): Promise<void> => {
   return initTask
 }
 
+/**
+ * 协同存储拉取后刷新列表与已打开的会话：
+ * 正在流式输出的会话保持不动，避免覆盖正在生成的回答。
+ */
+export const refreshAfterSync = async (): Promise<void> => {
+  const summaries = await db.loadSessionSummaries()
+  const state = useChatStore.getState()
+  const sessionCache: Record<string, Session> = {}
+  const removed = new Set<string>()
+  for (const id of Object.keys(state.sessionCache)) {
+    if (state.streaming[id]) {
+      sessionCache[id] = state.sessionCache[id]
+      continue
+    }
+    const session = await db.loadSession(id)
+    if (session) {
+      sessionCache[id] = session
+    } else {
+      removed.add(id)
+    }
+  }
+  useChatStore.setState({
+    sessions: sortSessions(summaries),
+    sessionCache,
+    activeId: state.activeId !== null && removed.has(state.activeId) ? null : state.activeId,
+  })
+}
+
 /** 同一会话合并并发读取；切换只改变 activeId，旧请求不会把界面切回去。 */
 const ensureSessionLoaded = (id: string): Promise<void> => {
   if (getSession(id)) {
