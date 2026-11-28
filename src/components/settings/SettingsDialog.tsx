@@ -22,6 +22,7 @@ import {
   exportHistory,
   importHistory,
 } from '../../services/chat/backup.js'
+import { resetAll } from '../../services/reset.js'
 import { useIsMobile } from '../../app/viewport.js'
 import { useChatStore } from '../../services/chat/store.js'
 import { regionCodes, getRegionName, provinces } from '../../services/location.js'
@@ -146,6 +147,7 @@ const SettingsContent = ({
   // 切换分组不丢失正在输入的 API Key
   const apiKeyEditor = useApiKeyEditor()
   const historyDelete = useHistoryDelete()
+  const resetState = useResetAll()
   const replacingHistory = useChatStore((state) => state.importingHistory)
   const historyBusy = historyImport.busy || historyDelete.busy || replacingHistory
   const modelParamsEnabled = useSettings((state) => state.modelParamsEnabled)
@@ -234,6 +236,21 @@ const SettingsContent = ({
                   </Button>
                 }
               />
+              <SettingCell
+                label={t('resetAll')}
+                status={null}
+                action={
+                  <Button
+                    variant="dangerOutlined"
+                    size="m"
+                    className={styles.cellButton}
+                    disabled={historyBusy}
+                    onClick={resetState.open}
+                  >
+                    {t('resetAllAction')}
+                  </Button>
+                }
+              />
               {isMobile ? <ApiKeyConfirm editor={apiKeyEditor} /> : null}
             </>
           )}
@@ -241,6 +258,7 @@ const SettingsContent = ({
       </Modal>
       {historyImport.file ? <ImportConfirm historyImport={historyImport} /> : null}
       {historyDelete.opened ? <DeleteAllConfirm historyDelete={historyDelete} /> : null}
+      {resetState.opened ? <ResetAllConfirm resetState={resetState} /> : null}
     </>
   )
 }
@@ -316,6 +334,72 @@ const useHistoryDelete = () => {
     },
     confirm,
   }
+}
+
+/** 重置所有设置与会话：清完会重新加载页面，失败时留在确认框里 */
+const useResetAll = () => {
+  const [opened, setOpened] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const running = useRef(false)
+
+  const confirm = async () => {
+    if (running.current) {
+      return
+    }
+    running.current = true
+    setBusy(true)
+    try {
+      await resetAll()
+    } catch {
+      showToast({ key: 'resetAllFailed', type: 'error' })
+      running.current = false
+      setBusy(false)
+    }
+  }
+
+  return {
+    opened,
+    busy,
+    open: () => setOpened(true),
+    cancel: () => {
+      if (!running.current) {
+        setOpened(false)
+      }
+    },
+    confirm,
+  }
+}
+
+const ResetAllConfirm = ({ resetState }: { resetState: ReturnType<typeof useResetAll> }) => {
+  const t = useTranslate()
+  return (
+    <Modal
+      title={t('resetAllModalTitle')}
+      className={styles.deleteConfirm}
+      onClose={resetState.cancel}
+      footer={
+        <div className={styles.deleteActions} aria-busy={resetState.busy}>
+          <Button
+            variant="outlined"
+            autoFocus
+            disabled={resetState.busy}
+            onClick={resetState.cancel}
+          >
+            {t('cancel')}
+          </Button>
+          <Button
+            variant="danger"
+            disabled={resetState.busy}
+            onClick={() => void resetState.confirm()}
+          >
+            {t('resetAllAction')}
+          </Button>
+        </div>
+      }
+    >
+      {t('resetAllModalDescription')}
+    </Modal>
+  )
 }
 
 const LocationSetting = () => {

@@ -172,6 +172,12 @@ export const en = {
   historyDeleting: 'Deleting...',
   historyDeleted: 'Successfully deleted.',
   historyDeleteFailed: 'Failed to delete chats. Please try again.',
+  resetAll: 'Reset all settings and chats',
+  resetAllModalTitle: 'This clears every setting and chat stored on this device.',
+  resetAllModalDescription:
+    'That includes the API Key, sync configuration and delete records, then the page reloads. To restore chats from the cloud, enter the connection details again and sync.',
+  resetAllAction: 'Reset',
+  resetAllFailed: 'Reset failed. Please try again.',
   upload: 'Upload',
   uploadUnsupportedFormat:
     'The selected files include unsupported formats. Please convert them and try again. Supported: PDF, DOC, XLSX, PPT, images, text, code, and more.',

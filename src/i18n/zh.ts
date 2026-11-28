@@ -162,6 +162,12 @@ export const zh = {
   historyDeleting: '删除中...',
   historyDeleted: '删除成功',
   historyDeleteFailed: '删除失败，请重试',
+  resetAll: '重置所有设置与会话',
+  resetAllModalTitle: '重置后本机的所有设置与会话都会被清空',
+  resetAllModalDescription:
+    '包括 API Key、协同存储配置与删除记录，页面随后会重新加载；需要从云端恢复会话时，重新填一次连接信息即可。',
+  resetAllAction: '重置',
+  resetAllFailed: '重置失败，请重试',
   upload: '上传',
   uploadUnsupportedFormat:
     '上传的文件包含暂未支持的文件格式，请转换文件格式后重试。支持 PDF、DOC、XLSX、PPT、图片、文本、代码等。',

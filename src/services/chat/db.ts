@@ -93,6 +93,14 @@ const getDB = () =>
     throw error
   }))
 
+/** 关闭连接：重置数据前必须先断开，否则删库会被阻塞 */
+export const closeDB = async (): Promise<void> => {
+  const pending = dbPromise
+  dbPromise = null
+  const db = await pending?.catch(() => undefined)
+  db?.close()
+}
+
 export const loadSessionSummaries = async (): Promise<SessionSummary[]> =>
   (await (await getDB()).getAll('sessionSummaries')).map(toSessionSummary)
 
