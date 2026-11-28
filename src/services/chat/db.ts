@@ -3,7 +3,7 @@ import { toSessionSummary, type Session, type SessionSummary } from './types.js'
 import { addTombstones } from '../sync/tombstones.js'
 
 /** IndexedDB 存储结构版本；新增或调整存储、索引时递增。 */
-const DB_VERSION = 12
+const DB_VERSION = 13
 
 /** 文件原件按附件的本地 id 存储，所有引用同一 id 的消息共用一份；用于缩略图、打开查看，以及没有 serverId 时补传。 */
 export type StoredFile = {
@@ -13,6 +13,9 @@ export type StoredFile = {
 
 /** 待发送的删除指令：上传成功或目标会话已不存在时才移除 */
 export type OutboxEntry = { id: string; at: number }
+
+/** 云端没有的附件：记下后一段时间内不再重试，避免每轮同步都刷一遍 404 */
+export type MissingFile = { id: string; at: number }
 
 /** 文件引用留在摘要中，删除会话时通过索引判断原件是否仍被引用。 */
 type StoredSessionSummary = SessionSummary & { fileIds: string[] }
@@ -35,6 +38,8 @@ interface ChatDB extends DBSchema {
   filesStaging: { key: string; value: StoredFile }
   /** 协同存储的删除指令发件箱：发送失败时留在这里，成功后移除 */
   syncOutbox: { key: string; value: OutboxEntry }
+  /** 云端不存在的附件：避免每轮同步重复请求同一个 404 */
+  syncMissingFiles: { key: string; value: MissingFile }
 }
 
 let dbPromise: Promise<IDBPDatabase<ChatDB>> | null = null
@@ -69,6 +74,7 @@ const getDB = () =>
         'sessionsStaging',
         'filesStaging',
         'syncOutbox',
+        'syncMissingFiles',
       ] as const) {
         if (!db.objectStoreNames.contains(name)) {
           db.createObjectStore(name, { keyPath: 'id' })
@@ -112,6 +118,26 @@ export const removeOutbox = async (ids: string[]): Promise<void> => {
     return
   }
   const tx = (await getDB()).transaction('syncOutbox', 'readwrite')
+  await Promise.all([...ids.map((id) => tx.store.delete(id)), tx.done])
+}
+
+/** 云端不存在的附件记录，配合时间戳决定多久之后重试 */
+export const loadMissingFiles = async (): Promise<MissingFile[]> =>
+  (await getDB()).getAll('syncMissingFiles')
+
+export const addMissingFiles = async (entries: MissingFile[]): Promise<void> => {
+  if (!entries.length) {
+    return
+  }
+  const tx = (await getDB()).transaction('syncMissingFiles', 'readwrite')
+  await Promise.all([...entries.map((entry) => tx.store.put(entry)), tx.done])
+}
+
+export const removeMissingFiles = async (ids: string[]): Promise<void> => {
+  if (!ids.length) {
+    return
+  }
+  const tx = (await getDB()).transaction('syncMissingFiles', 'readwrite')
   await Promise.all([...ids.map((id) => tx.store.delete(id)), tx.done])
 }
 

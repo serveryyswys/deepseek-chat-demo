@@ -1,10 +1,13 @@
 import { create } from 'zustand'
 import {
+  addMissingFiles,
   deleteSessions,
   hasFile,
   loadAllSessions,
   loadFile,
+  loadMissingFiles,
   loadOutbox,
+  removeMissingFiles,
   removeOutbox,
   saveFiles,
   saveSessions,
@@ -42,6 +45,8 @@ const FILES = 'files/'
 const OPS = 'ops/'
 const MANIFEST = 'manifest.json'
 const DEVICE_KEY = 'chat-demo:sync-device'
+/** 桶里没有的附件多久之后重试；期间不再请求，避免每轮同步都刷一遍 404 */
+const MISSING_TTL = 7 * 24 * 60 * 60 * 1000
 const encoder = new TextEncoder()
 
 export type SyncPhase = 'read' | 'push' | 'files' | 'pull' | 'download'
@@ -426,19 +431,39 @@ const run = async (): Promise<void> => {
       }
     }
 
-    // 附件：只下载本地缺的
+    // 附件：只下载本地缺的；桶里没有的记下来，一段时间内不再重试
     const after = await loadAllSessions()
-    const missing = await missingFileIds(after)
+    const now = Date.now()
+    const marked = await loadMissingFiles()
+    // 过期记录重试；桶里已经有的一律清掉记录，恢复正常下载
+    const drop = marked
+      .filter((entry) => now - entry.at > MISSING_TTL || first.files.has(entry.id))
+      .map((entry) => entry.id)
+    if (drop.length) {
+      await removeMissingFiles(drop)
+    }
+    const skip = new Set(
+      marked
+        .filter((entry) => now - entry.at <= MISSING_TTL && !first.files.has(entry.id))
+        .map((entry) => entry.id)
+    )
+    const missing = (await missingFileIds(after)).filter((id) => !skip.has(id))
     if (missing.length) {
       total += missing.length
       report('download', done, total)
+      const absent: string[] = []
       for (const id of missing) {
         const blob = await getObject(config, `${config.prefix}${FILES}${id}`)
         if (blob) {
           await saveFiles([{ id, blob }])
+        } else {
+          absent.push(id)
         }
         done += 1
         report('download', done, total)
+      }
+      if (absent.length) {
+        await addMissingFiles(absent.map((id) => ({ id, at: now })))
       }
     }
 
