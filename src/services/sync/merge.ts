@@ -138,12 +138,15 @@ export type Resolution = {
 /**
  * 扫描本地与云端清单算出差集：
  * 每个会话按 updatedAt 取新，墓碑时间不早于任何一方时才删除（删除优先，不吞掉删除后的编辑）。
+ * `restore` 模式只拉取：云端版本一律覆盖本地，本机改动不上传、本地独有的会话也不删除，
+ * 此时墓碑不参与判断，避免刚恢复的会话又被删除记录挡住。
  */
 export const resolveSessions = (
   me: string,
   local: Session[],
   manifests: Manifest[],
-  tombstones: Tombstones
+  tombstones: Tombstones,
+  mode: 'merge' | 'restore' = 'merge'
 ): Resolution => {
   const best = new Map<string, ManifestEntry>()
   for (const manifest of manifests) {
@@ -165,6 +168,16 @@ export const resolveSessions = (
     const remote = best.get(id)
     const localAt = localSession?.updatedAt ?? 0
     const remoteAt = remote?.updatedAt ?? 0
+    if (mode === 'restore') {
+      // 只拉取：云端有就以云端为准，时间相同视为已经是同一份，避免每轮重复下载
+      if (remote) {
+        entries.push({ id, updatedAt: remoteAt, owner: remote.owner })
+        if (!localSession || localAt !== remoteAt) {
+          pull.push({ id, owner: remote.owner })
+        }
+      }
+      continue
+    }
     const deletedAt = tombstones[id] ?? 0
     if (deletedAt > 0 && Math.max(localAt, remoteAt) <= deletedAt) {
       if (localSession) {

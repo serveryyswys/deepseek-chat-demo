@@ -85,6 +85,8 @@ type Settings = {
   /** 极速传输：使用更高的并发数，仅并发传输开启时生效 */
   syncTurbo: boolean
   syncTurboConcurrency: TurboConcurrency
+  /** 恢复模式：同步只下载云端内容并覆盖本地，不上传本机改动 */
+  syncRestore: boolean
   /** 扩展功能：输入框内的模型选择器与推理等级滑条 */
   extensionsEnabled: boolean
   /** 扩展功能：模型列表改为动态请求 GET /models（需先填 API Key） */
@@ -151,6 +153,7 @@ const KEYS = {
   syncConcurrency: 'chat-demo:sync-concurrency',
   syncTurbo: 'chat-demo:sync-turbo',
   syncTurboConcurrency: 'chat-demo:sync-turbo-concurrency',
+  syncRestore: 'chat-demo:sync-restore',
   extensionsEnabled: 'chat-demo:extensions-enabled',
   dynamicModels: 'chat-demo:dynamic-models',
   model: 'chat-demo:model',
@@ -299,6 +302,7 @@ export const useSettings = create<Settings>(() => ({
     const value = Number(read(KEYS.syncTurboConcurrency))
     return isTurboConcurrency(value) ? value : 32
   })(),
+  syncRestore: read(KEYS.syncRestore) === 'true',
   extensionsEnabled: read(KEYS.extensionsEnabled) === 'true',
   dynamicModels: read(KEYS.dynamicModels) === 'true',
   model: initialModel(),
@@ -633,6 +637,11 @@ export const setSyncTurboConcurrency = (value: number) => {
   const next = isTurboConcurrency(value) ? value : 32
   write(KEYS.syncTurboConcurrency, String(next))
   useSettings.setState({ syncTurboConcurrency: next })
+}
+
+export const setSyncRestore = (syncRestore: boolean) => {
+  write(KEYS.syncRestore, String(syncRestore))
+  useSettings.setState({ syncRestore })
 }
 
 export const setSyncIntervalMinutes = (syncIntervalMinutes: number) => {

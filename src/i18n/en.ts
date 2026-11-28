@@ -343,6 +343,9 @@ export const en = {
   settingsSyncTurbo: 'Turbo transfer',
   settingsSyncTurboDescription:
     'Transfer at a much higher concurrency. Available only while parallel transfer is on; the actual speed depends on the storage limits.',
+  settingsSyncRestoreMode: 'Restore mode',
+  settingsSyncRestoreModeDescription:
+    'Sync only downloads from the cloud and overwrites local content; local changes are not uploaded.',
   settingsSyncIntervalUnit: 'min',
   settingsSyncNow: 'Sync now',
   settingsSyncRecover: 'Restore from cloud',

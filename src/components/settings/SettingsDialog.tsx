@@ -70,6 +70,7 @@ import {
   setSyncConcurrency,
   setSyncTurbo,
   setSyncTurboConcurrency,
+  setSyncRestore,
   TURBO_CONCURRENCY,
   setSyncPrefix,
   setSyncRegion,
@@ -1019,6 +1020,7 @@ const SyncSettings = () => {
   const concurrency = useSettings((state) => state.syncConcurrency)
   const turbo = useSettings((state) => state.syncTurbo)
   const turboConcurrency = useSettings((state) => state.syncTurboConcurrency)
+  const restore = useSettings((state) => state.syncRestore)
   const debug = isDebugMode()
   const syncing = useSyncStatus((state) => state.syncing)
   const phase = useSyncStatus((state) => state.phase)
@@ -1167,6 +1169,18 @@ const SyncSettings = () => {
                   onChange={(value) => setSyncTurboConcurrency(Number(value))}
                 />
               </div>
+            }
+          />
+          <SettingCell
+            label={t('settingsSyncRestoreMode')}
+            description={t('settingsSyncRestoreModeDescription')}
+            status={null}
+            action={
+              <LimitSwitch
+                checked={restore}
+                label={t('settingsSyncRestoreMode')}
+                onChange={setSyncRestore}
+              />
             }
           />
           {debug ? (

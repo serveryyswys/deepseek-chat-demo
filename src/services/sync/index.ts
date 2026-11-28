@@ -420,6 +420,8 @@ const repairActivityTimes = async (sessions: Session[]): Promise<Session[]> => {
 
 const run = async (config: S3Config): Promise<void> => {
   const settings = useSettings.getState()
+  /** 恢复模式：只从云端下载并覆盖本地，本轮不写任何对象 */
+  const restore = settings.syncRestore
   /** 关闭并发传输时一律逐个；极速传输优先于普通并发数 */
   const concurrency = !settings.syncParallel
     ? 1
@@ -469,9 +471,13 @@ const run = async (config: S3Config): Promise<void> => {
     }
 
     // 旧版整包快照：先把里面较新的会话落到本地，再按新布局上传一次
+    // 恢复模式下云端就是准，旧快照里的会话一律覆盖本地
     if (first.legacy.length) {
       const localById = new Map(local.map((session) => [session.id, session]))
       const migrated = first.legacy.filter((session) => {
+        if (restore) {
+          return true
+        }
         const existing = localById.get(session.id)
         return !existing || session.updatedAt > existing.updatedAt
       })
@@ -502,36 +508,40 @@ const run = async (config: S3Config): Promise<void> => {
       await removeOutbox(stale.map((entry) => entry.id))
     }
     const tombstones = readTombstones()
-    const resolution = resolveSessions(me, local, first.manifests, tombstones)
+    const mode = restore ? 'restore' : 'merge'
+    const resolution = resolveSessions(me, local, first.manifests, tombstones, mode)
 
     // 上传前扫描：只传本地更新过的会话，内容先传、清单后传
-    const pushTotal = resolution.upload.length + 1
-    report('push', 0, pushTotal)
-    let pushed = 0
-    await runPool(resolution.upload, concurrency, async (session) => {
+    // 恢复模式只下载，整段上传（含附件、删除指令与清单）都跳过
+    if (!restore) {
+      const pushTotal = resolution.upload.length + 1
+      report('push', 0, pushTotal)
+      let pushed = 0
+      await runPool(resolution.upload, concurrency, async (session) => {
+        if (changed()) {
+          return
+        }
+        await putObject(
+          config,
+          `${config.prefix}${DEVICES}${me}/${SESSIONS}${session.id}.json`,
+          encoder.encode(JSON.stringify({ version: 1, session })),
+          'application/json'
+        )
+        pushed += 1
+        report('push', pushed, pushTotal)
+      })
       if (changed()) {
         return
       }
-      await putObject(
-        config,
-        `${config.prefix}${DEVICES}${me}/${SESSIONS}${session.id}.json`,
-        encoder.encode(JSON.stringify({ version: 1, session })),
-        'application/json'
-      )
-      pushed += 1
-      report('push', pushed, pushTotal)
-    })
-    if (changed()) {
-      return
-    }
-    report('push', pushTotal, pushTotal)
-    await pushFiles(config, local, first.files, concurrency, changed)
-    if (changed()) {
-      return
-    }
-    await flushDeletes()
-    if (changed()) {
-      return
+      report('push', pushTotal, pushTotal)
+      await pushFiles(config, local, first.files, concurrency, changed)
+      if (changed()) {
+        return
+      }
+      await flushDeletes()
+      if (changed()) {
+        return
+      }
     }
 
     // 再拉取：云端可能刚被其他设备更新，复用上一轮扫描结果，只下载变化的部分
@@ -544,7 +554,7 @@ const run = async (config: S3Config): Promise<void> => {
       remoteDeletes2[item.id] = Math.max(remoteDeletes2[item.id] ?? 0, item.at)
     }
     writeTombstones(mergeTombstones(tombstones, remoteDeletes2))
-    const pulled = resolveSessions(me, local, second.manifests, readTombstones())
+    const pulled = resolveSessions(me, local, second.manifests, readTombstones(), mode)
 
     // 清单丢了或坏掉时，按云端的会话对象把会话找回来：不覆盖本地已有的，也不复活已删除的
     const indexed = new Set(
@@ -567,6 +577,7 @@ const run = async (config: S3Config): Promise<void> => {
     let total = pullList.length
     report('download', 0, total)
     let done = 0
+    const restored: string[] = []
     await runPool(pullList, concurrency, async (item) => {
       const blob = await getObject(
         config,
@@ -578,6 +589,9 @@ const run = async (config: S3Config): Promise<void> => {
           const session = payload.session as Session | undefined
           if (session?.id) {
             await saveSessions([session])
+            if (restore) {
+              restored.push(session.id)
+            }
           }
         } catch {
           // 单个会话损坏不影响其他会话
@@ -586,6 +600,12 @@ const run = async (config: S3Config): Promise<void> => {
       done += 1
       report('download', done, total)
     })
+
+    // 恢复模式下云端内容已经落地：本机的删除记录与待发指令不再适用于这些会话
+    if (restored.length) {
+      removeTombstones(restored)
+      await removeOutbox(restored)
+    }
 
     if (pulled.remove.length) {
       const localIds = new Set(local.map((session) => session.id))
@@ -597,30 +617,32 @@ const run = async (config: S3Config): Promise<void> => {
 
     // 清单最后写：救回来的会话按真实更新时间登记，下一轮才不会重复下载
     const finalLocal = new Map((await loadAllSessions()).map((session) => [session.id, session]))
-    const entries = new Map(pulled.entries.map((entry) => [entry.id, entry]))
-    for (const item of recover) {
-      const session = finalLocal.get(item.id)
-      if (session) {
-        entries.set(item.id, { id: session.id, updatedAt: session.updatedAt, owner: item.owner })
+    if (!restore) {
+      const entries = new Map(pulled.entries.map((entry) => [entry.id, entry]))
+      for (const item of recover) {
+        const session = finalLocal.get(item.id)
+        if (session) {
+          entries.set(item.id, { id: session.id, updatedAt: session.updatedAt, owner: item.owner })
+        }
       }
-    }
-    if (changed()) {
-      return
-    }
-    const manifest: Manifest = {
-      version: 2,
-      deviceId: me,
-      updatedAt: Date.now(),
-      sessions: [...entries.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
-    }
-    const own = first.manifests.find((item) => item.deviceId === me)
-    if (!own || JSON.stringify(own.sessions) !== JSON.stringify(manifest.sessions)) {
-      await putObject(
-        config,
-        `${config.prefix}${DEVICES}${me}/${MANIFEST}`,
-        encoder.encode(JSON.stringify(manifest)),
-        'application/json'
-      )
+      if (changed()) {
+        return
+      }
+      const manifest: Manifest = {
+        version: 2,
+        deviceId: me,
+        updatedAt: Date.now(),
+        sessions: [...entries.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+      }
+      const own = first.manifests.find((item) => item.deviceId === me)
+      if (!own || JSON.stringify(own.sessions) !== JSON.stringify(manifest.sessions)) {
+        await putObject(
+          config,
+          `${config.prefix}${DEVICES}${me}/${MANIFEST}`,
+          encoder.encode(JSON.stringify(manifest)),
+          'application/json'
+        )
+      }
     }
 
     // 附件：只下扫描里确实存在的；本地缺、桶里也没有的连请求都不发

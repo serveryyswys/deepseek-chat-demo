@@ -321,6 +321,8 @@ export const zh = {
   settingsSyncTurbo: '极速传输',
   settingsSyncTurboDescription:
     '用更高的并发同时传输，仅在并发传输开启时可用；实际速度取决于对方存储的限制。',
+  settingsSyncRestoreMode: '恢复模式',
+  settingsSyncRestoreModeDescription: '同步只下载云端内容并覆盖本机，不上传本机改动。',
   settingsSyncIntervalUnit: '分钟',
   settingsSyncNow: '立即同步',
   settingsSyncRecover: '恢复云端会话',
