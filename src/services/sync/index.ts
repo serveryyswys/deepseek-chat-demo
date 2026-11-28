@@ -234,11 +234,28 @@ const readRemote = async (config: S3Config, reuse?: Remote): Promise<Remote> => 
   return { manifests, deletes, legacy, files, manifestsByKey, deletesByKey }
 }
 
+/** 连接参数是否一致：中途被改动时本轮立即停下，避免把旧配置的写入混进新目标 */
+const sameConfig = (left: S3Config | null, right: S3Config | null): boolean => {
+  if (!left || !right) {
+    return left === right
+  }
+  return (
+    left.endpoint === right.endpoint &&
+    left.region === right.region &&
+    left.bucket === right.bucket &&
+    left.accessKey === right.accessKey &&
+    left.secretKey === right.secretKey &&
+    left.prefix === right.prefix &&
+    left.pathStyle === right.pathStyle
+  )
+}
+
 /** 上传附件：已有的一律跳过，只补本地新增的 */
 const pushFiles = async (
   config: S3Config,
   sessions: Session[],
-  existing: Set<string>
+  existing: Set<string>,
+  disconnected: () => boolean
 ): Promise<void> => {
   const pending: string[] = []
   for (const id of sessionFileIds(sessions)) {
@@ -252,6 +269,9 @@ const pushFiles = async (
   report('files', 0, pending.length)
   let done = 0
   for (const id of pending) {
+    if (disconnected()) {
+      return
+    }
     const blob = await loadFile(id)
     if (blob) {
       await putObject(
@@ -319,11 +339,20 @@ const run = async (): Promise<void> => {
   if (!config) {
     return
   }
+  /** 中途改了连接参数（桶名、密钥、前缀等）就不再继续，等下一轮用新配置重来 */
+  const disconnected = (): boolean => !sameConfig(syncConfig(), config)
+  const halt = (): void => {
+    useSyncStatus.setState({ syncing: false, phase: null, done: 0, total: 0, error: null })
+  }
   useSyncStatus.setState({ syncing: true, error: null, phase: null, done: 0, total: 0 })
   try {
     const me = deviceId()
     let local = await loadAllSessions()
     const first = await readRemote(config)
+    if (disconnected()) {
+      halt()
+      return
+    }
 
     // 旧版整包快照：先把里面较新的会话落到本地，再按新布局上传一次
     if (first.legacy.length) {
@@ -363,6 +392,10 @@ const run = async (): Promise<void> => {
     report('push', 0, pushTotal)
     let pushed = 0
     for (const session of resolution.upload) {
+      if (disconnected()) {
+        halt()
+        return
+      }
       await putObject(
         config,
         `${config.prefix}${DEVICES}${me}/${SESSIONS}${session.id}.json`,
@@ -371,6 +404,10 @@ const run = async (): Promise<void> => {
       )
       pushed += 1
       report('push', pushed, pushTotal)
+    }
+    if (disconnected()) {
+      halt()
+      return
     }
     const manifest: Manifest = {
       version: 2,
@@ -388,8 +425,16 @@ const run = async (): Promise<void> => {
       )
     }
     report('push', pushTotal, pushTotal)
-    await pushFiles(config, local, first.files)
+    await pushFiles(config, local, first.files, disconnected)
+    if (disconnected()) {
+      halt()
+      return
+    }
     await flushDeletes()
+    if (disconnected()) {
+      halt()
+      return
+    }
 
     // 再拉取：云端可能刚被其他设备更新，复用上一轮扫描结果，只下载变化的部分
     const second = await readRemote(config, first)
@@ -404,6 +449,10 @@ const run = async (): Promise<void> => {
     report('download', 0, total)
     let done = 0
     for (const item of pulled.pull) {
+      if (disconnected()) {
+        halt()
+        return
+      }
       const blob = await getObject(
         config,
         `${config.prefix}${DEVICES}${item.owner}/${SESSIONS}${item.id}.json`
@@ -453,6 +502,10 @@ const run = async (): Promise<void> => {
       report('download', done, total)
       const absent: string[] = []
       for (const id of missing) {
+        if (disconnected()) {
+          halt()
+          return
+        }
         const blob = await getObject(config, `${config.prefix}${FILES}${id}`)
         if (blob) {
           await saveFiles([{ id, blob }])

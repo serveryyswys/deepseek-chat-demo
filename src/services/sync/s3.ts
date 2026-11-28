@@ -123,9 +123,40 @@ const signedHeaders = async (
   }
 }
 
+/**
+ * S3 错误码：AWS、MinIO、Ceph、R2 等实现共用这套码，按码给出可操作的中文说明，
+ * 不依赖各家的 Message 文案（经常为空或只有一句内部描述）。
+ */
+const ERROR_HINTS: Record<string, string> = {
+  AccessDenied: '拒绝访问：密钥没有该桶的这项权限（LIST / PUT / GET）',
+  NoSuchBucket: '存储桶不存在：检查桶名、区域与路径前缀',
+  NoSuchKey: '对象不存在',
+  NoSuchUpload: '上传已失效，请重试',
+  InvalidAccessKeyId: 'Access Key 无效：检查密钥是否填错或已停用',
+  SignatureDoesNotMatch: '签名不匹配：检查 Secret Key，或区域与桶不一致',
+  RequestTimeTooSkewed: '本机时间与服务端偏差过大，校准时间后重试',
+  InvalidBucketName: '桶名不合法',
+  AuthorizationHeaderMalformed: '请求的区域与桶所属区域不一致',
+  SlowDown: '请求过于频繁，稍后重试',
+  ServiceUnavailable: '存储服务暂不可用，稍后重试',
+}
+
+/** 从 XML 错误体里取错误码与原始消息 */
+const errorBody = (text: string): { code: string; message: string } => {
+  const code = /<Code>([^<]*)<\/Code>/.exec(text)?.[1]?.trim() ?? ''
+  const message = /<Message>([^<]*)<\/Message>/.exec(text)?.[1]?.trim() ?? ''
+  return { code, message }
+}
+
 const describe = async (method: string, response: Response): Promise<string> => {
   const text = await response.text().catch(() => '')
-  return `${method} ${response.status}${text ? ` ${text.slice(0, 180)}` : ''}`
+  const { code, message } = errorBody(text)
+  const hint = ERROR_HINTS[code]
+  if (hint) {
+    return `${method} ${response.status} ${hint}${code ? `（${code}）` : ''}`
+  }
+  const detail = code ? `${code}${message ? ` ${message}` : ''}` : text.slice(0, 180)
+  return `${method} ${response.status}${detail ? ` ${detail}` : ''}`
 }
 
 const send = async (
