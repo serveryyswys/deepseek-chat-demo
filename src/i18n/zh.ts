@@ -212,7 +212,7 @@ export const zh = {
   settingsLimitYuanUnit: '元',
   previewResizeHandle: '调整预览宽度',
   settingsDailyBudget: '防沉迷',
-  settingsDailyBudgetDescription: '每日可消费金额上限，达到后当天不再发起请求，次日 00:00 恢复',
+  settingsDailyBudgetDescription: '每日可消费金额上限，达到后当天不再发起请求，次日 01:00 恢复',
   dailyLimitGreeting: '你好，请等会儿再来吧',
   dailyLimitBanner: '今日使用额度已达上限，将于 {time} 恢复',
   dailyLimitToast: '今日使用额度已达上限，请明天再来',

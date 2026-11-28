@@ -548,7 +548,7 @@ const RateLimitSetting = () => {
   )
 }
 
-/** 防沉迷：当日消费金额上限，达到后当天不再请求，次日 00:00 恢复 */
+/** 防沉迷：当日消费金额上限，达到后当天不再请求，次日 01:00 恢复 */
 const DailyBudgetSetting = () => {
   const t = useTranslate()
   const enabled = useSettings((state) => state.budgetLimitEnabled)

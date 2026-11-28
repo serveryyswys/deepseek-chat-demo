@@ -19,16 +19,21 @@ const STORAGE_KEY = 'chat-demo:daily-spend'
 
 const pad = (value: number) => String(value).padStart(2, '0')
 
-/** 本地日期，用于跨天清零 */
-export const todayKey = (): string => {
-  const now = new Date()
+/** 额度按本地时间每天 01:00 重置，所以「今天」从 01:00 起算，凌晨 0 点仍属于前一天 */
+const RECOVERY_HOUR = 1
+const DAY_MS = 86_400_000
+
+/** 本地日期，用于跨天清零；以 01:00 为分界 */
+export const todayKey = (at = Date.now()): string => {
+  const now = new Date(at - RECOVERY_HOUR * 3_600_000)
   return `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`
 }
 
-/** 次日 00:00 的本地时间戳，作为额度恢复时间 */
-export const nextRecoveryAt = (): number => {
-  const now = new Date()
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime()
+/** 下一次额度恢复的本地时间戳（01:00） */
+export const nextRecoveryAt = (at = Date.now()): number => {
+  const day = new Date(at - RECOVERY_HOUR * 3_600_000)
+  const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), RECOVERY_HOUR)
+  return start.getTime() + DAY_MS
 }
 
 /** 恢复时间：中文「YYYY 年 M 月 D 日 HH:mm」，英文用本地化长格式 */

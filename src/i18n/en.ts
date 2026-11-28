@@ -225,7 +225,7 @@ export const en = {
   previewResizeHandle: 'Resize preview',
   settingsDailyBudget: 'Daily budget',
   settingsDailyBudgetDescription:
-    'Maximum amount to spend per day; requests stop after that and resume at 00:00',
+    'Maximum amount to spend per day; requests stop after that and resume at 01:00',
   dailyLimitGreeting: 'Hi, please come back later',
   dailyLimitBanner: 'Daily usage limit reached. It will recover at {time}',
   dailyLimitToast: 'Daily usage limit reached. Please come back tomorrow',
