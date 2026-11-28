@@ -5,8 +5,14 @@ import { showToast } from '../../components/base/toastState.js'
 import { translate } from '../../i18n/index.js'
 import { ApiError, streamMessage } from '../api/client.js'
 import type { ChatModel, CreateMessageRequest, MessageParam, MessageUsage } from '../api/types.js'
+import { markBalanceInsufficient } from '../balance.js'
 import { addUsage, mergeUsage, sumUsage } from '../budget.js'
-import { extractFileIds, getFileErrorCode, isRetryableApiError } from '../api/errors.js'
+import {
+  classifyApiError,
+  extractFileIds,
+  getFileErrorCode,
+  isRetryableApiError,
+} from '../api/errors.js'
 import {
   cancelUpload,
   checkImageFileIds,
@@ -1487,6 +1493,10 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             break
           }
           continue
+        }
+        // 服务端以余额不足拒绝时，立刻让输入框上方出现提示，不等下一次轮询
+        if (classifyApiError(error) === 'insufficientBalance') {
+          markBalanceInsufficient()
         }
         if (error instanceof ApiError && error.kind === 'interrupted' && reply.stopReason) {
           // 已收到 message_delta 的结束原因，只是缺了结尾的 message_stop

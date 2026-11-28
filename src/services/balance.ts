@@ -61,6 +61,11 @@ export const useBalance = create<BalanceState>((set, get) => ({
   },
 }))
 
+/** 请求被服务端以余额不足拒绝时，立即切到不足状态，不等下一次轮询 */
+export const markBalanceInsufficient = () => {
+  useBalance.setState({ status: 'insufficient', checkedAt: Date.now() })
+}
+
 /** 应用内唯一的余额轮询入口：Key 变化时立刻重查，之后按固定间隔轮询 */
 export const useBalancePolling = () => {
   const apiKey = useSettings((state) => state.apiKey)
