@@ -44,6 +44,7 @@ export const zh = {
   copyFailed: '复制失败，请长按或选中文本后复制',
   send: '发送',
   editMessage: '编辑消息',
+  editInputTitle: '修改输入',
   regenerate: '重新生成',
   forkInNewChat: '在新对话中分支',
   continueGenerating: '继续生成',

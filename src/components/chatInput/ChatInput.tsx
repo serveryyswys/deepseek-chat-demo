@@ -253,7 +253,13 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               }
             }}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              // 移动端键盘的换行键也发 Enter，这里保留换行，只有桌面端回车才发送
+              if (
+                event.key === 'Enter' &&
+                !event.shiftKey &&
+                !event.nativeEvent.isComposing &&
+                !isMobile
+              ) {
                 event.preventDefault()
                 send()
               }

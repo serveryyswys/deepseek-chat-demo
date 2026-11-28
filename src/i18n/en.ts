@@ -50,6 +50,7 @@ export const en = {
   copyFailed: 'Copy failed. Please long-press or select the text to copy.',
   send: 'Send',
   editMessage: 'Edit message',
+  editInputTitle: 'Edit input',
   regenerate: 'Regenerate',
   forkInNewChat: 'Branch in new chat',
   continueGenerating: 'Continue',

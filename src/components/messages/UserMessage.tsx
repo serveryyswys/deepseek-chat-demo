@@ -1,9 +1,17 @@
 import { useTranslate } from '../../i18n/index.js'
 import clsx from 'clsx'
 import { memo, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useIsMobile } from '../../app/viewport.js'
-import { IconEditOutline16 } from '../base/icons.js'
-import { getFileViewType, isImage, useUploads } from '../../services/attachments.js'
+import {
+  IconCloseOutline16,
+  IconEditOutline16,
+  IconGlobeLanguageOutline14,
+  IconPaperclipOutline16,
+  IconSendOutline16,
+  IconThinkOutline14,
+} from '../base/icons.js'
+import { ACCEPT, getFileViewType, isImage, useUploads } from '../../services/attachments.js'
 import {
   addDraftFiles,
   addPastedTextFile,
@@ -22,13 +30,14 @@ import { editMessage, retryUpload } from '../../services/chat/store.js'
 import { isRegenerateLimitReached, tryStartRequest } from '../../services/chat/limits.js'
 import { isDailyBudgetExhausted } from '../../services/budget.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
-import { useSettings } from '../../services/settings.js'
+import { setSearch, setThinking, useSettings } from '../../services/settings.js'
 import type { UserMessage as UserMessageType } from '../../services/chat/types.js'
 import { Button } from '../base/Button.js'
 import { IconButton } from '../base/IconButton.js'
 import { showToast } from '../base/toastState.js'
 import { ensureApiKey } from '../settings/settingsDialogState.js'
 import { DraftAttachments } from '../chatInput/DraftAttachments.js'
+import chatStyles from '../chatInput/ChatInput.module.css'
 import {
   BranchSwitcher,
   type MessageVersions,
@@ -62,7 +71,10 @@ export const UserMessage = memo(function UserMessage({
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(message.content)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const isMobile = useIsMobile()
+  const thinking = useSettings((state) => state.thinking)
+  const search = useSettings((state) => state.search)
   // 编辑时的附件走独立草稿，避免和底部输入框的内容互相覆盖
   const editKey = `edit:${sessionId}:${message.id}`
   const editDraft = useDrafts((state) => state.drafts.get(editKey) ?? EMPTY_DRAFT)
@@ -90,8 +102,8 @@ export const UserMessage = memo(function UserMessage({
     }
   }, [editing])
 
-  /** 编辑框里的粘贴：图片等文件进入附件，过长文本也转成附件，其余按默认行为插入 */
-  const pasteFiles = (files: File[]) => {
+  /** 编辑框里的附件：图片等文件进入草稿，过长文本也转成附件，其余按默认行为插入 */
+  const uploadFiles = (files: File[]) => {
     if (files.length === 0) {
       return
     }
@@ -184,6 +196,21 @@ export const UserMessage = memo(function UserMessage({
     }
   }
 
+  /** 进入编辑：点消息本体的气泡或操作栏的编辑按钮都走这里 */
+  const openEditor = () => {
+    if (busy) {
+      return
+    }
+    // 正在选择文字时不抢编辑，避免复制消息时误触
+    if (window.getSelection()?.toString()) {
+      return
+    }
+    setDraft(message.content)
+    // 原消息附件直接还原到同一个草稿里，可删除、可继续粘贴
+    seedDraftAttachments(editKey, message.files)
+    setEditing(true)
+  }
+
   const closeEditor = () => {
     clearDraft(editKey)
     setEditing(false)
@@ -209,7 +236,130 @@ export const UserMessage = memo(function UserMessage({
           ))}
         </div>
       ) : null}
-      {editing ? (
+      {editing && isMobile ? (
+        <>
+          {message.content ? <div className={styles.bubble}>{message.content}</div> : null}
+          {createPortal(
+            <div
+              className={styles.sheetMask}
+              onClick={(event) => {
+                if (event.target === event.currentTarget) {
+                  closeEditor()
+                }
+              }}
+            >
+              <div
+                className={styles.sheet}
+                role="dialog"
+                aria-modal="true"
+                aria-label={t('editInputTitle')}
+              >
+                <div className={styles.sheetHeader}>
+                  <span className={styles.sheetTitle}>{t('editInputTitle')}</span>
+                  <button
+                    type="button"
+                    className={styles.sheetClose}
+                    aria-label={t('close')}
+                    onClick={closeEditor}
+                  >
+                    <IconCloseOutline16 />
+                  </button>
+                </div>
+                <DraftAttachments
+                  items={editDraft.attachments}
+                  onRetry={(id) =>
+                    retryDraftAttachment(editKey, id, useSettings.getState().apiKey ?? '')
+                  }
+                  onRemove={(id) => removeDraftAttachment(editKey, id)}
+                  onRestore={restorePaste}
+                />
+                <textarea
+                  ref={textareaRef}
+                  className={styles.sheetTextarea}
+                  aria-label={t('editMessage')}
+                  autoFocus
+                  rows={1}
+                  value={draft}
+                  disabled={busy}
+                  onChange={(event) => setDraft(event.target.value)}
+                  onPaste={(event) => {
+                    const files = Array.from(event.clipboardData.files)
+                    if (files.length > 0) {
+                      event.preventDefault()
+                      uploadFiles(files)
+                      return
+                    }
+                    if (pasteLongText(event.clipboardData.getData('text/plain'))) {
+                      event.preventDefault()
+                    }
+                  }}
+                  onKeyDown={(event) => {
+                    // 移动端回车与换行键只换行，不发送
+                    if (event.nativeEvent.isComposing) {
+                      return
+                    }
+                    if (event.key === 'Escape') {
+                      closeEditor()
+                    }
+                  }}
+                />
+                <div className={styles.sheetActions}>
+                  <div className={styles.sheetToggles}>
+                    <button
+                      type="button"
+                      className={clsx(chatStyles.toggle, thinking && chatStyles.selected)}
+                      aria-pressed={thinking}
+                      onClick={() => setThinking(!thinking)}
+                    >
+                      <IconThinkOutline14 />
+                      <span>{t('thinkingSwitch')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={clsx(chatStyles.toggle, search && chatStyles.selected)}
+                      aria-pressed={search}
+                      onClick={() => setSearch(!search)}
+                    >
+                      <IconGlobeLanguageOutline14 />
+                      <span>{t('search')}</span>
+                    </button>
+                  </div>
+                  <div className={styles.sheetRight}>
+                    <IconButton
+                      size="m"
+                      tone="primary"
+                      icon={<IconPaperclipOutline16 />}
+                      tooltip={t('uploadFile')}
+                      onClick={() => fileInputRef.current?.click()}
+                    />
+                    <button
+                      type="button"
+                      className={styles.sheetSend}
+                      aria-label={t('send')}
+                      disabled={!canSend}
+                      onClick={sendEdit}
+                    >
+                      <IconSendOutline16 />
+                    </button>
+                  </div>
+                </div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  multiple
+                  hidden
+                  accept={ACCEPT}
+                  onChange={(event) => {
+                    uploadFiles(Array.from(event.target.files ?? []))
+                    event.target.value = ''
+                  }}
+                />
+              </div>
+            </div>,
+            document.body
+          )}
+        </>
+      ) : editing ? (
         <div className={styles.editor}>
           <DraftAttachments
             items={editDraft.attachments}
@@ -230,7 +380,7 @@ export const UserMessage = memo(function UserMessage({
               const files = Array.from(event.clipboardData.files)
               if (files.length > 0) {
                 event.preventDefault()
-                pasteFiles(files)
+                uploadFiles(files)
                 return
               }
               if (pasteLongText(event.clipboardData.getData('text/plain'))) {
@@ -260,7 +410,11 @@ export const UserMessage = memo(function UserMessage({
         </div>
       ) : (
         <>
-          {message.content ? <div className={styles.bubble}>{message.content}</div> : null}
+          {message.content ? (
+            <div className={styles.bubble} onClick={openEditor}>
+              {message.content}
+            </div>
+          ) : null}
           <div className={styles.bottom}>
             <div className={clsx(styles.actions, isLast && styles.alwaysShow)}>
               {message.content ? <CopyButton text={message.content} /> : null}
@@ -269,12 +423,7 @@ export const UserMessage = memo(function UserMessage({
                 tooltip={t('editMessage')}
                 tooltipPlacement="bottom"
                 disabled={busy}
-                onClick={() => {
-                  setDraft(message.content)
-                  // 原消息附件直接还原到同一个草稿里，可删除、可继续粘贴
-                  seedDraftAttachments(editKey, message.files)
-                  setEditing(true)
-                }}
+                onClick={openEditor}
               />
             </div>
             <BranchSwitcher versions={versions} disabled={busy} onSelect={onSelectVersion} />
