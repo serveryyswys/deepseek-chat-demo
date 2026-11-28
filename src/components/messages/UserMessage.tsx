@@ -37,6 +37,7 @@ import { IconButton } from '../base/IconButton.js'
 import { showToast } from '../base/toastState.js'
 import { ensureApiKey } from '../settings/settingsDialogState.js'
 import { DraftAttachments } from '../chatInput/DraftAttachments.js'
+import { ModelPicker } from '../chatInput/ModelPicker.js'
 import chatStyles from '../chatInput/ChatInput.module.css'
 import {
   BranchSwitcher,
@@ -75,6 +76,8 @@ export const UserMessage = memo(function UserMessage({
   const isMobile = useIsMobile()
   const thinking = useSettings((state) => state.thinking)
   const search = useSettings((state) => state.search)
+  // 与输入框一致：开启扩展后编辑时也能调整模型与思考强度，再重新生成
+  const extensionsEnabled = useSettings((state) => state.extensionsEnabled)
   // 编辑时的附件走独立草稿，避免和底部输入框的内容互相覆盖
   const editKey = `edit:${sessionId}:${message.id}`
   const editDraft = useDrafts((state) => state.drafts.get(editKey) ?? EMPTY_DRAFT)
@@ -325,6 +328,7 @@ export const UserMessage = memo(function UserMessage({
                     </button>
                   </div>
                   <div className={styles.sheetRight}>
+                    {extensionsEnabled ? <ModelPicker /> : null}
                     <IconButton
                       size="m"
                       tone="primary"
@@ -400,18 +404,22 @@ export const UserMessage = memo(function UserMessage({
             }}
           />
           <div className={styles.editorActions}>
-            <Button size="s" variant="outlined" onClick={closeEditor}>
-              {t('cancel')}
-            </Button>
-            <Button size="s" disabled={!canSend} onClick={sendEdit}>
-              {t('send')}
-            </Button>
+            <div className={styles.editorPicker}>{extensionsEnabled ? <ModelPicker /> : null}</div>
+            <div className={styles.editorButtons}>
+              <Button size="s" variant="outlined" onClick={closeEditor}>
+                {t('cancel')}
+              </Button>
+              <Button size="s" disabled={!canSend} onClick={sendEdit}>
+                {t('send')}
+              </Button>
+            </div>
           </div>
         </div>
       ) : (
         <>
           {message.content ? (
-            <div className={styles.bubble} onClick={openEditor}>
+            // 只有移动端点气泡直接进入编辑；桌面端仍用操作栏的编辑按钮，避免误触
+            <div className={styles.bubble} onClick={isMobile ? openEditor : undefined}>
               {message.content}
             </div>
           ) : null}

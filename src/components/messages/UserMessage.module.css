@@ -98,9 +98,21 @@
 
 .editorActions {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
   margin: 6px 10px 10px;
+}
+
+.editorPicker {
+  display: flex;
+  min-width: 0;
+}
+
+.editorButtons {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
 }
 
 /* 移动端编辑：底部浮层，替代内联编辑框 */
