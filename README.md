@@ -129,6 +129,10 @@ src/
 
 ## 致谢与许可证
 
-基于 [deepseek-ai/chat-demo](https://github.com/deepseek-ai/chat-demo)（MIT）修改，保留上游的版权声明；参考过的其他开源项目列在 [NOTICE](NOTICE) 与「关于」页。
+项目基于以下 MIT 开源项目，保留各自的版权声明，完整内容见 [NOTICE](NOTICE) 与「关于」页：
+
+- [deepseek-ai/chat-demo](https://github.com/deepseek-ai/chat-demo)：基础项目，本仓库自 v0.1.4 起修改。
+- [Microqian2th/dsh-codex-effort-slider](https://github.com/Microqian2th/dsh-codex-effort-slider)：推理强度滑条的几何、配色与星尘效果。
+- [deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)：思考过程翻译的匿名翻译协议与分段策略，参考 `dsh-experimental-translator` 与 `dsh-experimental-client-ui-cot-translation`（v0.2.1-alpha.2）。
 
 以 [MIT](LICENSE) 发布，`Copyright (c) 2026 serveryyswys`。许可证与 NOTICE 会随构建复制到 `dist/LICENSE`、`dist/NOTICE` 和 `dist/static/license.txt`，分发时请一并保留；第三方依赖遵循各自的许可证。
