@@ -7,28 +7,41 @@ import {
   saveFiles,
   saveSessions,
 } from '../chat/db.js'
-import { refreshAfterSync, useChatStore } from '../chat/store.js'
+import { refreshAfterSync } from '../chat/store.js'
 import type { Session } from '../chat/types.js'
 import { useSettings } from '../settings.js'
 import {
-  mergeSessions,
   mergeTombstones,
+  parseDeleteOp,
+  parseManifest,
   parseSnapshot,
   pruneTombstones,
+  resolveSessions,
   sessionFileIds,
-  type Snapshot,
+  TOMBSTONE_TTL,
+  type DeleteOp,
+  type Manifest,
+  type Tombstones,
 } from './merge.js'
 import { getObject, headObject, listObjects, putObject, type S3Config } from './s3.js'
-import { readTombstones, writeTombstones } from './tombstones.js'
+import { readTombstones, setTombstoneListener, writeTombstones } from './tombstones.js'
 
 /**
- * 云端布局：`devices/<设备>.json` 是每台设备合并后的快照，`files/<附件 id>` 是原件。
- * 每台设备只写自己的快照，多端同时同步也不会互相覆盖。
+ * 云端布局（v2）：
+ * - `devices/<设备>/manifest.json`：设备清单，只有 id、更新时间与内容所在设备
+ * - `devices/<设备>/sessions/<会话 id>.json`：单个会话内容，只传变更
+ * - `files/<附件 id>`：附件原件
+ * - `ops/<设备>/<时间>-<随机>.json`：删除指令，删除后立刻上传
+ * 旧版整包快照 `devices/<设备>.json` 只在桶里还没有清单时读取，用于迁移。
  */
 const DEVICES = 'devices/'
+const SESSIONS = 'sessions/'
 const FILES = 'files/'
+const OPS = 'ops/'
+const MANIFEST = 'manifest.json'
 const DEVICE_KEY = 'chat-demo:sync-device'
 const UPLOADED_KEY = 'chat-demo:sync-uploaded-files'
+const SENT_KEY = 'chat-demo:sync-sent-deletes'
 const encoder = new TextEncoder()
 
 export type SyncPhase = 'read' | 'push' | 'files' | 'pull' | 'download'
@@ -55,24 +68,72 @@ export const useSyncStatus = create<SyncState>(() => ({
 const report = (phase: SyncPhase, done = 0, total = 0) =>
   useSyncStatus.setState({ phase, done, total })
 
-/** 已上传过的附件 id，避免每轮都 HEAD 一遍 */
-const readUploaded = (): Set<string> => {
+const readMap = (key: string): Record<string, string> => {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(UPLOADED_KEY) ?? '[]')
-    return new Set(
-      Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []
-    )
+    const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? '{}')
+    if (typeof parsed !== 'object' || parsed === null) {
+      return {}
+    }
+    const map: Record<string, string> = {}
+    for (const [name, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof value === 'string') {
+        map[name] = value
+      }
+    }
+    return map
   } catch {
-    return new Set()
+    return {}
   }
 }
 
-const writeUploaded = (ids: Set<string>) => {
+const writeMap = (key: string, map: Record<string, string>): void => {
   try {
-    localStorage.setItem(UPLOADED_KEY, JSON.stringify([...ids]))
+    localStorage.setItem(key, JSON.stringify(map))
   } catch {
-    // 存储不可用时下一轮重新 HEAD
+    // 存储不可用时下一轮重新判断
   }
+}
+
+const readSent = (): Tombstones => {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(SENT_KEY) ?? '{}')
+    if (typeof parsed !== 'object' || parsed === null) {
+      return {}
+    }
+    const map: Tombstones = {}
+    for (const [id, at] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof at === 'number' && Number.isFinite(at)) {
+        map[id] = at
+      }
+    }
+    return map
+  } catch {
+    return {}
+  }
+}
+
+const writeSent = (sent: Tombstones): void => {
+  try {
+    localStorage.setItem(SENT_KEY, JSON.stringify(pruneTombstones(sent)))
+  } catch {
+    // 存储不可用时下一轮重发，指令重复无害
+  }
+}
+
+/** 云端已有的指令直接记为已发送，避免其他设备把它当成自己的删除再发一遍 */
+const markSent = (tombstones: Tombstones): void => {
+  if (!Object.keys(tombstones).length) {
+    return
+  }
+  writeSent(mergeTombstones(readSent(), tombstones))
+}
+
+/** 已上传过的附件 id，避免每轮都 HEAD 一遍 */
+const uploadedFiles = () => new Set(Object.keys(readMap(UPLOADED_KEY)))
+const markUploaded = (id: string) => {
+  const map = readMap(UPLOADED_KEY)
+  map[id] = String(Date.now())
+  writeMap(UPLOADED_KEY, map)
 }
 
 const deviceId = (): string => {
@@ -119,29 +180,81 @@ export const syncConfig = (): S3Config | null => {
   }
 }
 
-const readRemote = async (config: S3Config, phase: SyncPhase): Promise<Snapshot[]> => {
-  const keys = await listObjects(config, `${config.prefix}${DEVICES}`)
-  report(phase, 0, keys.length)
-  const snapshots: Snapshot[] = []
-  for (const [index, key] of keys.entries()) {
-    const blob = await getObject(config, key)
+type Remote = {
+  manifests: Manifest[]
+  deletes: { id: string; at: number }[]
+  /** 旧版整包快照里的会话，仅用于迁移 */
+  legacy: Session[]
+}
+
+const readRemote = async (config: S3Config): Promise<Remote> => {
+  const devicePrefix = `${config.prefix}${DEVICES}`
+  const objects = await listObjects(config, devicePrefix)
+  const manifestObjects = objects.filter((object) => object.key.endsWith(`/${MANIFEST}`))
+  report('read', 0, manifestObjects.length)
+  const manifests: Manifest[] = []
+  for (const [index, object] of manifestObjects.entries()) {
+    const blob = await getObject(config, object.key)
     if (blob) {
+      try {
+        const manifest = parseManifest(JSON.parse(await blob.text()))
+        if (manifest) {
+          manifests.push(manifest)
+        }
+      } catch {
+        // 单个清单损坏不影响其他设备
+      }
+    }
+    report('read', index + 1, manifestObjects.length)
+  }
+
+  const legacy: Session[] = []
+  if (!manifests.length) {
+    for (const object of objects) {
+      const rest = object.key.slice(devicePrefix.length)
+      if (!rest || rest.includes('/') || !rest.endsWith('.json')) {
+        continue
+      }
+      const blob = await getObject(config, object.key)
+      if (!blob) {
+        continue
+      }
       try {
         const snapshot = parseSnapshot(JSON.parse(await blob.text()))
         if (snapshot) {
-          snapshots.push(snapshot)
+          legacy.push(...snapshot.sessions)
         }
       } catch {
-        // 单个快照损坏不影响其他设备
+        // 忽略损坏的旧快照
       }
     }
-    report(phase, index + 1, keys.length)
   }
-  return snapshots
+
+  const deletes: { id: string; at: number }[] = []
+  const now = Date.now()
+  for (const object of await listObjects(config, `${config.prefix}${OPS}`)) {
+    // 过期指令不再读取，避免指令对象越积越多时每轮都全量下载
+    if (object.lastModified && now - object.lastModified > TOMBSTONE_TTL) {
+      continue
+    }
+    const blob = await getObject(config, object.key)
+    if (!blob) {
+      continue
+    }
+    try {
+      const op = parseDeleteOp(JSON.parse(await blob.text()))
+      if (op) {
+        deletes.push(...op.deletes)
+      }
+    } catch {
+      // 忽略损坏的指令
+    }
+  }
+  return { manifests, deletes, legacy }
 }
 
 const pushFiles = async (config: S3Config, sessions: Session[]): Promise<void> => {
-  const uploaded = readUploaded()
+  const uploaded = uploadedFiles()
   const pending: string[] = []
   for (const id of sessionFileIds(sessions)) {
     if (!uploaded.has(id) && (await hasFile(id))) {
@@ -159,65 +272,61 @@ const pushFiles = async (config: S3Config, sessions: Session[]): Promise<void> =
       const blob = await loadFile(id)
       if (blob) {
         await putObject(config, key, blob, blob.type || 'application/octet-stream')
-        uploaded.add(id)
       }
-    } else {
-      uploaded.add(id)
     }
+    markUploaded(id)
     done += 1
     report('files', done, pending.length)
   }
-  writeUploaded(uploaded)
 }
 
-const pullFiles = async (config: S3Config, sessions: Session[]): Promise<void> => {
+/** 扫描本地缺哪些附件，避免重复下载 */
+const missingFileIds = async (sessions: Session[]): Promise<string[]> => {
   const missing: string[] = []
   for (const id of sessionFileIds(sessions)) {
     if (!(await hasFile(id))) {
       missing.push(id)
     }
   }
-  if (!missing.length) {
-    return
-  }
-  report('download', 0, missing.length)
-  let done = 0
-  for (const id of missing) {
-    const blob = await getObject(config, `${config.prefix}${FILES}${id}`)
-    if (blob) {
-      await saveFiles([{ id, blob }])
-    }
-    done += 1
-    report('download', done, missing.length)
-  }
+  return missing
 }
 
-/** 把合并结果写回本地：更新较新的会话、删除云端已删的会话；流式中的会话不动 */
-const applyLocal = async (merged: Session[], local: Session[]): Promise<void> => {
-  const streaming = useChatStore.getState().streaming
-  const localById = new Map(local.map((session) => [session.id, session]))
-  const mergedIds = new Set(merged.map((session) => session.id))
-  const writes = merged.filter((session) => {
-    if (streaming[session.id]) {
-      return false
+/** 把还没发过的删除墓碑作为指令上传；删除后立即调用，也用于每轮同步补发 */
+let flushing: Promise<void> | null = null
+
+export const flushDeletes = (): Promise<void> => {
+  flushing ??= (async () => {
+    const config = syncConfig()
+    if (!config) {
+      return
     }
-    const existing = localById.get(session.id)
-    return !existing || existing.updatedAt !== session.updatedAt
+    const sent = readSent()
+    const pending = Object.entries(readTombstones()).filter(([id, at]) => (sent[id] ?? 0) < at)
+    if (!pending.length) {
+      return
+    }
+    const me = deviceId()
+    const op: DeleteOp = {
+      version: 1,
+      deviceId: me,
+      at: Date.now(),
+      deletes: pending.map(([id, at]) => ({ id, at })),
+    }
+    await putObject(
+      config,
+      `${config.prefix}${OPS}${me}/${op.at}-${crypto.randomUUID()}.json`,
+      encoder.encode(JSON.stringify(op)),
+      'application/json'
+    )
+    const next = { ...sent }
+    for (const [id, at] of pending) {
+      next[id] = at
+    }
+    writeSent(next)
+  })().finally(() => {
+    flushing = null
   })
-  const deletes = local
-    .map((session) => session.id)
-    .filter((id) => {
-      return !mergedIds.has(id) && !streaming[id]
-    })
-  if (writes.length) {
-    await saveSessions(writes)
-  }
-  if (deletes.length) {
-    await deleteSessions(deletes)
-  }
-  if (writes.length || deletes.length) {
-    await refreshAfterSync()
-  }
+  return flushing
 }
 
 const run = async (): Promise<void> => {
@@ -227,44 +336,127 @@ const run = async (): Promise<void> => {
   }
   useSyncStatus.setState({ syncing: true, error: null, phase: null, done: 0, total: 0 })
   try {
-    const local = await loadAllSessions()
-    const tombstones = readTombstones()
-    // 1) 先向云端合并：本地会话与各设备快照取并集，写回本设备快照
-    const before = await readRemote(config, 'read')
-    const merged = mergeSessions(
-      local,
-      before.flatMap((snapshot) => snapshot.sessions),
-      pruneTombstones(mergeTombstones(tombstones, ...before.map((snapshot) => snapshot.tombstones)))
-    )
-    writeTombstones(merged.tombstones)
-    const snapshot: Snapshot = {
-      version: 1,
-      deviceId: deviceId(),
-      updatedAt: Date.now(),
-      sessions: merged.sessions,
-      tombstones: merged.tombstones,
+    const me = deviceId()
+    let local = await loadAllSessions()
+    const first = await readRemote(config)
+
+    // 旧版整包快照：先把里面较新的会话落到本地，再按新布局上传一次
+    if (first.legacy.length) {
+      const localById = new Map(local.map((session) => [session.id, session]))
+      const migrated = first.legacy.filter((session) => {
+        const existing = localById.get(session.id)
+        return !existing || session.updatedAt > existing.updatedAt
+      })
+      if (migrated.length) {
+        await saveSessions(migrated)
+        local = await loadAllSessions()
+        await refreshAfterSync()
+      }
     }
-    report('push', 0, 1)
-    await putObject(
-      config,
-      `${config.prefix}${DEVICES}${snapshot.deviceId}.json`,
-      encoder.encode(JSON.stringify(snapshot)),
-      'application/json'
-    )
-    report('push', 1, 1)
-    await pushFiles(config, merged.sessions)
-    // 2) 再拉取：云端可能刚被其他设备更新，重新合并后写回本地
-    const after = await readRemote(config, 'pull')
-    const pulled = mergeSessions(
-      merged.sessions,
-      after.flatMap((snapshot) => snapshot.sessions),
-      pruneTombstones(
-        mergeTombstones(merged.tombstones, ...after.map((snapshot) => snapshot.tombstones))
+
+    const remoteDeletes: Tombstones = {}
+    for (const item of first.deletes) {
+      remoteDeletes[item.id] = Math.max(remoteDeletes[item.id] ?? 0, item.at)
+    }
+    writeTombstones(pruneTombstones(mergeTombstones(readTombstones(), remoteDeletes)))
+    // 这些指令已经在云端，标记为已发送，避免本设备再次上传
+    markSent(remoteDeletes)
+    const tombstones = readTombstones()
+    const resolution = resolveSessions(me, local, first.manifests, tombstones)
+
+    // 上传前扫描：只传本地更新过的会话，内容先传、清单后传
+    const pushTotal = resolution.upload.length + 1
+    report('push', 0, pushTotal)
+    let pushed = 0
+    for (const session of resolution.upload) {
+      await putObject(
+        config,
+        `${config.prefix}${DEVICES}${me}/${SESSIONS}${session.id}.json`,
+        encoder.encode(JSON.stringify({ version: 1, session })),
+        'application/json'
       )
-    )
-    writeTombstones(pulled.tombstones)
-    await applyLocal(pulled.sessions, local)
-    await pullFiles(config, pulled.sessions)
+      pushed += 1
+      report('push', pushed, pushTotal)
+    }
+    const manifest: Manifest = {
+      version: 2,
+      deviceId: me,
+      updatedAt: Date.now(),
+      sessions: resolution.entries,
+    }
+    const own = first.manifests.find((item) => item.deviceId === me)
+    if (!own || JSON.stringify(own.sessions) !== JSON.stringify(manifest.sessions)) {
+      await putObject(
+        config,
+        `${config.prefix}${DEVICES}${me}/${MANIFEST}`,
+        encoder.encode(JSON.stringify(manifest)),
+        'application/json'
+      )
+    }
+    report('push', pushTotal, pushTotal)
+    await pushFiles(config, local)
+    await flushDeletes()
+
+    // 再拉取：云端可能刚被其他设备更新，重新算差集后只下载需要的
+    const second = await readRemote(config)
+    const remoteDeletes2: Tombstones = {}
+    for (const item of second.deletes) {
+      remoteDeletes2[item.id] = Math.max(remoteDeletes2[item.id] ?? 0, item.at)
+    }
+    writeTombstones(pruneTombstones(mergeTombstones(tombstones, remoteDeletes2)))
+    markSent(remoteDeletes2)
+    const pulled = resolveSessions(me, local, second.manifests, readTombstones())
+
+    let total = pulled.pull.length
+    report('download', 0, total)
+    let done = 0
+    for (const item of pulled.pull) {
+      const blob = await getObject(
+        config,
+        `${config.prefix}${DEVICES}${item.owner}/${SESSIONS}${item.id}.json`
+      )
+      if (blob) {
+        try {
+          const payload = JSON.parse(await blob.text()) as { session?: unknown }
+          const session = payload.session as Session | undefined
+          if (session?.id) {
+            await saveSessions([session])
+          }
+        } catch {
+          // 单个会话损坏不影响其他会话
+        }
+      }
+      done += 1
+      report('download', done, total)
+    }
+
+    if (pulled.remove.length) {
+      const localIds = new Set(local.map((session) => session.id))
+      const removable = pulled.remove.filter((id) => localIds.has(id))
+      if (removable.length) {
+        await deleteSessions(removable)
+      }
+    }
+
+    // 附件：只下载本地缺的
+    const after = await loadAllSessions()
+    const missing = await missingFileIds(after)
+    if (missing.length) {
+      total += missing.length
+      report('download', done, total)
+      for (const id of missing) {
+        const blob = await getObject(config, `${config.prefix}${FILES}${id}`)
+        if (blob) {
+          await saveFiles([{ id, blob }])
+        }
+        done += 1
+        report('download', done, total)
+      }
+    }
+
+    if (pulled.pull.length || pulled.remove.length) {
+      await refreshAfterSync()
+    }
     useSyncStatus.setState({
       syncing: false,
       phase: null,
@@ -293,3 +485,10 @@ export const syncNow = (): Promise<void> => {
   })
   return running
 }
+
+// 删除等操作落墓碑时立刻把指令发出去，不等下一轮同步
+setTombstoneListener(() => {
+  void flushDeletes().catch(() => {
+    // 发送失败留给下一轮同步补发
+  })
+})

@@ -2,6 +2,13 @@ import { mergeTombstones, pruneTombstones, type Tombstones } from './merge.js'
 
 const KEY = 'chat-demo:sync-tombstones'
 
+/** 有新墓碑时通知同步模块，把删除指令立刻发到云端 */
+let notify: (() => void) | null = null
+
+export const setTombstoneListener = (listener: (() => void) | null): void => {
+  notify = listener
+}
+
 /** 本地删除墓碑：会话删除后云端才会跟着删，否则拉取会把会话找回来 */
 export const readTombstones = (): Tombstones => {
   try {
@@ -38,4 +45,5 @@ export const addTombstones = (ids: string[], at = Date.now()): void => {
     next[id] = at
   }
   writeTombstones(mergeTombstones(readTombstones(), next))
+  notify?.()
 }

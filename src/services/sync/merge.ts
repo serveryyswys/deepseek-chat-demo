@@ -3,7 +3,10 @@ import type { Session } from '../chat/types.js'
 /** 删除墓碑：会话 id → 删除时间（毫秒） */
 export type Tombstones = Record<string, number>
 
-/** 云端快照：每台设备各存一份，合并时全量读取，避免多端写同一对象 */
+/** 墓碑保留 30 天，过期后不再参与合并 */
+export const TOMBSTONE_TTL = 30 * 24 * 60 * 60 * 1000
+
+/** 旧版整包快照（v1），只在桶里还没有清单时读取，用于迁移 */
 export type Snapshot = {
   version: 1
   deviceId: string
@@ -12,8 +15,24 @@ export type Snapshot = {
   tombstones: Tombstones
 }
 
-/** 墓碑保留 30 天，过期后不再参与合并 */
-export const TOMBSTONE_TTL = 30 * 24 * 60 * 60 * 1000
+/** 清单条目：内容存放在 owner 设备的 sessions/ 下 */
+export type ManifestEntry = { id: string; updatedAt: number; owner: string }
+
+/** 设备清单：只记录元数据，内容按会话单独存放，避免每次同步整包上传 */
+export type Manifest = {
+  version: 2
+  deviceId: string
+  updatedAt: number
+  sessions: ManifestEntry[]
+}
+
+/** 指令：删除会话。删除后立刻上传，不等下一次整轮同步 */
+export type DeleteOp = {
+  version: 1
+  deviceId: string
+  at: number
+  deletes: { id: string; at: number }[]
+}
 
 export const mergeTombstones = (...maps: Tombstones[]): Tombstones => {
   const merged: Tombstones = {}
@@ -50,7 +69,7 @@ const isSession = (value: unknown): value is Session => {
   )
 }
 
-/** 云端内容可能被手工改过：结构不对的快照整条忽略，不让坏数据覆盖本地 */
+/** 云端内容可能被手工改过：结构不对的对象整条忽略，不让坏数据覆盖本地 */
 export const parseSnapshot = (value: unknown): Snapshot | null => {
   if (typeof value !== 'object' || value === null) {
     return null
@@ -71,37 +90,115 @@ export const parseSnapshot = (value: unknown): Snapshot | null => {
   }
 }
 
-export type Merged = { sessions: Session[]; tombstones: Tombstones }
-
-/**
- * 合并本地与云端的会话：同一 id 取 updatedAt 较新的一份；
- * 墓碑时间不早于会话更新时间时删除（删除优先，但不覆盖此后的编辑）。
- */
-export const mergeSessions = (
-  local: Session[],
-  remote: Session[],
-  tombstones: Tombstones
-): Merged => {
-  const byId = new Map<string, Session>()
-  for (const session of local) {
-    byId.set(session.id, session)
+export const parseManifest = (value: unknown): Manifest | null => {
+  if (typeof value !== 'object' || value === null) {
+    return null
   }
-  for (const session of remote) {
-    const existing = byId.get(session.id)
-    if (!existing || session.updatedAt > existing.updatedAt) {
-      byId.set(session.id, session)
-    }
-  }
-  for (const [id, deletedAt] of Object.entries(tombstones)) {
-    const session = byId.get(id)
-    if (session && session.updatedAt <= deletedAt) {
-      byId.delete(id)
-    }
+  const manifest = value as Partial<Manifest>
+  if (manifest.version !== 2 || typeof manifest.deviceId !== 'string') {
+    return null
   }
   return {
-    sessions: [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt),
-    tombstones,
+    version: 2,
+    deviceId: manifest.deviceId,
+    updatedAt: typeof manifest.updatedAt === 'number' ? manifest.updatedAt : 0,
+    sessions: Array.isArray(manifest.sessions)
+      ? manifest.sessions.filter(
+          (entry): entry is ManifestEntry =>
+            typeof entry === 'object' &&
+            entry !== null &&
+            typeof entry.id === 'string' &&
+            typeof entry.updatedAt === 'number' &&
+            typeof entry.owner === 'string'
+        )
+      : [],
   }
+}
+
+export const parseDeleteOp = (value: unknown): DeleteOp | null => {
+  if (typeof value !== 'object' || value === null) {
+    return null
+  }
+  const op = value as Partial<DeleteOp>
+  if (op.version !== 1 || !Array.isArray(op.deletes)) {
+    return null
+  }
+  return {
+    version: 1,
+    deviceId: typeof op.deviceId === 'string' ? op.deviceId : '',
+    at: typeof op.at === 'number' ? op.at : 0,
+    deletes: op.deletes.filter(
+      (item): item is { id: string; at: number } =>
+        typeof item === 'object' &&
+        item !== null &&
+        typeof item.id === 'string' &&
+        typeof item.at === 'number'
+    ),
+  }
+}
+
+export type Resolution = {
+  /** 本设备清单：本地与云端并集，内容指向 owner */
+  entries: ManifestEntry[]
+  /** 本地更新、需要上传内容的会话 */
+  upload: Session[]
+  /** 云端更新、需要下载内容的会话 */
+  pull: { id: string; owner: string }[]
+  /** 本地应删除的会话 */
+  remove: string[]
+}
+
+/**
+ * 扫描本地与云端清单算出差集：
+ * 每个会话按 updatedAt 取新，墓碑时间不早于任何一方时才删除（删除优先，不吞掉删除后的编辑）。
+ */
+export const resolveSessions = (
+  me: string,
+  local: Session[],
+  manifests: Manifest[],
+  tombstones: Tombstones
+): Resolution => {
+  const best = new Map<string, ManifestEntry>()
+  for (const manifest of manifests) {
+    for (const entry of manifest.sessions) {
+      const current = best.get(entry.id)
+      if (!current || entry.updatedAt > current.updatedAt) {
+        best.set(entry.id, entry)
+      }
+    }
+  }
+  const localById = new Map(local.map((session) => [session.id, session]))
+  const ids = new Set([...localById.keys(), ...best.keys()])
+  const upload: Session[] = []
+  const pull: { id: string; owner: string }[] = []
+  const entries: ManifestEntry[] = []
+  const remove: string[] = []
+  for (const id of ids) {
+    const localSession = localById.get(id)
+    const remote = best.get(id)
+    const localAt = localSession?.updatedAt ?? 0
+    const remoteAt = remote?.updatedAt ?? 0
+    const deletedAt = tombstones[id] ?? 0
+    if (deletedAt > 0 && Math.max(localAt, remoteAt) <= deletedAt) {
+      if (localSession) {
+        remove.push(id)
+      }
+      continue
+    }
+    if (localSession && (!remote || localAt > remoteAt)) {
+      upload.push(localSession)
+      entries.push({ id, updatedAt: localAt, owner: me })
+      continue
+    }
+    if (remote) {
+      entries.push({ id, updatedAt: remoteAt, owner: remote.owner })
+      if (!localSession || localAt < remoteAt) {
+        pull.push({ id, owner: remote.owner })
+      }
+    }
+  }
+  entries.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  return { entries, upload, pull, remove }
 }
 
 /** 会话引用的附件 id（所有引用同一 id 的消息共用一份原件） */

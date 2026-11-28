@@ -196,9 +196,11 @@ const xmlRoot = (xml: Document) => {
   return xml
 }
 
-/** ListObjectsV2：返回前缀下的全部对象键，自动翻页 */
-export const listObjects = async (config: S3Config, prefix: string): Promise<string[]> => {
-  const keys: string[] = []
+export type S3Object = { key: string; lastModified: number }
+
+/** ListObjectsV2：返回前缀下的对象键与修改时间，自动翻页 */
+export const listObjects = async (config: S3Config, prefix: string): Promise<S3Object[]> => {
+  const objects: S3Object[] = []
   let token: string | null = null
   do {
     const response = await send(config, 'GET', '', {
@@ -212,16 +214,18 @@ export const listObjects = async (config: S3Config, prefix: string): Promise<str
       throw new Error(await describe('LIST', response))
     }
     const xml = xmlRoot(new DOMParser().parseFromString(await response.text(), 'application/xml'))
-    for (const entry of Array.from(xml.querySelectorAll('Contents > Key'))) {
-      const key = entry.textContent
-      if (key) {
-        keys.push(key)
+    for (const entry of Array.from(xml.querySelectorAll('Contents'))) {
+      const key = entry.querySelector('Key')?.textContent
+      if (!key) {
+        continue
       }
+      const modified = entry.querySelector('LastModified')?.textContent ?? ''
+      objects.push({ key, lastModified: Date.parse(modified) || 0 })
     }
     token =
       xml.querySelector('IsTruncated')?.textContent === 'true'
         ? (xml.querySelector('NextContinuationToken')?.textContent ?? null)
         : null
   } while (token)
-  return keys
+  return objects
 }

@@ -912,7 +912,7 @@ const SyncSettings = () => {
       case 'read':
         return t('settingsSyncPhaseRead', { done, total })
       case 'push':
-        return t('settingsSyncPhasePush')
+        return t('settingsSyncPhasePush', { done, total })
       case 'files':
         return t('settingsSyncPhaseFiles', { done, total })
       case 'pull':
