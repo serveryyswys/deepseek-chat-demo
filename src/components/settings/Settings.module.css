@@ -651,6 +651,26 @@
   border-color: var(--dsw-alias-brand-primary);
 }
 
+/* 同步进度条：阶段文字下方的一条细轨 */
+.syncTrack {
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--dsw-static-neutral-bluish-150);
+
+  [data-ds-dark-theme] & {
+    background: var(--dsw-alias-label-dimmed);
+  }
+
+  > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--dsw-alias-brand-primary);
+    transition: width var(--ds-transition-duration) var(--ds-ease-in-out);
+  }
+}
+
 /* 动态模型开关在没填 API Key 时不可用 */
 .switchDisabled {
   opacity: 0.4;

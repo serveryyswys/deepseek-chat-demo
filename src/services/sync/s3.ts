@@ -78,9 +78,7 @@ const payloadHash = async (body: Body): Promise<string> => {
   if (!body) {
     return EMPTY_SHA256
   }
-  return body instanceof Blob
-    ? sha256(await body.arrayBuffer())
-    : sha256(toArrayBuffer(body))
+  return body instanceof Blob ? sha256(await body.arrayBuffer()) : sha256(toArrayBuffer(body))
 }
 
 /** 请求头里的签名信息；只签 host 与两个 x-amz-* 头 */

@@ -899,17 +899,36 @@ const SyncSettings = () => {
   const pathStyle = useSettings((state) => state.syncUsePathStyle)
   const interval = useSettings((state) => state.syncIntervalMinutes)
   const syncing = useSyncStatus((state) => state.syncing)
+  const phase = useSyncStatus((state) => state.phase)
+  const done = useSyncStatus((state) => state.done)
+  const total = useSyncStatus((state) => state.total)
   const lastSyncAt = useSyncStatus((state) => state.lastSyncAt)
   const error = useSyncStatus((state) => state.error)
   const configured = Boolean(
     endpoint.trim() && bucket.trim() && accessKey.trim() && secretKey.trim()
   )
+  const phaseLabel = (): string => {
+    switch (phase) {
+      case 'read':
+        return t('settingsSyncPhaseRead', { done, total })
+      case 'push':
+        return t('settingsSyncPhasePush')
+      case 'files':
+        return t('settingsSyncPhaseFiles', { done, total })
+      case 'pull':
+        return t('settingsSyncPhasePull', { done, total })
+      case 'download':
+        return t('settingsSyncPhaseDownload', { done, total })
+      default:
+        return t('settingsSyncRunning')
+    }
+  }
   const status = !configured
     ? t('settingsSyncIncomplete')
     : error
       ? t('settingsSyncError', { message: error })
       : syncing
-        ? t('settingsSyncRunning')
+        ? phaseLabel()
         : lastSyncAt
           ? t('settingsSyncLastAt', { time: new Date(lastSyncAt).toLocaleTimeString() })
           : t('settingsSyncNever')
@@ -1000,6 +1019,18 @@ const SyncSettings = () => {
             <div className={styles.row}>
               <div className={styles.text}>
                 <div className={clsx(styles.description, error && styles.error)}>{status}</div>
+                {syncing && total > 0 ? (
+                  <div
+                    className={styles.syncTrack}
+                    role="progressbar"
+                    aria-label={t('settingsSync')}
+                    aria-valuemin={0}
+                    aria-valuemax={total}
+                    aria-valuenow={done}
+                  >
+                    <span style={{ width: `${total > 0 ? (done / total) * 100 : 0}%` }} />
+                  </div>
+                ) : null}
               </div>
               <Button
                 variant="outlined"
