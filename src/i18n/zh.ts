@@ -310,7 +310,7 @@ export const zh = {
   settingsSyncRunning: '同步中…',
   settingsSyncIncomplete: '填写服务地址、存储桶与密钥后开始同步',
   settingsSyncError: '同步失败：{message}',
-  settingsSyncPhaseRead: '读取云端 {done}/{total}',
+  settingsSyncPhaseRead: '扫描云端 {done}/{total}',
   settingsSyncPhasePush: '上传变更 {done}/{total}',
   settingsSyncPhaseFiles: '上传附件 {done}/{total}',
   settingsSyncPhasePull: '拉取云端 {done}/{total}',

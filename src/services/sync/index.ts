@@ -25,7 +25,7 @@ import {
   type Manifest,
   type Tombstones,
 } from './merge.js'
-import { getObject, headObject, listObjects, putObject, type S3Config } from './s3.js'
+import { getObject, listObjects, putObject, type S3Config } from './s3.js'
 import { readTombstones, setTombstoneListener, writeTombstones } from './tombstones.js'
 
 /**
@@ -42,7 +42,6 @@ const FILES = 'files/'
 const OPS = 'ops/'
 const MANIFEST = 'manifest.json'
 const DEVICE_KEY = 'chat-demo:sync-device'
-const UPLOADED_KEY = 'chat-demo:sync-uploaded-files'
 const encoder = new TextEncoder()
 
 export type SyncPhase = 'read' | 'push' | 'files' | 'pull' | 'download'
@@ -68,40 +67,6 @@ export const useSyncStatus = create<SyncState>(() => ({
 
 const report = (phase: SyncPhase, done = 0, total = 0) =>
   useSyncStatus.setState({ phase, done, total })
-
-const readMap = (key: string): Record<string, string> => {
-  try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? '{}')
-    if (typeof parsed !== 'object' || parsed === null) {
-      return {}
-    }
-    const map: Record<string, string> = {}
-    for (const [name, value] of Object.entries(parsed as Record<string, unknown>)) {
-      if (typeof value === 'string') {
-        map[name] = value
-      }
-    }
-    return map
-  } catch {
-    return {}
-  }
-}
-
-const writeMap = (key: string, map: Record<string, string>): void => {
-  try {
-    localStorage.setItem(key, JSON.stringify(map))
-  } catch {
-    // 存储不可用时下一轮重新判断
-  }
-}
-
-/** 已上传过的附件 id，避免每轮都 HEAD 一遍 */
-const uploadedFiles = () => new Set(Object.keys(readMap(UPLOADED_KEY)))
-const markUploaded = (id: string) => {
-  const map = readMap(UPLOADED_KEY)
-  map[id] = String(Date.now())
-  writeMap(UPLOADED_KEY, map)
-}
 
 const deviceId = (): string => {
   try {
@@ -152,32 +117,53 @@ type Remote = {
   deletes: { id: string; at: number }[]
   /** 旧版整包快照里的会话，仅用于迁移 */
   legacy: Session[]
+  /** 云端已有的附件 id：上传前用它跳过已存在的，不再逐个 HEAD */
+  files: Set<string>
+  /** 清单与指令的解析缓存：拉取阶段对未变化的对象直接复用 */
+  manifestsByKey: Map<string, { lastModified: number; manifest: Manifest }>
+  deletesByKey: Map<string, { lastModified: number; deletes: { id: string; at: number }[] }>
 }
 
-const readRemote = async (config: S3Config): Promise<Remote> => {
+/**
+ * 扫描云端：一次列表拿到清单、指令与已有附件，再进行差集上传。
+ * 第二轮（拉取）传入上一轮结果，未变化的清单与指令不再重复下载。
+ */
+const readRemote = async (config: S3Config, reuse?: Remote): Promise<Remote> => {
+  // 整个前缀只列一次，再按 devices/、ops/、files/ 分流，避免每类各发一次 LIST
+  const objects = await listObjects(config, config.prefix)
   const devicePrefix = `${config.prefix}${DEVICES}`
-  const objects = await listObjects(config, devicePrefix)
-  const manifestObjects = objects.filter((object) => object.key.endsWith(`/${MANIFEST}`))
+  const opPrefix = `${config.prefix}${OPS}`
+  const filePrefix = `${config.prefix}${FILES}`
+  const deviceObjects = objects.filter((object) => object.key.startsWith(devicePrefix))
+  const manifestObjects = deviceObjects.filter((object) => object.key.endsWith(`/${MANIFEST}`))
   report('read', 0, manifestObjects.length)
   const manifests: Manifest[] = []
+  const manifestsByKey = new Map<string, { lastModified: number; manifest: Manifest }>()
   for (const [index, object] of manifestObjects.entries()) {
-    const blob = await getObject(config, object.key)
-    if (blob) {
-      try {
-        const manifest = parseManifest(JSON.parse(await blob.text()))
-        if (manifest) {
-          manifests.push(manifest)
+    const cached = reuse?.manifestsByKey.get(object.key)
+    if (cached && cached.lastModified === object.lastModified) {
+      manifests.push(cached.manifest)
+      manifestsByKey.set(object.key, cached)
+    } else {
+      const blob = await getObject(config, object.key)
+      if (blob) {
+        try {
+          const manifest = parseManifest(JSON.parse(await blob.text()))
+          if (manifest) {
+            manifests.push(manifest)
+            manifestsByKey.set(object.key, { lastModified: object.lastModified, manifest })
+          }
+        } catch {
+          // 单个清单损坏不影响其他设备
         }
-      } catch {
-        // 单个清单损坏不影响其他设备
       }
     }
     report('read', index + 1, manifestObjects.length)
   }
 
   const legacy: Session[] = []
-  if (!manifests.length) {
-    for (const object of objects) {
+  if (!manifests.length && !reuse) {
+    for (const object of deviceObjects) {
       const rest = object.key.slice(devicePrefix.length)
       if (!rest || rest.includes('/') || !rest.endsWith('.json')) {
         continue
@@ -198,10 +184,23 @@ const readRemote = async (config: S3Config): Promise<Remote> => {
   }
 
   const deletes: { id: string; at: number }[] = []
+  const deletesByKey = new Map<
+    string,
+    { lastModified: number; deletes: { id: string; at: number }[] }
+  >()
   const now = Date.now()
-  for (const object of await listObjects(config, `${config.prefix}${OPS}`)) {
+  for (const object of objects) {
+    if (!object.key.startsWith(opPrefix)) {
+      continue
+    }
     // 过期指令不再读取，避免指令对象越积越多时每轮都全量下载
     if (object.lastModified && now - object.lastModified > TOMBSTONE_TTL) {
+      continue
+    }
+    const cached = reuse?.deletesByKey.get(object.key)
+    if (cached && cached.lastModified === object.lastModified) {
+      deletes.push(...cached.deletes)
+      deletesByKey.set(object.key, cached)
       continue
     }
     const blob = await getObject(config, object.key)
@@ -212,19 +211,33 @@ const readRemote = async (config: S3Config): Promise<Remote> => {
       const op = parseDeleteOp(JSON.parse(await blob.text()))
       if (op) {
         deletes.push(...op.deletes)
+        deletesByKey.set(object.key, { lastModified: object.lastModified, deletes: op.deletes })
       }
     } catch {
       // 忽略损坏的指令
     }
   }
-  return { manifests, deletes, legacy }
+
+  const files = new Set(reuse?.files ?? [])
+  if (!reuse) {
+    for (const object of objects) {
+      if (object.key.startsWith(filePrefix)) {
+        files.add(object.key.slice(filePrefix.length))
+      }
+    }
+  }
+  return { manifests, deletes, legacy, files, manifestsByKey, deletesByKey }
 }
 
-const pushFiles = async (config: S3Config, sessions: Session[]): Promise<void> => {
-  const uploaded = uploadedFiles()
+/** 上传附件：已有的一律跳过，只补本地新增的 */
+const pushFiles = async (
+  config: S3Config,
+  sessions: Session[],
+  existing: Set<string>
+): Promise<void> => {
   const pending: string[] = []
   for (const id of sessionFileIds(sessions)) {
-    if (!uploaded.has(id) && (await hasFile(id))) {
+    if (!existing.has(id) && (await hasFile(id))) {
       pending.push(id)
     }
   }
@@ -234,14 +247,16 @@ const pushFiles = async (config: S3Config, sessions: Session[]): Promise<void> =
   report('files', 0, pending.length)
   let done = 0
   for (const id of pending) {
-    const key = `${config.prefix}${FILES}${id}`
-    if (!(await headObject(config, key))) {
-      const blob = await loadFile(id)
-      if (blob) {
-        await putObject(config, key, blob, blob.type || 'application/octet-stream')
-      }
+    const blob = await loadFile(id)
+    if (blob) {
+      await putObject(
+        config,
+        `${config.prefix}${FILES}${id}`,
+        blob,
+        blob.type || 'application/octet-stream'
+      )
+      existing.add(id)
     }
-    markUploaded(id)
     done += 1
     report('files', done, pending.length)
   }
@@ -368,11 +383,11 @@ const run = async (): Promise<void> => {
       )
     }
     report('push', pushTotal, pushTotal)
-    await pushFiles(config, local)
+    await pushFiles(config, local, first.files)
     await flushDeletes()
 
-    // 再拉取：云端可能刚被其他设备更新，重新算差集后只下载需要的
-    const second = await readRemote(config)
+    // 再拉取：云端可能刚被其他设备更新，复用上一轮扫描结果，只下载变化的部分
+    const second = await readRemote(config, first)
     const remoteDeletes2: Tombstones = {}
     for (const item of second.deletes) {
       remoteDeletes2[item.id] = Math.max(remoteDeletes2[item.id] ?? 0, item.at)

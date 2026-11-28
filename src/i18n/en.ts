@@ -329,7 +329,7 @@ export const en = {
   settingsSyncRunning: 'Syncing…',
   settingsSyncIncomplete: 'Fill in endpoint, bucket and keys to start syncing',
   settingsSyncError: 'Sync failed: {message}',
-  settingsSyncPhaseRead: 'Reading snapshots {done}/{total}',
+  settingsSyncPhaseRead: 'Scanning cloud {done}/{total}',
   settingsSyncPhasePush: 'Uploading changes {done}/{total}',
   settingsSyncPhaseFiles: 'Uploading attachments {done}/{total}',
   settingsSyncPhasePull: 'Pulling snapshots {done}/{total}',
