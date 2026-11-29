@@ -10,6 +10,7 @@ export const en = {
   sessionLoading: 'Loading chats...',
   siderSyncing: 'Syncing…',
   siderSynced: 'Synced',
+  siderSyncFailed: 'Sync failed',
   sessionListLoadFailed: 'Unable to load the chat list. Please try again.',
   sessionLoadFailed: 'Unable to load this chat. Please try again.',
   sessionSaveFailed:

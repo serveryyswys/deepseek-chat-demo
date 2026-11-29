@@ -1,6 +1,6 @@
 {
   "name": "chat-demo",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "基于DeepSeek官方项目 chat-demo 修改的版本，更像官网，也拥有更多的功能。",
   "license": "MIT",
   "private": true,

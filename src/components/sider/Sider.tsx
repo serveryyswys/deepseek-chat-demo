@@ -11,6 +11,7 @@ import {
   IconSettingsOutline16,
   IconSlidersOutline16,
   IconTrashOutline16,
+  IconWarningOutline16,
   NewChatIcon,
 } from '../base/icons.js'
 import { setSiderCollapsed } from '../../services/settings.js'
@@ -44,10 +45,10 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   const t = useTranslate()
   const sessions = useChatStore((state) => state.sessions)
   const activeId = useChatStore((state) => state.activeId)
-  /** 协同同步状态：进行中与刚结束的完成态，都在底部设置入口左侧提示 */
+  /** 协同同步状态：进行中、完成后短暂的完成 / 失败提示，都在底部设置入口右侧 */
   const syncing = useSyncStatus((state) => state.syncing)
   const syncError = useSyncStatus((state) => state.error)
-  const [syncFinished, setSyncFinished] = useState(false)
+  const [syncResult, setSyncResult] = useState<'finished' | 'failed' | null>(null)
   const wasSyncing = useRef(false)
   const [now, setNow] = useState(Date.now)
   const groups = useMemo(() => groupSessions(sessions, now, t), [sessions, now, t])
@@ -160,26 +161,23 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
     }
   }, [])
 
-  // 一轮同步结束后短暂显示完成态，3 秒后收起；失败时直接消失
+  // 一轮同步结束后短暂显示完成或失败，3 秒后收起
   useEffect(() => {
     if (syncing) {
       wasSyncing.current = true
-      setSyncFinished(false)
+      setSyncResult(null)
       return
     }
     if (!wasSyncing.current) {
       return
     }
     wasSyncing.current = false
-    if (syncError) {
-      return
-    }
-    setSyncFinished(true)
-    const timer = setTimeout(() => setSyncFinished(false), 3000)
+    setSyncResult(syncError ? 'failed' : 'finished')
+    const timer = setTimeout(() => setSyncResult(null), 3000)
     return () => clearTimeout(timer)
   }, [syncing, syncError])
 
-  const syncState = syncing ? 'syncing' : syncFinished ? 'finished' : null
+  const syncState = syncing ? 'syncing' : syncResult
 
   return (
     <div className={clsx(styles.sider, mobile && styles.mobile)}>
@@ -297,20 +295,6 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
           </div>
         ) : (
           <>
-            {syncState ? (
-              <div className={styles.syncStatus} role="status" aria-live="polite">
-                {syncState === 'syncing' ? (
-                  <span className={styles.syncSpinner}>
-                    <IconLoadingOutline16 />
-                  </span>
-                ) : (
-                  <IconCheckOutline16 />
-                )}
-                <span className={styles.syncText}>
-                  {syncState === 'syncing' ? t('siderSyncing') : t('siderSynced')}
-                </span>
-              </div>
-            ) : null}
             <button
               type="button"
               className={styles.settings}
@@ -321,6 +305,34 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
               </span>
               <span className={styles.settingsLabel}>{t('settings')}</span>
             </button>
+            {syncState ? (
+              <div
+                className={clsx(
+                  styles.syncStatus,
+                  syncState === 'finished' && styles.syncSuccess,
+                  syncState === 'failed' && styles.syncFailed
+                )}
+                role="status"
+                aria-live="polite"
+              >
+                {syncState === 'syncing' ? (
+                  <span className={styles.syncSpinner}>
+                    <IconLoadingOutline16 />
+                  </span>
+                ) : syncState === 'finished' ? (
+                  <IconCheckOutline16 />
+                ) : (
+                  <IconWarningOutline16 />
+                )}
+                <span className={styles.syncText}>
+                  {syncState === 'syncing'
+                    ? t('siderSyncing')
+                    : syncState === 'finished'
+                      ? t('siderSynced')
+                      : t('siderSyncFailed')}
+                </span>
+              </div>
+            ) : null}
           </>
         )}
       </div>

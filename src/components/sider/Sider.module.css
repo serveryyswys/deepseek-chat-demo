@@ -145,7 +145,7 @@
   scrollbar-color: var(--scroll-color) transparent;
 }
 
-/* 底部同步状态：同步中显示旋转图标，结束后短暂显示完成，3 秒后消失 */
+/* 底部同步状态：同步中显示旋转图标，结束后短暂显示完成或失败，3 秒后消失 */
 .syncStatus {
   display: flex;
   align-items: center;
@@ -155,11 +155,21 @@
   max-width: 50%;
   height: 28px;
   padding: 0 10px;
-  border-radius: 999px;
+  border-radius: 12px;
   background-color: var(--dsw-specific-sidebar-nav-item-hover);
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 20px;
+}
+
+.syncSuccess {
+  background-color: rgba(34, 197, 94, 0.16);
+  color: var(--dsw-alias-label-primary);
+}
+
+.syncFailed {
+  background-color: rgba(245, 158, 11, 0.2);
+  color: var(--dsw-alias-label-primary);
 }
 
 .syncSpinner {
