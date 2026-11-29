@@ -145,11 +145,14 @@
   scrollbar-color: var(--scroll-color) transparent;
 }
 
-/* 底部同步状态：同步中显示旋转图标，结束后短暂显示完成或失败，3 秒后消失 */
+/* 底部同步状态：浮在设置按钮右侧，不占按钮宽度；结束后短暂显示完成或失败，3 秒后消失 */
 .syncStatus {
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  z-index: 1;
   display: flex;
   align-items: center;
-  flex-shrink: 0;
   box-sizing: border-box;
   gap: 6px;
   max-width: 50%;
@@ -160,6 +163,8 @@
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 20px;
+  pointer-events: none;
+  transform: translateY(-50%);
 }
 
 .syncSuccess {
@@ -229,20 +234,17 @@
 }
 
 .bottom {
+  position: relative;
   display: flex;
-  align-items: center;
   flex-shrink: 0;
-  gap: 8px;
   height: 64px;
 }
 
 .settings {
   display: flex;
   align-items: center;
-  flex: 1;
   box-sizing: border-box;
-  min-width: 0;
-  width: auto;
+  width: 100%;
   margin-block: auto;
   padding: 6px 2px 6px 6px;
   border: none;
