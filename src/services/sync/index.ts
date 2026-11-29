@@ -597,6 +597,8 @@ const run = async (config: S3Config): Promise<void> => {
     report('download', 0, total)
     let done = 0
     const restored: string[] = []
+    /** 本轮真正落地的会话：核对与重试用它，不再整库重读 */
+    const saved = new Set<string>()
     const pull = async (list: { id: string; owner: string }[]): Promise<void> => {
       await runPool(list, concurrency, async (item) => {
         const blob = await getObject(
@@ -609,6 +611,7 @@ const run = async (config: S3Config): Promise<void> => {
             const session = payload.session as Session | undefined
             if (session?.id) {
               await saveSessions([session])
+              saved.add(session.id)
               if (restore) {
                 restored.push(session.id)
               }
@@ -626,15 +629,13 @@ const run = async (config: S3Config): Promise<void> => {
     // 拉完核对一遍：该有的会话没落地就再补一次，仍失败就明确提示，而不是当作已完成
     let pullFailed = 0
     if (pullList.length) {
-      const present = new Set((await loadAllSessions()).map((session) => session.id))
-      const missing = pullList.filter((item) => !present.has(item.id))
+      const missing = pullList.filter((item) => !saved.has(item.id))
       if (missing.length) {
         done = 0
         total = missing.length
         report('download', 0, total)
         await pull(missing)
-        const after = new Set((await loadAllSessions()).map((session) => session.id))
-        pullFailed = missing.filter((item) => !after.has(item.id)).length
+        pullFailed = missing.filter((item) => !saved.has(item.id)).length
       }
     }
 

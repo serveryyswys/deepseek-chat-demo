@@ -5,6 +5,8 @@ import { syncNow, useSyncStatus } from './index.js'
 
 /** 本机有改动后延迟多久再同步：合并连续编辑，避免每敲一次就写一次云端 */
 const DIRTY_DELAY = 4000
+/** 被动触发（切回窗口、本机改动）两次之间至少隔这么久，刚同步过就不再整库重扫 */
+const AUTO_GAP = 20_000
 
 /**
  * 协同存储的定时同步：会话启动时先合并推送、再拉取，之后每隔 N 分钟一轮。
@@ -33,18 +35,29 @@ export const useSyncSchedule = () => {
     const timer = window.setInterval(() => void syncNow(), Math.max(1, interval) * 60_000)
 
     let dirty: number | undefined
+    /** 被动触发：正在同步或刚同步过就跳过，避免每次切回窗口都整库重扫一遍 */
+    const auto = () => {
+      const status = useSyncStatus.getState()
+      if (status.syncing) {
+        return
+      }
+      if (status.lastSyncAt && Date.now() - status.lastSyncAt < AUTO_GAP) {
+        return
+      }
+      void syncNow()
+    }
     // 拉取回写会更新列表；那一段在同步过程中发生，跳过以免自我触发
     const unsubscribe = useChatStore.subscribe((state, previous) => {
       if (state.sessions === previous.sessions || useSyncStatus.getState().syncing) {
         return
       }
       window.clearTimeout(dirty)
-      dirty = window.setTimeout(() => void syncNow(), DIRTY_DELAY)
+      dirty = window.setTimeout(auto, DIRTY_DELAY)
     })
 
     const refresh = () => {
       if (document.visibilityState === 'visible') {
-        void syncNow()
+        auto()
       }
     }
     window.addEventListener('focus', refresh)

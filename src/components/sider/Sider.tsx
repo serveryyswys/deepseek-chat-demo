@@ -26,6 +26,7 @@ import { Modal } from '../base/Modal.js'
 import { Tooltip } from '../base/Tooltip.js'
 import { showToast } from '../base/toastState.js'
 import { openConversationSearch } from '../search/conversationSearchState.js'
+import { useSyncStatus } from '../../services/sync/index.js'
 import { openSettings } from '../settings/settingsDialogState.js'
 import { closeMobileSider, useMobileSider } from './mobileSiderState.js'
 import { SessionItem } from './SessionItem.js'
@@ -41,6 +42,8 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   const t = useTranslate()
   const sessions = useChatStore((state) => state.sessions)
   const activeId = useChatStore((state) => state.activeId)
+  /** 协同存储正在同步时，在列表顶部占一行提示，让拉取会话的过程可见 */
+  const syncing = useSyncStatus((state) => state.syncing)
   const [now, setNow] = useState(Date.now)
   const groups = useMemo(() => groupSessions(sessions, now, t), [sessions, now, t])
   const [deleting, setDeleting] = useState<SessionSummary | null>(null)
@@ -223,6 +226,11 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
           </Tooltip>
         )}
         <div ref={listRef} className={styles.list}>
+          {syncing && !selecting ? (
+            <div className={styles.syncingRow} role="status" aria-live="polite">
+              {t('siderSyncing')}
+            </div>
+          ) : null}
           {groups.map((group) => (
             <div key={group.key} className={styles.section}>
               <div className={styles.sectionHeader}>

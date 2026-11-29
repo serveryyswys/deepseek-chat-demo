@@ -53,6 +53,15 @@
   line-height: 18px;
 }
 
+/* 每轮回答末尾的生成说明：比正文弱一档，不参与操作区的显隐 */
+.disclaimer {
+  margin: 8px 0 2px;
+  color: var(--dsw-alias-label-caption);
+  font-size: 12px;
+  font-style: italic;
+  line-height: 18px;
+}
+
 .notice {
   display: flex;
   align-items: flex-start;

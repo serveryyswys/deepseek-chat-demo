@@ -34,6 +34,21 @@ export const useRevealText = (
     return () => window.clearInterval(timer)
   }, [enabled, cps])
 
+  // 切回页面时直接对齐当前正文：后台期间计时器被节流，回来不该再慢慢追字
+  useEffect(() => {
+    const align = () => {
+      if (document.visibilityState === 'visible') {
+        setCount(lengthRef.current)
+      }
+    }
+    document.addEventListener('visibilitychange', align)
+    window.addEventListener('focus', align)
+    return () => {
+      document.removeEventListener('visibilitychange', align)
+      window.removeEventListener('focus', align)
+    }
+  }, [])
+
   const typing = enabled && count < text.length
   return { text: typing ? text.slice(0, count) : text, typing }
 }

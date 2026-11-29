@@ -8,6 +8,7 @@ export const en = {
   newChat: 'New chat',
   untitledChat: 'New chat',
   sessionLoading: 'Loading chats...',
+  siderSyncing: 'Syncing...',
   sessionListLoadFailed: 'Unable to load the chat list. Please try again.',
   sessionLoadFailed: 'Unable to load this chat. Please try again.',
   sessionSaveFailed:
@@ -54,6 +55,7 @@ export const en = {
   regenerate: 'Regenerate',
   forkInNewChat: 'Branch in new chat',
   continueGenerating: 'Continue',
+  assistantDisclaimer: 'This answer is AI-generated. Please verify important information.',
   changeApiKey: 'Change API Key',
   topUp: 'Top up',
   messageSearchSummary: '1 web page',
@@ -109,6 +111,7 @@ export const en = {
     'The API Key is invalid or has been deleted. Please replace it and try again.',
   replyInsufficientBalance: 'Insufficient account balance. Please top up and try again.',
   replyRateLimited: 'Too many requests. Please try again later.',
+  replyInterrupted: 'The answer was interrupted. Please try again.',
   completionServerBusyToast: 'Server busy, please try again later.',
   unknownError: 'Unknown error',
   replyRefused: "Sorry, that's beyond my current scope. Let's talk about something else.",

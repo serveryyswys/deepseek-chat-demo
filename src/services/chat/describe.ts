@@ -31,6 +31,10 @@ export const describeReply = (reply: AssistantMessage): Notice | null => {
     if (kind === 'network') {
       return { text: translate('commonNetworkErrorToast') }
     }
+    // 流在结束前静默断掉（切后台、换网络）：说明中断，让用户知道可以重试
+    if (kind === 'interrupted' && !message) {
+      return { text: translate('replyInterrupted') }
+    }
     // 服务端按 token 整条拒绝时，原文太长且夹带 request_id，换成可操作的提示
     if (/user input too long|exceeds max .*tokens/i.test(reply.error.message)) {
       return { text: translate('requestTooLong') }

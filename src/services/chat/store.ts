@@ -77,6 +77,8 @@ const FILE_RETRY_BASE_DELAY = 1000
 let effortUnsupported = false
 /** 精细阅读单轮最多执行多少次工具往返，避免模型反复读取不收敛 */
 const MAX_TOOL_ROUNDS = 20
+/** 页面在后台时提交流式内容的间隔：后台没有动画帧，逐 token 渲染会在切回时集中补算 */
+const HIDDEN_FLUSH_MS = 100
 
 /** 阅读链接始终开启，智能搜索开关控制是否另行声明搜索工具（含边想边搜）。 */
 const serverTools = (
@@ -1198,6 +1200,8 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
   /** 工具往返已结束各轮的累计用量 */
   let billedTotal: MessageUsage | null = null
   let frame = 0
+  /** 后台标签不跑动画帧，用时间节流代替逐 token 提交，避免切回时一次补渲染上千次 */
+  let lastHiddenFlush = 0
   const flush = () => {
     cancelAnimationFrame(frame)
     frame = 0
@@ -1334,7 +1338,11 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           }
           reply = applyEvent(reply, event, Date.now(), blockIndexes)
           if (document.visibilityState === 'hidden') {
-            flush()
+            const now = performance.now()
+            if (now - lastHiddenFlush >= HIDDEN_FLUSH_MS) {
+              lastHiddenFlush = now
+              flush()
+            }
           } else {
             frame ||= requestAnimationFrame(flush)
           }

@@ -94,7 +94,6 @@
   color: var(--dsw-alias-label-primary);
 }
 
-
 .listWrap {
   position: relative;
   flex: 1;
@@ -144,6 +143,21 @@
   padding: 0 2px;
   overflow-y: auto;
   scrollbar-color: var(--scroll-color) transparent;
+}
+
+/* 同步进行中的占位行：与会话项同高、同圆角，只提示状态，不可点 */
+.syncingRow {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 40px;
+  margin: 2px 0 4px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background-color: var(--dsw-specific-sidebar-nav-item-hover);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
+  line-height: 22px;
 }
 
 .section {

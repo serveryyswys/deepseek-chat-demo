@@ -181,6 +181,9 @@ export const AssistantMessage = memo(function AssistantMessage({
         </div>
       ) : null}
       {settled && isLast ? <SuggestionChips sessionId={sessionId} messageId={message.id} /> : null}
+      {settled && !refused && answer ? (
+        <div className={styles.disclaimer}>{t('assistantDisclaimer')}</div>
+      ) : null}
       {settled ? (
         <div className={styles.bottom}>
           <BranchSwitcher versions={versions} disabled={busy} onSelect={onSelectVersion} />

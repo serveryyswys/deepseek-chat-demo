@@ -98,9 +98,21 @@ export class ServerSentEventDecoder {
   }
 }
 
+/** 两次收到数据之间最长等待：切到后台或换网络后连接可能已静默断掉，不能一直等下去 */
+const IDLE_TIMEOUT_MS = 60_000
+
+/** 流长时间没有任何数据（含保活注释）时抛出，由调用方转成「回答中断」 */
+export class StreamIdleError extends Error {
+  constructor() {
+    super('stream idle')
+    this.name = 'StreamIdleError'
+  }
+}
+
 /**
  * 逐个产出字节流中的 SSE 事件；流读完即结束。
  * 中止或调用方提前退出时取消读取以释放连接，不依赖底层网络把中止传到响应体。
+ * 超过一分钟没有任何数据就主动结束，避免界面一直停在生成中。
  */
 export async function* readServerSentEvents(
   stream: ReadableStream<Uint8Array>,
@@ -115,9 +127,21 @@ export async function* readServerSentEvents(
   const textDecoder = new TextDecoder()
   const decoder = new ServerSentEventDecoder()
   let finished = false
+  let idleTimer: number | undefined
+  /** 等下一块数据，超时按断流处理 */
+  const read = (): Promise<ReadableStreamReadResult<Uint8Array>> =>
+    Promise.race([
+      reader.read(),
+      new Promise<never>((_, reject) => {
+        idleTimer = window.setTimeout(() => reject(new StreamIdleError()), IDLE_TIMEOUT_MS)
+      }),
+    ]).finally(() => {
+      window.clearTimeout(idleTimer)
+      idleTimer = undefined
+    })
   try {
     for (;;) {
-      const { done, value } = await reader.read()
+      const { done, value } = await read()
       if (done) {
         finished = true
         yield* decoder.push(textDecoder.decode())
@@ -127,6 +151,7 @@ export async function* readServerSentEvents(
       yield* decoder.push(textDecoder.decode(value, { stream: true }))
     }
   } finally {
+    window.clearTimeout(idleTimer)
     signal?.removeEventListener('abort', onAbort)
     if (!finished) {
       reader.cancel().catch(() => {})
