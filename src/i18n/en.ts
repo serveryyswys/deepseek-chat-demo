@@ -8,7 +8,8 @@ export const en = {
   newChat: 'New chat',
   untitledChat: 'New chat',
   sessionLoading: 'Loading chats...',
-  siderSyncing: 'Syncing...',
+  siderSyncing: 'Syncing…',
+  siderSynced: 'Synced',
   sessionListLoadFailed: 'Unable to load the chat list. Please try again.',
   sessionLoadFailed: 'Unable to load this chat. Please try again.',
   sessionSaveFailed:
@@ -349,6 +350,9 @@ export const en = {
   settingsSyncRestoreMode: 'Restore mode',
   settingsSyncRestoreModeDescription:
     'Sync only downloads from the cloud and overwrites local content; local changes are not uploaded.',
+  settingsSyncSettings: 'Sync settings',
+  settingsSyncSettingsDescription:
+    'Sync this device’s settings (excluding the API Key and sync connection) to other devices; turn off to opt out on this device.',
   settingsSyncIntervalUnit: 'min',
   settingsSyncNow: 'Sync now',
   settingsSyncRecover: 'Restore from cloud',

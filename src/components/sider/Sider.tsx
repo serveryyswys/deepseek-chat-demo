@@ -2,7 +2,9 @@ import clsx from 'clsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import {
+  IconCheckOutline16,
   IconCloseOutline16,
+  IconLoadingOutline16,
   IconPanelLeftOutline16,
   IconPinOutline16,
   IconSearchOutline16,
@@ -42,8 +44,11 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   const t = useTranslate()
   const sessions = useChatStore((state) => state.sessions)
   const activeId = useChatStore((state) => state.activeId)
-  /** 协同存储正在同步时，在列表顶部占一行提示，让拉取会话的过程可见 */
+  /** 协同同步状态：进行中与刚结束的完成态，都在底部设置入口左侧提示 */
   const syncing = useSyncStatus((state) => state.syncing)
+  const syncError = useSyncStatus((state) => state.error)
+  const [syncFinished, setSyncFinished] = useState(false)
+  const wasSyncing = useRef(false)
   const [now, setNow] = useState(Date.now)
   const groups = useMemo(() => groupSessions(sessions, now, t), [sessions, now, t])
   const [deleting, setDeleting] = useState<SessionSummary | null>(null)
@@ -155,6 +160,27 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
     }
   }, [])
 
+  // 一轮同步结束后短暂显示完成态，3 秒后收起；失败时直接消失
+  useEffect(() => {
+    if (syncing) {
+      wasSyncing.current = true
+      setSyncFinished(false)
+      return
+    }
+    if (!wasSyncing.current) {
+      return
+    }
+    wasSyncing.current = false
+    if (syncError) {
+      return
+    }
+    setSyncFinished(true)
+    const timer = setTimeout(() => setSyncFinished(false), 3000)
+    return () => clearTimeout(timer)
+  }, [syncing, syncError])
+
+  const syncState = syncing ? 'syncing' : syncFinished ? 'finished' : null
+
   return (
     <div className={clsx(styles.sider, mobile && styles.mobile)}>
       <div className={styles.top}>
@@ -226,11 +252,6 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
           </Tooltip>
         )}
         <div ref={listRef} className={styles.list}>
-          {syncing && !selecting ? (
-            <div className={styles.syncingRow} role="status" aria-live="polite">
-              {t('siderSyncing')}
-            </div>
-          ) : null}
           {groups.map((group) => (
             <div key={group.key} className={styles.section}>
               <div className={styles.sectionHeader}>
@@ -275,12 +296,32 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
             </button>
           </div>
         ) : (
-          <button type="button" className={styles.settings} onClick={() => openSettings('general')}>
-            <span className={styles.settingsIcon}>
-              <IconSettingsOutline16 />
-            </span>
-            <span className={styles.settingsLabel}>{t('settings')}</span>
-          </button>
+          <>
+            {syncState ? (
+              <div className={styles.syncStatus} role="status" aria-live="polite">
+                {syncState === 'syncing' ? (
+                  <span className={styles.syncSpinner}>
+                    <IconLoadingOutline16 />
+                  </span>
+                ) : (
+                  <IconCheckOutline16 />
+                )}
+                <span className={styles.syncText}>
+                  {syncState === 'syncing' ? t('siderSyncing') : t('siderSynced')}
+                </span>
+              </div>
+            ) : null}
+            <button
+              type="button"
+              className={styles.settings}
+              onClick={() => openSettings('general')}
+            >
+              <span className={styles.settingsIcon}>
+                <IconSettingsOutline16 />
+              </span>
+              <span className={styles.settingsLabel}>{t('settings')}</span>
+            </button>
+          </>
         )}
       </div>
       {batchConfirm ? (

@@ -87,6 +87,8 @@ type Settings = {
   syncTurboConcurrency: TurboConcurrency
   /** 恢复模式：同步只下载云端内容并覆盖本地，不上传本机改动 */
   syncRestore: boolean
+  /** 本机是否参与设置项同步；这是本机开关，本身不参与同步 */
+  syncSettings: boolean
   /** 扩展功能：输入框内的模型选择器与推理等级滑条 */
   extensionsEnabled: boolean
   /** 扩展功能：模型列表改为动态请求 GET /models（需先填 API Key） */
@@ -154,6 +156,7 @@ const KEYS = {
   syncTurbo: 'chat-demo:sync-turbo',
   syncTurboConcurrency: 'chat-demo:sync-turbo-concurrency',
   syncRestore: 'chat-demo:sync-restore',
+  syncSettings: 'chat-demo:sync-settings',
   extensionsEnabled: 'chat-demo:extensions-enabled',
   dynamicModels: 'chat-demo:dynamic-models',
   model: 'chat-demo:model',
@@ -253,7 +256,8 @@ const initialEffort = (): EffortLevel => {
   return effort
 }
 
-export const useSettings = create<Settings>(() => ({
+/** 从 localStorage 读出完整设置；应用远端设置时也用它重建状态 */
+const readSettings = (): Settings => ({
   apiKey: read(KEYS.apiKey),
   locale: initialLocale(),
   location: initialLocation(),
@@ -303,6 +307,7 @@ export const useSettings = create<Settings>(() => ({
     return isTurboConcurrency(value) ? value : 32
   })(),
   syncRestore: read(KEYS.syncRestore) === 'true',
+  syncSettings: read(KEYS.syncSettings) === 'true',
   extensionsEnabled: read(KEYS.extensionsEnabled) === 'true',
   dynamicModels: read(KEYS.dynamicModels) === 'true',
   model: initialModel(),
@@ -316,7 +321,9 @@ export const useSettings = create<Settings>(() => ({
   cursorEnabled: read(KEYS.cursorEnabled) === 'true',
   // 各扩展功能互不依赖，分支按钮只在自身开关打开时出现在操作栏
   forkEnabled: read(KEYS.forkEnabled) === 'true',
-}))
+})
+
+export const useSettings = create<Settings>(readSettings)
 
 export const setLocale = (locale: Locale) => {
   write(KEYS.locale, locale)
@@ -642,6 +649,42 @@ export const setSyncTurboConcurrency = (value: number) => {
 export const setSyncRestore = (syncRestore: boolean) => {
   write(KEYS.syncRestore, String(syncRestore))
   useSettings.setState({ syncRestore })
+}
+
+export const setSyncSettings = (syncSettings: boolean) => {
+  write(KEYS.syncSettings, String(syncSettings))
+  useSettings.setState({ syncSettings })
+}
+
+/** 参与设置同步的项：除 API Key 与本机协同连接 / 传输配置（chat-demo:sync-*）外的全部用户设置 */
+export const SYNCED_KEYS: readonly string[] = Object.values(KEYS).filter(
+  (key) => key !== KEYS.apiKey && !key.startsWith('chat-demo:sync-')
+)
+
+/** 当前参与同步的设置原始值（localStorage 里的字符串） */
+export const syncedSettings = (): Record<string, string> => {
+  const values: Record<string, string> = {}
+  for (const key of SYNCED_KEYS) {
+    const value = read(key)
+    if (value !== null) {
+      values[key] = value
+    }
+  }
+  return values
+}
+
+/**
+ * 应用其他设备的设置：先写回 localStorage，再按同一套读取规则重建状态。
+ * 只接受参与同步的键，API Key 与协同连接信息不会被覆盖。
+ */
+export const applySyncedSettings = (values: Record<string, string>): void => {
+  const allowed = new Set(SYNCED_KEYS)
+  for (const [key, value] of Object.entries(values)) {
+    if (allowed.has(key) && typeof value === 'string') {
+      write(key, value)
+    }
+  }
+  useSettings.setState(readSettings())
 }
 
 export const setSyncIntervalMinutes = (syncIntervalMinutes: number) => {

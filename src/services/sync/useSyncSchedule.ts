@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useChatStore } from '../chat/store.js'
 import { useSettings } from '../settings.js'
 import { syncNow, useSyncStatus } from './index.js'
+import { noteSettingsChange } from './settingsSync.js'
 
 /** 本机有改动后延迟多久再同步：合并连续编辑，避免每敲一次就写一次云端 */
 const DIRTY_DELAY = 4000
@@ -35,13 +36,18 @@ export const useSyncSchedule = () => {
     const timer = window.setInterval(() => void syncNow(), Math.max(1, interval) * 60_000)
 
     let dirty: number | undefined
-    /** 被动触发：正在同步或刚同步过就跳过，避免每次切回窗口都整库重扫一遍 */
+    /** 被节流推迟的一轮：本机设置改完要等间隔过去再补，不能等到下一个定时周期 */
+    let deferred: number | undefined
+    /** 被动触发：正在同步或刚同步过就推迟到间隔结束，避免每次切回窗口都整库重扫一遍 */
     const auto = () => {
       const status = useSyncStatus.getState()
       if (status.syncing) {
         return
       }
-      if (status.lastSyncAt && Date.now() - status.lastSyncAt < AUTO_GAP) {
+      const wait = status.lastSyncAt ? AUTO_GAP - (Date.now() - status.lastSyncAt) : 0
+      if (wait > 0) {
+        window.clearTimeout(deferred)
+        deferred = window.setTimeout(auto, wait)
         return
       }
       void syncNow()
@@ -64,10 +70,21 @@ export const useSyncSchedule = () => {
     window.addEventListener('online', refresh)
     document.addEventListener('visibilitychange', refresh)
 
+    // 设置项改动同样很快推到云端：先记下时间点，再合并到下一轮同步
+    let settingsDirty: number | undefined
+    const unsubscribeSettings = useSettings.subscribe(() => {
+      noteSettingsChange()
+      window.clearTimeout(settingsDirty)
+      settingsDirty = window.setTimeout(auto, DIRTY_DELAY)
+    })
+
     return () => {
       window.clearInterval(timer)
       window.clearTimeout(dirty)
+      window.clearTimeout(settingsDirty)
+      window.clearTimeout(deferred)
       unsubscribe()
+      unsubscribeSettings()
       window.removeEventListener('focus', refresh)
       window.removeEventListener('online', refresh)
       document.removeEventListener('visibilitychange', refresh)

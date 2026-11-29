@@ -145,19 +145,44 @@
   scrollbar-color: var(--scroll-color) transparent;
 }
 
-/* 同步进行中的占位行：与会话项同高、同圆角，只提示状态，不可点 */
-.syncingRow {
+/* 底部同步状态：同步中显示旋转图标，结束后短暂显示完成，3 秒后消失 */
+.syncStatus {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   box-sizing: border-box;
-  height: 40px;
-  margin: 2px 0 4px;
-  padding: 9px 10px;
-  border-radius: 12px;
+  gap: 6px;
+  max-width: 50%;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
   background-color: var(--dsw-specific-sidebar-nav-item-hover);
   color: var(--dsw-alias-label-secondary);
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.syncSpinner {
+  display: flex;
+  animation: syncSpin 1s linear infinite;
+}
+
+.syncText {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@keyframes syncSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .syncSpinner {
+    animation: none;
+  }
 }
 
 .section {
@@ -195,15 +220,19 @@
 
 .bottom {
   display: flex;
+  align-items: center;
   flex-shrink: 0;
+  gap: 8px;
   height: 64px;
 }
 
 .settings {
   display: flex;
   align-items: center;
+  flex: 1;
   box-sizing: border-box;
-  width: 100%;
+  min-width: 0;
+  width: auto;
   margin-block: auto;
   padding: 6px 2px 6px 6px;
   border: none;
@@ -355,6 +384,11 @@
   .bottom {
     height: auto;
     padding: 12px 0;
+  }
+
+  .syncStatus {
+    height: 32px;
+    font-size: 14px;
   }
 
   .settings {

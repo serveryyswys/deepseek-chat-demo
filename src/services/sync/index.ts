@@ -28,6 +28,7 @@ import {
 } from './merge.js'
 import { getObject, listObjects, putObject, putObjectChunked, type S3Config } from './s3.js'
 import { runPool } from '../../utils/pool.js'
+import { syncSettings as syncSettingsObject } from './settingsSync.js'
 import {
   readDeleteFloor,
   readTombstones,
@@ -468,6 +469,15 @@ const run = async (config: S3Config): Promise<void> => {
     const first = await readRemote(config)
     if (changed()) {
       return
+    }
+    // 设置项同步：云端有新设置就应用，本机改过就上传；失败不影响会话同步
+    // 恢复模式只下载，设置也以云端为准、不写回
+    if (settings.syncSettings) {
+      try {
+        await syncSettingsObject(config, me, restore)
+      } catch {
+        // 设置对象损坏或权限不足时跳过，下一轮再试
+      }
     }
 
     // 旧版整包快照：先把里面较新的会话落到本地，再按新布局上传一次
