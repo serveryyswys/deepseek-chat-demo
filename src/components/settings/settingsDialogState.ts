@@ -1,12 +1,13 @@
 import { create } from 'zustand'
 import { useSettings } from '../../services/settings.js'
 
-/** 设置弹窗的分组：通用设置 / 模型参数 / 扩展功能 / 图片生成 / 协同存储 / 数据管理 / 关于 */
+/** 设置弹窗的分组：通用设置 / 模型参数 / 扩展功能 / 图片生成 / 图库 / 协同存储 / 数据管理 / 关于 */
 export type SettingsSection =
   | 'general'
   | 'params'
   | 'extensions'
   | 'image'
+  | 'gallery'
   | 'sync'
   | 'data'
   | 'about'

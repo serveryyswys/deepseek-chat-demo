@@ -142,6 +142,7 @@ export const en = {
   settingDialogAsideModelParamsOptionLabel: 'Model parameters',
   settingDialogAsideExtensionsOptionLabel: 'Extensions',
   settingDialogAsideImageOptionLabel: 'Image generation',
+  settingDialogAsideGalleryOptionLabel: 'Gallery',
   settingDialogAsideSyncOptionLabel: 'Cloud storage',
   settingDialogAsideDataOptionLabel: 'Data',
   avatarMenuSettingsDialogThemeItemLabel: 'Theme',
@@ -329,6 +330,20 @@ export const en = {
   settingsCursor: 'AI cursor',
   settingsCursorDescription: 'Let the model revise earlier text and continue from where it changed',
   settingsImageGen: 'Image generation',
+  galleryHint:
+    'Right-click an image to copy its base64, download or delete it. Deleting only removes the local copy; the cloud object stays.',
+  galleryEmpty: 'No images yet',
+  galleryOpen: 'View',
+  galleryCopyBase64: 'Copy base64',
+  galleryDownload: 'Download',
+  galleryDelete: 'Delete',
+  galleryDeleteTitle: 'Delete image',
+  galleryDeleteDescription:
+    'After deleting the local copy, messages and replies that reference this image can no longer display it. Delete it?',
+  galleryCopied: 'Image base64 copied',
+  galleryCopyFailed: 'Copy failed, please retry',
+  galleryDeleted: 'Local image deleted',
+  galleryDeleteFailed: 'Delete failed, please retry',
   settingsImageGenDescription:
     'Let the model generate images; results are saved locally and synced with the chat',
   settingsImageGenBaseUrl: 'Endpoint',

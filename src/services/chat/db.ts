@@ -315,6 +315,21 @@ const putFiles = async (store: 'files' | 'filesStaging', files: StoredFile[]) =>
 
 export const saveFiles = (files: StoredFile[]): Promise<void> => putFiles('files', files)
 
+/** 图库：本机全部图片原件 */
+export const loadImageFiles = async (): Promise<StoredFile[]> => {
+  const all = await (await getDB()).getAll('files')
+  return all.filter((file) => file.blob.type.startsWith('image/'))
+}
+
+/** 图库删除：只删本机原件，云端对象保留 */
+export const deleteFiles = async (ids: string[]): Promise<void> => {
+  if (!ids.length) {
+    return
+  }
+  const tx = (await getDB()).transaction('files', 'readwrite')
+  await Promise.all([...ids.map((id) => tx.store.delete(id)), tx.done])
+}
+
 export const loadFile = async (id: string): Promise<Blob | undefined> =>
   (await (await getDB()).get('files', id))?.blob
 

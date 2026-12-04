@@ -100,6 +100,7 @@ import { Select } from '../base/Select.js'
 import { showToast } from '../base/toastState.js'
 import { ApiKeyConfirm, ApiKeyField, useApiKeyEditor } from './ApiKeyField.js'
 import { closeSettings, useSettingsDialog, type SettingsSection } from './settingsDialogState.js'
+import { GallerySettings } from './GallerySettings.js'
 import styles from './Settings.module.css'
 
 /**
@@ -144,6 +145,11 @@ const sections: {
     label: 'settingDialogAsideImageOptionLabel',
     icon: <IconImageOutline16 />,
     requiresImage: true,
+  },
+  {
+    value: 'gallery',
+    label: 'settingDialogAsideGalleryOptionLabel',
+    icon: <IconImageOutline16 />,
   },
   {
     value: 'sync',
@@ -246,6 +252,8 @@ const SettingsContent = ({
             <ExtensionsSettings />
           ) : activeSection === 'image' ? (
             <ImageGenSettings />
+          ) : activeSection === 'gallery' ? (
+            <GallerySettings />
           ) : activeSection === 'sync' ? (
             <SyncSettings />
           ) : activeSection === 'about' ? (
