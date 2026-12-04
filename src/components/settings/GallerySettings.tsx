@@ -1,47 +1,80 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { zipSync } from 'fflate'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import * as db from '../../services/chat/db.js'
 import { Button } from '../base/Button.js'
 import { Modal } from '../base/Modal.js'
+import { Select } from '../base/Select.js'
 import { openLightbox } from '../base/lightboxState.js'
 import { showToast } from '../base/toastState.js'
 import styles from './GallerySettings.module.css'
 
-type Item = { id: string; url: string; name: string; size: number }
+type Origin = 'user' | 'generated'
+type Item = {
+  id: string
+  url: string
+  name: string
+  size: number
+  createdAt: number
+  origin: Origin
+}
 
-/** 图库：本机全部图片原件（用户上传的与模型生成的），右键可复制 base64、下载或删除 */
+type Filter = 'all' | Origin
+type Sort = 'new' | 'old'
+
+/** 图库：本机全部图片原件，支持筛选、排序、多选下载 ZIP 与右键操作 */
 export const GallerySettings = () => {
   const t = useTranslate()
   const [items, setItems] = useState<Item[]>([])
+  const [loading, setLoading] = useState(true)
+  const [filter, setFilter] = useState<Filter>('all')
+  const [sort, setSort] = useState<Sort>('new')
+  const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null)
-  const [deleting, setDeleting] = useState<Item | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null)
   const [busy, setBusy] = useState(false)
   const urls = useRef<string[]>([])
 
   const reload = useCallback(async () => {
-    const [files, sessions] = await Promise.all([db.loadImageFiles(), db.loadAllSessions()])
-    const names = new Map<string, string>()
-    for (const session of sessions) {
-      for (const message of session.messages) {
-        for (const file of message.files ?? []) {
-          names.set(file.id, file.name)
+    setLoading(true)
+    try {
+      const [files, sessions] = await Promise.all([db.loadImageFiles(), db.loadAllSessions()])
+      const meta = new Map<string, { name: string; createdAt: number; origin: Origin }>()
+      for (const session of sessions) {
+        for (const message of session.messages) {
+          for (const file of message.files ?? []) {
+            const origin: Origin = message.role === 'assistant' ? 'generated' : 'user'
+            const previous = meta.get(file.id)
+            meta.set(file.id, {
+              name: file.name,
+              createdAt: Math.max(previous?.createdAt ?? 0, message.createdAt),
+              // 同一附件同时被上传与生成引用时，按生成处理
+              origin: previous?.origin === 'generated' ? 'generated' : origin,
+            })
+          }
         }
       }
+      urls.current.forEach((url) => URL.revokeObjectURL(url))
+      urls.current = []
+      setItems(
+        files.map((file) => {
+          const url = URL.createObjectURL(file.blob)
+          urls.current.push(url)
+          const info = meta.get(file.id)
+          return {
+            id: file.id,
+            url,
+            name: info?.name ?? `…${file.id.slice(-8)}`,
+            size: file.blob.size,
+            createdAt: info?.createdAt ?? 0,
+            origin: info?.origin ?? 'generated',
+          }
+        })
+      )
+      setSelected(new Set())
+    } finally {
+      setLoading(false)
     }
-    urls.current.forEach((url) => URL.revokeObjectURL(url))
-    urls.current = []
-    setItems(
-      files.map((file) => {
-        const url = URL.createObjectURL(file.blob)
-        urls.current.push(url)
-        return {
-          id: file.id,
-          url,
-          name: names.get(file.id) ?? `…${file.id.slice(-8)}`,
-          size: file.blob.size,
-        }
-      })
-    )
   }, [])
 
   useEffect(() => {
@@ -64,6 +97,42 @@ export const GallerySettings = () => {
       window.removeEventListener('scroll', close, true)
     }
   }, [menu])
+
+  const shown = useMemo(() => {
+    const list = items.filter((item) => filter === 'all' || item.origin === filter)
+    return [...list].sort((a, b) =>
+      sort === 'new' ? b.createdAt - a.createdAt : a.createdAt - b.createdAt
+    )
+  }, [items, filter, sort])
+
+  const toggle = (id: string) =>
+    setSelected((current) => {
+      const next = new Set(current)
+      if (next.has(id)) {
+        next.delete(id)
+      } else {
+        next.add(id)
+      }
+      return next
+    })
+
+  const allShownSelected = shown.length > 0 && shown.every((item) => selected.has(item.id))
+
+  const toggleAll = () =>
+    setSelected((current) => {
+      if (allShownSelected) {
+        const next = new Set(current)
+        for (const item of shown) {
+          next.delete(item.id)
+        }
+        return next
+      }
+      const next = new Set(current)
+      for (const item of shown) {
+        next.add(item.id)
+      }
+      return next
+    })
 
   const copyBase64 = async (item: Item) => {
     try {
@@ -91,16 +160,51 @@ export const GallerySettings = () => {
     link.click()
   }
 
-  const remove = async (item: Item) => {
+  const downloadZip = async () => {
+    if (selected.size === 0) {
+      return
+    }
     setBusy(true)
     try {
-      await db.deleteFiles([item.id])
-      await db.removeMissingFiles([item.id])
+      const entries: Record<string, Uint8Array> = {}
+      let index = 0
+      for (const item of items.filter((entry) => selected.has(entry.id))) {
+        const blob = await db.loadFile(item.id)
+        if (!blob) {
+          continue
+        }
+        index += 1
+        const ext = item.name.includes('.') ? item.name.slice(item.name.lastIndexOf('.')) : '.png'
+        entries[`${String(index).padStart(3, '0')}${ext}`] = new Uint8Array(
+          await blob.arrayBuffer()
+        )
+      }
+      const zipped = zipSync(entries, { level: 0 })
+      const url = URL.createObjectURL(new Blob([zipped], { type: 'application/zip' }))
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `gallery-${Date.now()}.zip`
+      link.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      showToast(t('galleryZipDone', { count: index }))
+    } catch {
+      showToast(t('galleryZipFailed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = async (ids: string[]) => {
+    setBusy(true)
+    try {
+      const removed = new Set(ids)
+      await db.deleteFiles(ids)
+      await db.removeMissingFiles(ids)
       const sessions = await db.loadAllSessions()
       const changed = sessions.flatMap((session) => {
         const messages = session.messages.map((message) =>
-          (message.files ?? []).some((file) => file.id === item.id)
-            ? { ...message, files: (message.files ?? []).filter((file) => file.id !== item.id) }
+          (message.files ?? []).some((file) => removed.has(file.id))
+            ? { ...message, files: (message.files ?? []).filter((file) => !removed.has(file.id)) }
             : message
         )
         return messages.some((message, index) => message !== session.messages[index])
@@ -110,7 +214,7 @@ export const GallerySettings = () => {
       if (changed.length) {
         await db.saveSessions(changed)
       }
-      setDeleting(null)
+      setConfirmDelete(null)
       await reload()
       showToast(t('galleryDeleted'))
     } catch {
@@ -124,26 +228,118 @@ export const GallerySettings = () => {
 
   return (
     <div className={styles.gallery}>
+      <div className={styles.titleRow}>
+        <h3 className={styles.title}>
+          {t('galleryTitle')}
+          {loading ? null : <span className={styles.count}>{shown.length}</span>}
+        </h3>
+        <Select
+          ariaLabel={t('gallerySort')}
+          value={sort}
+          options={[
+            { value: 'new', label: t('gallerySortNew') },
+            { value: 'old', label: t('gallerySortOld') },
+          ]}
+          onChange={(value) => setSort(value === 'old' ? 'old' : 'new')}
+        />
+      </div>
+      <div className={styles.toolbar}>
+        <div className={styles.filters}>
+          {(['all', 'user', 'generated'] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              className={`${styles.filter} ${filter === value ? styles.filterActive : ''}`}
+              onClick={() => setFilter(value)}
+            >
+              {value === 'all'
+                ? t('galleryFilterAll')
+                : value === 'user'
+                  ? t('galleryFilterUser')
+                  : t('galleryFilterGenerated')}
+            </button>
+          ))}
+        </div>
+        <div className={styles.actions}>
+          {selected.size > 0 ? (
+            <>
+              <span className={styles.selected}>
+                {t('gallerySelectedCount', { count: selected.size })}
+              </span>
+              <Button
+                variant="outlined"
+                size="s"
+                disabled={busy}
+                onClick={() => void downloadZip()}
+              >
+                {t('galleryDownloadZip')}
+              </Button>
+              <Button
+                variant="dangerOutlined"
+                size="s"
+                disabled={busy}
+                onClick={() => setConfirmDelete([...selected])}
+              >
+                {t('galleryDelete')}
+              </Button>
+              <Button
+                variant="outlined"
+                size="s"
+                disabled={busy}
+                onClick={() => setSelected(new Set())}
+              >
+                {t('galleryClearSelection')}
+              </Button>
+            </>
+          ) : (
+            <label className={styles.selectAll}>
+              <input type="checkbox" checked={allShownSelected} onChange={toggleAll} />
+              {t('gallerySelectAll')}
+            </label>
+          )}
+        </div>
+      </div>
       <div className={styles.hint}>{t('galleryHint')}</div>
-      {items.length === 0 ? (
-        <div className={styles.empty}>{t('galleryEmpty')}</div>
+      {loading ? (
+        <div className={styles.empty}>{t('galleryLoading')}</div>
+      ) : shown.length === 0 ? (
+        <div className={styles.empty}>
+          {items.length === 0 ? t('galleryEmpty') : t('galleryNoMatch')}
+        </div>
       ) : (
         <div className={styles.grid}>
-          {items.map((item) => (
-            <button
+          {shown.map((item) => (
+            <div
               key={item.id}
-              type="button"
-              className={styles.card}
-              title={item.name}
-              onClick={() => openLightbox([{ src: item.url, alt: item.name }])}
-              onContextMenu={(event) => {
-                event.preventDefault()
-                setMenu({ id: item.id, x: event.clientX, y: event.clientY })
-              }}
+              className={`${styles.card} ${item.origin === 'user' ? styles.userCard : styles.generatedCard} ${
+                selected.has(item.id) ? styles.cardSelected : ''
+              }`}
             >
-              <img className={styles.thumb} src={item.url} alt={item.name} loading="lazy" />
+              <img
+                className={styles.thumb}
+                src={item.url}
+                alt={item.name}
+                title={item.name}
+                loading="lazy"
+                onClick={() => openLightbox([{ src: item.url, alt: item.name }])}
+                onContextMenu={(event) => {
+                  event.preventDefault()
+                  setMenu({ id: item.id, x: event.clientX, y: event.clientY })
+                }}
+              />
+              <label className={styles.check}>
+                <input
+                  type="checkbox"
+                  checked={selected.has(item.id)}
+                  onChange={() => toggle(item.id)}
+                  aria-label={item.name}
+                />
+              </label>
+              <span className={styles.badge}>
+                {item.origin === 'user' ? t('galleryFilterUser') : t('galleryFilterGenerated')}
+              </span>
               <span className={styles.name}>{item.name}</span>
-            </button>
+            </div>
           ))}
         </div>
       )}
@@ -172,33 +368,45 @@ export const GallerySettings = () => {
           </button>
           <button
             type="button"
+            className={styles.menuItem}
+            onClick={() => {
+              toggle(current.id)
+              setMenu(null)
+            }}
+          >
+            {selected.has(current.id) ? t('galleryUnselect') : t('gallerySelect')}
+          </button>
+          <button
+            type="button"
             className={`${styles.menuItem} ${styles.menuDanger}`}
-            onClick={() => setDeleting(current)}
+            onClick={() => setConfirmDelete([current.id])}
           >
             {t('galleryDelete')}
           </button>
         </div>
       ) : null}
-      {deleting ? (
+      {confirmDelete ? (
         <Modal
           title={t('galleryDeleteTitle')}
           onClose={() => {
             if (!busy) {
-              setDeleting(null)
+              setConfirmDelete(null)
             }
           }}
           footer={
             <>
-              <Button variant="outlined" disabled={busy} onClick={() => setDeleting(null)}>
+              <Button variant="outlined" disabled={busy} onClick={() => setConfirmDelete(null)}>
                 {t('cancel')}
               </Button>
-              <Button variant="danger" disabled={busy} onClick={() => void remove(deleting)}>
+              <Button variant="danger" disabled={busy} onClick={() => void remove(confirmDelete)}>
                 {t('delete')}
               </Button>
             </>
           }
         >
-          {t('galleryDeleteDescription')}
+          {confirmDelete.length > 1
+            ? t('galleryDeleteSelectedDescription', { count: confirmDelete.length })
+            : t('galleryDeleteDescription')}
         </Modal>
       ) : null}
     </div>
