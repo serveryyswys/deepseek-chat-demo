@@ -339,12 +339,9 @@ export const en = {
     'Used when the model does not specify a size; any width x height value is allowed',
   settingsImageGenCount: 'Images per call',
   settingsImageGenCountUnit: '',
-  settingsImageGenAcceptsFiles: 'Accept attachments',
-  settingsImageGenAcceptsFilesDescription:
-    'Allow the model to send images from the chat as references (image editing / image-to-image)',
   settingsImageGenSupportsEdit: 'Edit endpoint',
   settingsImageGenSupportsEditDescription:
-    'When the model supports POST /images/edits, references use the edit endpoint; otherwise they are sent with the generation request',
+    'Adds the edit_image tool (POST /images/edits) so the model decides between generating a new image and editing an existing one',
   settingsFork: 'Branch button',
   settingsForkDescription:
     'Show “Branch in new chat” under each answer to start a new chat from that answer',

@@ -52,7 +52,6 @@ import {
   setTopPEnabled,
   setCursorEnabled,
   setForkEnabled,
-  setImageGenAcceptsFiles,
   setImageGenApiKey,
   setImageGenBaseUrl,
   setImageGenCount,
@@ -1502,7 +1501,6 @@ const ImageGenSettings = () => {
   const model = useSettings((state) => state.imageGenModel)
   const size = useSettings((state) => state.imageGenSize)
   const count = useSettings((state) => state.imageGenCount)
-  const acceptsFiles = useSettings((state) => state.imageGenAcceptsFiles)
   const supportsEdit = useSettings((state) => state.imageGenSupportsEdit)
   return (
     <>
@@ -1542,18 +1540,6 @@ const ImageGenSettings = () => {
             label={t('settingsImageGenCount')}
             disabled={false}
             onChange={setImageGenCount}
-          />
-        }
-      />
-      <SettingCell
-        label={t('settingsImageGenAcceptsFiles')}
-        description={t('settingsImageGenAcceptsFilesDescription')}
-        status={null}
-        action={
-          <LimitSwitch
-            checked={acceptsFiles}
-            label={t('settingsImageGenAcceptsFiles')}
-            onChange={setImageGenAcceptsFiles}
           />
         }
       />

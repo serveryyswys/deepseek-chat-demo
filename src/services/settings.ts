@@ -122,8 +122,6 @@ type Settings = {
   imageGenSize: string
   /** 每次生成的图片张数 */
   imageGenCount: number
-  /** 是否允许模型把对话里的图片作为参考图传给图片模型 */
-  imageGenAcceptsFiles: boolean
   /** 图片模型是否支持 /images/edits；不支持时参考图随生成请求发送 */
   imageGenSupportsEdit: boolean
 }
@@ -191,7 +189,6 @@ const KEYS = {
   imageGenModel: 'chat-demo:image-gen-model',
   imageGenSize: 'chat-demo:image-gen-size',
   imageGenCount: 'chat-demo:image-gen-count',
-  imageGenAcceptsFiles: 'chat-demo:image-gen-accepts-files',
   imageGenSupportsEdit: 'chat-demo:image-gen-supports-edit',
 } as const
 
@@ -351,7 +348,6 @@ const readSettings = (): Settings => ({
   imageGenModel: read(KEYS.imageGenModel) ?? '',
   imageGenSize: read(KEYS.imageGenSize) ?? '1024x1024',
   imageGenCount: readLimit(KEYS.imageGenCount, 1, 1, 4),
-  imageGenAcceptsFiles: read(KEYS.imageGenAcceptsFiles) === 'true',
   imageGenSupportsEdit: read(KEYS.imageGenSupportsEdit) !== 'false',
 })
 
@@ -649,11 +645,6 @@ export const setImageGenCount = (imageGenCount: number) => {
   const value = Math.min(4, Math.max(1, Math.round(imageGenCount)))
   write(KEYS.imageGenCount, String(value))
   useSettings.setState({ imageGenCount: value })
-}
-
-export const setImageGenAcceptsFiles = (imageGenAcceptsFiles: boolean) => {
-  write(KEYS.imageGenAcceptsFiles, String(imageGenAcceptsFiles))
-  useSettings.setState({ imageGenAcceptsFiles })
 }
 
 export const setImageGenSupportsEdit = (imageGenSupportsEdit: boolean) => {

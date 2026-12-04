@@ -18,12 +18,13 @@ const MAX_COUNT = 4
 /** 正文里引用本机附件的 Markdown 图片地址前缀 */
 export const ATTACHMENT_SCHEME = 'attachment:'
 
+/** 从零生成：不接收参考图，走 /images/generations */
 export const IMAGE_TOOL: ClientToolDefinition = {
   name: 'generate_image',
   description: [
-    '用配置好的图片模型根据文字描述生成图片。生成结果保存在本机并随会话同步，',
-    '工具返回若干行 Markdown 图片；把每一行原样放进回答即可展示，不要改写路径。',
-    '需要参考图时（例如改图、图生图），在 images 里填写对话中图片附件的文件名。',
+    '用文字描述从零生成图片（生成，不基于任何现有图片）。',
+    '结果保存在本机并随会话同步，工具返回若干行 Markdown 图片；把每一行原样放进回答，不要改写路径。',
+    '要基于对话里的图片修改、重绘或做图生图，改用 edit_image。',
   ].join(''),
   input_schema: {
     type: 'object',
@@ -35,13 +36,37 @@ export const IMAGE_TOOL: ClientToolDefinition = {
           '图片尺寸，宽x高，例如 1024x1024、1536x1024、1024x1792。按画面需要自行决定；留空则用设置里的默认尺寸。',
       },
       count: { type: 'integer', description: `生成张数，1-${MAX_COUNT}，默认使用设置里的张数` },
+    },
+    required: ['prompt'],
+  },
+}
+
+/** 编辑已有图片：必须带参考图，走 /images/edits */
+export const EDIT_TOOL: ClientToolDefinition = {
+  name: 'edit_image',
+  description: [
+    '基于对话里已有的图片做修改、重绘或风格转换（编辑，不是从零生成）。',
+    'images 必填，填写对话中图片附件的文件名；结果同样保存到本机并返回 Markdown 图片行。',
+    '用户没有提供可编辑的图片、或只是要一张新图时，用 generate_image。',
+  ].join(''),
+  input_schema: {
+    type: 'object',
+    properties: {
+      prompt: { type: 'string', description: '希望如何修改这张图片，越具体越好' },
       images: {
         type: 'array',
         items: { type: 'string' },
-        description: '参考图的文件名；仅在设置允许图片模型接受附件时可用',
+        description:
+          '要编辑的图片：对话里图片附件的文件名，或上一轮 Markdown 图片路径里的附件 id，至少一张',
       },
+      size: {
+        type: 'string',
+        description:
+          '输出尺寸，宽x高，例如 1024x1024。按需要自行决定；留空则沿用参考图尺寸或默认尺寸。',
+      },
+      count: { type: 'integer', description: '生成张数，1-4，默认使用设置里的张数' },
     },
-    required: ['prompt'],
+    required: ['prompt', 'images'],
   },
 }
 
@@ -76,15 +101,6 @@ const normalizeSize = (value: unknown): string | null => {
 
 const pickSize = (value: unknown, fallback: string) =>
   normalizeSize(value) ?? normalizeSize(fallback) ?? '1024x1024'
-
-/** 参考图转 data URL：不支持编辑接口的服务约定把参考图放在生成请求的 image 字段里 */
-const blobToDataUrl = (blob: Blob): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(reader.error)
-    reader.readAsDataURL(blob)
-  })
 
 const mimeExt = (mime: string) => {
   if (mime === 'image/webp') {
@@ -122,15 +138,20 @@ const downloadImage = async (url: string, signal?: AbortSignal): Promise<Blob> =
   return blob
 }
 
-const findImageFile = (files: FileAttachment[], name: string) => {
-  const target = name.trim().toLowerCase()
+/** 参考图既能按文件名找，也能按上一轮 Markdown 里的附件 id（含 attachment: 前缀）找 */
+const findImageFile = (files: FileAttachment[], value: string) => {
+  const raw = value.trim()
+  const bare = raw.startsWith(ATTACHMENT_SCHEME) ? raw.slice(ATTACHMENT_SCHEME.length) : raw
+  const target = raw.toLowerCase()
   if (!target) {
     return undefined
   }
   return files.find(
     (file) =>
       file.isImage &&
-      (file.name.toLowerCase() === target || file.name.toLowerCase().includes(target))
+      (file.id === bare ||
+        file.name.toLowerCase() === target ||
+        file.name.toLowerCase().includes(target))
   )
 }
 
@@ -162,6 +183,7 @@ const readImages = async (body: unknown, signal?: AbortSignal): Promise<Generate
 
 const requestImages = async (
   settings: Settings,
+  mode: 'generate' | 'edit',
   prompt: string,
   size: string,
   count: number,
@@ -173,7 +195,7 @@ const requestImages = async (
     Authorization: `Bearer ${settings.imageGenApiKey.trim()}`,
   }
   let response: Response
-  if (refs.length > 0 && settings.imageGenSupportsEdit) {
+  if (mode === 'edit') {
     const form = new FormData()
     form.append('model', settings.imageGenModel.trim())
     form.append('prompt', prompt)
@@ -191,7 +213,6 @@ const requestImages = async (
     })
   } else {
     headers['Content-Type'] = 'application/json'
-    const images = refs.length > 0 ? await Promise.all(refs.map(blobToDataUrl)) : []
     response = await fetch(`${base}/images/generations`, {
       method: 'POST',
       headers,
@@ -201,7 +222,6 @@ const requestImages = async (
         n: count,
         size,
         response_format: 'b64_json',
-        ...(images.length > 0 ? { image: images } : {}),
       }),
       signal,
     })
@@ -227,9 +247,10 @@ export type ImageToolResult = {
 }
 
 /**
- * 执行一次图片生成。任何失败都转成可读文本交给模型，不抛异常打断本轮回答。
+ * 执行一次图片生成或编辑。任何失败都转成可读文本交给模型，不抛异常打断本轮回答。
  */
 export const runImageTool = async (
+  name: string,
   input: unknown,
   files: FileAttachment[],
   signal?: AbortSignal
@@ -241,10 +262,14 @@ export const runImageTool = async (
       files: [],
     }
   }
+  const mode = name === 'edit_image' ? 'edit' : 'generate'
+  if (mode === 'edit' && !settings.imageGenSupportsEdit) {
+    return { content: '图片编辑不可用：当前设置未开启「支持编辑接口」。', files: [] }
+  }
   const args = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   const prompt = String(args.prompt ?? '').trim()
   if (!prompt) {
-    return { content: '图片生成失败：缺少图片描述 prompt。', files: [] }
+    return { content: '图片生成失败：缺少描述 prompt。', files: [] }
   }
   const size = pickSize(args.size, settings.imageGenSize)
   const count = clampCount(args.count, settings.imageGenCount)
@@ -255,15 +280,21 @@ export const runImageTool = async (
         .map((item) => item.trim())
         .filter(Boolean)
   const refs: Blob[] = []
-  if (settings.imageGenAcceptsFiles && names.length > 0) {
-    for (const name of names.slice(0, MAX_REFERENCE_IMAGES)) {
-      const file = findImageFile(files, name)
+  if (mode === 'edit') {
+    if (names.length === 0) {
+      return {
+        content: '图片编辑失败：edit_image 需要通过 images 指定要编辑的图片文件名。',
+        files: [],
+      }
+    }
+    for (const item of names.slice(0, MAX_REFERENCE_IMAGES)) {
+      const file = findImageFile(files, item)
       if (!file) {
         return {
-          content: `图片生成失败：没有找到参考图「${name}」。可用图片：${
+          content: `图片编辑失败：没有找到图片「${item}」。可用图片：${
             files
-              .filter((item) => item.isImage)
-              .map((item) => item.name)
+              .filter((entry) => entry.isImage)
+              .map((entry) => entry.name)
               .join('、') || '无'
           }`,
           files: [],
@@ -271,16 +302,16 @@ export const runImageTool = async (
       }
       const blob = await loadFile(file.id)
       if (!blob) {
-        return { content: `图片生成失败：参考图「${file.name}」的原件已不在本机。`, files: [] }
+        return { content: `图片编辑失败：图片「${file.name}」的原件已不在本机。`, files: [] }
       }
       if (blob.size > MAX_REFERENCE_BYTES) {
-        return { content: `图片生成失败：参考图「${file.name}」超过 20 MB。`, files: [] }
+        return { content: `图片编辑失败：图片「${file.name}」超过 20 MB。`, files: [] }
       }
       refs.push(blob)
     }
   }
   try {
-    const images = await requestImages(settings, prompt, size, count, refs, signal)
+    const images = await requestImages(settings, mode, prompt, size, count, refs, signal)
     const stamp = Date.now()
     const saved: FileAttachment[] = []
     const blobs: { id: string; blob: Blob }[] = []
@@ -299,12 +330,13 @@ export const runImageTool = async (
       })
     })
     await saveFiles(blobs)
+    const label = mode === 'edit' ? '编辑图片' : '生成图片'
     const lines = saved.map(
-      (file, index) => `![生成图片 ${index + 1}](${ATTACHMENT_SCHEME}${file.id})`
+      (file, index) => `![${label} ${index + 1}](${ATTACHMENT_SCHEME}${file.id})`
     )
     return {
       content: [
-        `已生成 ${saved.length} 张图片，保存在本机并会随会话同步。`,
+        `已${mode === 'edit' ? '编辑' : '生成'} ${saved.length} 张图片，保存在本机并会随会话同步。`,
         '把下面每一行 Markdown 原样放进回答，不要改写路径或省略任何一张：',
         ...lines,
       ].join('\n'),

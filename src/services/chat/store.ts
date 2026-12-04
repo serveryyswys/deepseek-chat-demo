@@ -44,7 +44,7 @@ import {
 import { requestSuggestions } from './suggestions.js'
 import { buildFileExcerpts } from './fileExcerpts.js'
 import { collectTextFiles, FILE_TOOLS, runFileTool, SUBAGENT_TOOL } from './fileTools.js'
-import { IMAGE_TOOL, imageGenReady, runImageTool } from './imageGen.js'
+import { EDIT_TOOL, IMAGE_TOOL, imageGenReady, runImageTool } from './imageGen.js'
 import { CURSOR_TOOL_NAME, runCursorTool } from './cursor.js'
 import { pickSubagentFiles, runSubagent } from './subagent.js'
 import {
@@ -86,15 +86,17 @@ const serverTools = (
   search: boolean,
   fileTools = false,
   subagents = false,
-  images = false
+  images = false,
+  edits = false
 ): NonNullable<CreateMessageRequest['tools']> => {
   // 客户端工具只能与 deepseek_web_search 一起声明，且必须开启思考
-  if (fileTools || subagents || images) {
+  if (fileTools || subagents || images || edits) {
     return [
       { type: 'deepseek_web_search', name: 'deepseek_web_search' },
       ...(fileTools ? FILE_TOOLS.map((tool) => ({ ...tool })) : []),
       ...(subagents ? [{ ...SUBAGENT_TOOL }] : []),
       ...(images ? [{ ...IMAGE_TOOL }] : []),
+      ...(edits ? [{ ...EDIT_TOOL }] : []),
     ]
   }
   const tools: NonNullable<CreateMessageRequest['tools']> = [
@@ -1256,14 +1258,18 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           !fineReadingFailed && settings.subagentsEnabled && model === MODEL && thinkingEnabled
         // 图片生成：配置齐全时提供，思考模式走原生工具、关闭思考走文本协议
         const imageGen = model === MODEL && imageGenReady(settings)
+        // 编辑是独立工具：只有开启「支持编辑接口」时才提供，由模型决定生成还是编辑
+        const imageEdit = imageGen && settings.imageGenSupportsEdit
         // 光标只在关闭思考（文本协议）时提供：思考模式下模型改的是推理，不是正文
         const textAgent =
           model === MODEL &&
           !thinkingEnabled &&
           (fineReading ||
             imageGen ||
+            imageEdit ||
             ((settings.subagentsEnabled || settings.cursorEnabled) && !fineReadingFailed))
-        const toolMode = fineReading || subagents || textAgent || (imageGen && thinkingEnabled)
+        const toolMode =
+          fineReading || subagents || textAgent || ((imageGen || imageEdit) && thinkingEnabled)
         // 文本附件过长时只发送能放下的部分，避免服务端按全文计算 token 后整条拒绝
         const excerpts = toolMode
           ? { texts: new Map<string, string>(), percent: 100 }
@@ -1303,6 +1309,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
                   subagents: settings.subagentsEnabled && !fineReadingFailed,
                   cursor: settings.cursorEnabled && !fineReadingFailed,
                   images: imageGen,
+                  edits: imageEdit,
                 })}`
               : systemPrompt,
             messages,
@@ -1316,7 +1323,8 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
                     initial.search ?? false,
                     fineReading && thinkingEnabled,
                     subagents,
-                    imageGen && thinkingEnabled
+                    imageGen && thinkingEnabled,
+                    imageEdit && thinkingEnabled
                   ),
                 }
               : {}),
@@ -1390,8 +1398,11 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
                 })
                 return { id: use.id, content: content || translate('subagentEmptyResult') }
               }
-              if (use.name === 'generate_image' && imageGen) {
-                const result = await runImageTool(use.input, attached, controller.signal)
+              if (
+                (use.name === 'generate_image' && imageGen) ||
+                (use.name === 'edit_image' && imageEdit)
+              ) {
+                const result = await runImageTool(use.name, use.input, attached, controller.signal)
                 generatedFiles.push(...result.files)
                 return { id: use.id, content: result.content }
               }
@@ -1449,8 +1460,16 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
                 if (call.name === CURSOR_TOOL_NAME) {
                   return runCursorTool(reply.blocks, records[index])
                 }
-                if (call.name === 'generate_image' && imageGen) {
-                  const result = await runImageTool(call.input, attached, controller.signal)
+                if (
+                  (call.name === 'generate_image' && imageGen) ||
+                  (call.name === 'edit_image' && imageEdit)
+                ) {
+                  const result = await runImageTool(
+                    call.name,
+                    call.input,
+                    attached,
+                    controller.signal
+                  )
                   generatedFiles.push(...result.files)
                   return result.content
                 }

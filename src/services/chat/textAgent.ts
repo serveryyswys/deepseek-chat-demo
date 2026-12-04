@@ -17,6 +17,7 @@ export type ToolProtocolOptions = {
   subagents: boolean
   cursor: boolean
   images: boolean
+  edits: boolean
 }
 
 /** 追加到 system 末尾的协议说明，只列出当前可用的工具 */
@@ -25,12 +26,14 @@ export const buildToolProtocol = ({
   subagents,
   cursor,
   images,
+  edits,
 }: ToolProtocolOptions): string => {
   const names = [
     files ? 'read_file、grep' : '',
     subagents ? 'dispatch_subagent' : '',
     cursor ? 'cursor' : '',
     images ? 'generate_image' : '',
+    edits ? 'edit_image' : '',
   ]
   const calls: string[] = []
   if (files) {
@@ -51,6 +54,11 @@ export const buildToolProtocol = ({
       '<calltool name="generate_image">{"prompt":"图片描述","size":"1024x1024","count":1}</calltool>'
     )
   }
+  if (edits) {
+    calls.push(
+      '<calltool name="edit_image">{"prompt":"把这张图改成水彩风格","images":["图片文件名"],"size":"1024x1024"}</calltool>'
+    )
+  }
   if (cursor) {
     calls.push(
       '<calltool name="cursor">{"mode":"add","pre":"光标前的句子","next":"光标后的句子"}</calltool>',
@@ -64,7 +72,7 @@ export const buildToolProtocol = ({
       ? '子代理可以独立完成多步任务，不局限于读文件：拆分步骤、并行调研、独立核查时都可以派遣。'
       : '',
     images
-      ? 'generate_image 由用户配置的图片模型生成并保存到本机；工具结果里的 Markdown 图片行要原样放进回答，不要改写路径。'
+      ? 'generate_image 从零生成新图；edit_image 基于对话里已有的图片修改或图生图。两者结果都保存到本机，工具结果里的 Markdown 图片行要原样放进回答，不要改写路径。'
       : '',
     cursor
       ? [
@@ -82,7 +90,10 @@ export const buildToolProtocol = ({
     subagents
       ? `dispatch_subagent 支持 task${files ? '、files（留空表示使用全部附件）' : '（当前没有附件，不要传 files）'}`
       : '',
-    images ? 'generate_image 支持 prompt、size、count、images（参考图文件名）' : '',
+    images ? 'generate_image 支持 prompt、size、count' : '',
+    edits
+      ? 'edit_image 支持 prompt、images（必填，文件名或上一轮图片路径里的附件 id）、size、count'
+      : '',
     cursor ? 'cursor 支持 mode、pre、next、anchor、target、replacement' : '',
   ].filter(Boolean)
   return `你有客户端工具：${names.filter(Boolean).join('、')}。
@@ -105,7 +116,7 @@ ${
 }
 
 export type TextToolCall = {
-  name: 'read_file' | 'grep' | 'dispatch_subagent' | 'cursor' | 'generate_image'
+  name: 'read_file' | 'grep' | 'dispatch_subagent' | 'cursor' | 'generate_image' | 'edit_image'
   input: Record<string, string>
   raw: string
 }
