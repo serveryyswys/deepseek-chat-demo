@@ -316,12 +316,15 @@ export const zh = {
   settingsImageGenApiKey: 'API Key',
   settingsImageGenModel: '图片模型',
   settingsImageGenSize: '默认尺寸',
-  settingsImageGenSizeDescription: '模型调用时可按需指定其他尺寸',
+  settingsImageGenSizeDescription: '模型未指定宽x高时使用，可填任意「宽x高」',
   settingsImageGenCount: '每次张数',
   settingsImageGenCountUnit: '张',
   settingsImageGenAcceptsFiles: '接受附件',
   settingsImageGenAcceptsFilesDescription:
-    '允许模型把对话里的图片作为参考图传给图片模型（改图 / 图生图，走 /images/edits）',
+    '允许模型把对话里的图片作为参考图传给图片模型（改图 / 图生图）',
+  settingsImageGenSupportsEdit: '支持编辑接口',
+  settingsImageGenSupportsEditDescription:
+    '模型支持 POST /images/edits 时，参考图走编辑接口；不支持时参考图随生成请求一起发送',
   settingsSync: '协同存储',
   settingsSyncDescription: '把会话同步到 S3 兼容存储，多端共用',
   settingsSyncEndpoint: '服务地址',

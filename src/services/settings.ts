@@ -124,6 +124,8 @@ type Settings = {
   imageGenCount: number
   /** 是否允许模型把对话里的图片作为参考图传给图片模型 */
   imageGenAcceptsFiles: boolean
+  /** 图片模型是否支持 /images/edits；不支持时参考图随生成请求发送 */
+  imageGenSupportsEdit: boolean
 }
 
 const KEYS = {
@@ -190,6 +192,7 @@ const KEYS = {
   imageGenSize: 'chat-demo:image-gen-size',
   imageGenCount: 'chat-demo:image-gen-count',
   imageGenAcceptsFiles: 'chat-demo:image-gen-accepts-files',
+  imageGenSupportsEdit: 'chat-demo:image-gen-supports-edit',
 } as const
 
 const read = (key: string) => {
@@ -349,6 +352,7 @@ const readSettings = (): Settings => ({
   imageGenSize: read(KEYS.imageGenSize) ?? '1024x1024',
   imageGenCount: readLimit(KEYS.imageGenCount, 1, 1, 4),
   imageGenAcceptsFiles: read(KEYS.imageGenAcceptsFiles) === 'true',
+  imageGenSupportsEdit: read(KEYS.imageGenSupportsEdit) !== 'false',
 })
 
 export const useSettings = create<Settings>(readSettings)
@@ -650,6 +654,11 @@ export const setImageGenCount = (imageGenCount: number) => {
 export const setImageGenAcceptsFiles = (imageGenAcceptsFiles: boolean) => {
   write(KEYS.imageGenAcceptsFiles, String(imageGenAcceptsFiles))
   useSettings.setState({ imageGenAcceptsFiles })
+}
+
+export const setImageGenSupportsEdit = (imageGenSupportsEdit: boolean) => {
+  write(KEYS.imageGenSupportsEdit, String(imageGenSupportsEdit))
+  useSettings.setState({ imageGenSupportsEdit })
 }
 
 const setSyncText = (

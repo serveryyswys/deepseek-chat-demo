@@ -8,16 +8,6 @@ import type { FileAttachment } from './types.js'
  * 工具只把 Markdown 图片行交给模型，模型原样输出即可在正文里展示。
  */
 
-/** 可选尺寸，按常见图片模型的取值整理 */
-export const IMAGE_SIZES = [
-  '1024x1024',
-  '1536x1024',
-  '1024x1536',
-  '1792x1024',
-  '1024x1792',
-  '512x512',
-] as const
-
 /** 单次最多参考图张数 */
 const MAX_REFERENCE_IMAGES = 4
 /** 单张参考图上限 */
@@ -41,7 +31,8 @@ export const IMAGE_TOOL: ClientToolDefinition = {
       prompt: { type: 'string', description: '图片描述，越具体越好' },
       size: {
         type: 'string',
-        description: `可选尺寸，默认使用设置里的尺寸。可选值：${IMAGE_SIZES.join('、')}`,
+        description:
+          '图片尺寸，宽x高，例如 1024x1024、1536x1024、1024x1792。按画面需要自行决定；留空则用设置里的默认尺寸。',
       },
       count: { type: 'integer', description: `生成张数，1-${MAX_COUNT}，默认使用设置里的张数` },
       images: {
@@ -71,10 +62,29 @@ const clampCount = (value: unknown, fallback: number) => {
   return Math.min(MAX_COUNT, Math.max(1, count))
 }
 
-const pickSize = (value: unknown, fallback: string) => {
-  const size = String(value ?? '').trim()
-  return (IMAGE_SIZES as readonly string[]).includes(size) ? size : fallback
+/** 尺寸由模型决定：接受「宽x高」或 auto，其他值退回默认尺寸 */
+const normalizeSize = (value: unknown): string | null => {
+  const size = String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s*[×*]\s*/g, 'x')
+  if (size === 'auto') {
+    return 'auto'
+  }
+  return /^\d{1,5}x\d{1,5}$/.test(size) ? size : null
 }
+
+const pickSize = (value: unknown, fallback: string) =>
+  normalizeSize(value) ?? normalizeSize(fallback) ?? '1024x1024'
+
+/** 参考图转 data URL：不支持编辑接口的服务约定把参考图放在生成请求的 image 字段里 */
+const blobToDataUrl = (blob: Blob): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(blob)
+  })
 
 const mimeExt = (mime: string) => {
   if (mime === 'image/webp') {
@@ -163,7 +173,7 @@ const requestImages = async (
     Authorization: `Bearer ${settings.imageGenApiKey.trim()}`,
   }
   let response: Response
-  if (refs.length > 0) {
+  if (refs.length > 0 && settings.imageGenSupportsEdit) {
     const form = new FormData()
     form.append('model', settings.imageGenModel.trim())
     form.append('prompt', prompt)
@@ -181,6 +191,7 @@ const requestImages = async (
     })
   } else {
     headers['Content-Type'] = 'application/json'
+    const images = refs.length > 0 ? await Promise.all(refs.map(blobToDataUrl)) : []
     response = await fetch(`${base}/images/generations`, {
       method: 'POST',
       headers,
@@ -190,6 +201,7 @@ const requestImages = async (
         n: count,
         size,
         response_format: 'b64_json',
+        ...(images.length > 0 ? { image: images } : {}),
       }),
       signal,
     })

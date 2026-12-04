@@ -59,6 +59,7 @@ import {
   setImageGenEnabled,
   setImageGenModel,
   setImageGenSize,
+  setImageGenSupportsEdit,
   setOutputSpeed,
   setLocale,
   setLocation,
@@ -92,7 +93,6 @@ import {
 } from '../../services/settings.js'
 import { recoverFromCloud, syncNow, useSyncStatus } from '../../services/sync/index.js'
 import { isDebugMode } from '../../services/debug.js'
-import { IMAGE_SIZES } from '../../services/chat/imageGen.js'
 import { resetModels, useModels } from '../../services/models.js'
 import { useTranslate, type TranslationKey, type TranslationMessage } from '../../i18n/index.js'
 import { Button } from '../base/Button.js'
@@ -1503,6 +1503,7 @@ const ImageGenSettings = () => {
   const size = useSettings((state) => state.imageGenSize)
   const count = useSettings((state) => state.imageGenCount)
   const acceptsFiles = useSettings((state) => state.imageGenAcceptsFiles)
+  const supportsEdit = useSettings((state) => state.imageGenSupportsEdit)
   return (
     <>
       <SyncTextSetting
@@ -1523,18 +1524,11 @@ const ImageGenSettings = () => {
         placeholder="gpt-image-1"
         onCommit={setImageGenModel}
       />
-      <SettingCell
+      <SyncTextSetting
         label={t('settingsImageGenSize')}
-        description={t('settingsImageGenSizeDescription')}
-        status={null}
-        action={
-          <Select
-            ariaLabel={t('settingsImageGenSize')}
-            value={size}
-            options={IMAGE_SIZES.map((value) => ({ value, label: value }))}
-            onChange={setImageGenSize}
-          />
-        }
+        value={size}
+        placeholder="1024x1024"
+        onCommit={setImageGenSize}
       />
       <SettingCell
         label={t('settingsImageGenCount')}
@@ -1560,6 +1554,18 @@ const ImageGenSettings = () => {
             checked={acceptsFiles}
             label={t('settingsImageGenAcceptsFiles')}
             onChange={setImageGenAcceptsFiles}
+          />
+        }
+      />
+      <SettingCell
+        label={t('settingsImageGenSupportsEdit')}
+        description={t('settingsImageGenSupportsEditDescription')}
+        status={null}
+        action={
+          <LimitSwitch
+            checked={supportsEdit}
+            label={t('settingsImageGenSupportsEdit')}
+            onChange={setImageGenSupportsEdit}
           />
         }
       />
