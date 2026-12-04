@@ -389,6 +389,8 @@ export const en = {
   subagentEmptyResult: 'The sub-agent returned nothing',
   subagentFailed: 'Sub-agent failed: {message}',
   toolReadFile: 'Reading {name}',
+  toolImageGenerate: 'Generating image {prompt}',
+  toolImageEdit: 'Editing image {prompt}',
   toolGrep: 'Searching {pattern}',
   suggestionsLabel: 'Suggested questions',
   modelPickerTitle: 'Model & reasoning level',

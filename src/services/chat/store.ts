@@ -1402,7 +1402,13 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
                 (use.name === 'generate_image' && imageGen) ||
                 (use.name === 'edit_image' && imageEdit)
               ) {
-                const result = await runImageTool(use.name, use.input, attached, controller.signal)
+                // 本轮刚生成的图片也挂在回答上，同一轮里可以直接拿来编辑
+                const result = await runImageTool(
+                  use.name,
+                  use.input,
+                  [...attached, ...(reply.files ?? [])],
+                  controller.signal
+                )
                 generatedFiles.push(...result.files)
                 return { id: use.id, content: result.content }
               }
@@ -1467,7 +1473,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
                   const result = await runImageTool(
                     call.name,
                     call.input,
-                    attached,
+                    [...attached, ...(reply.files ?? [])],
                     controller.signal
                   )
                   generatedFiles.push(...result.files)

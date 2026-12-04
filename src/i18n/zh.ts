@@ -363,6 +363,8 @@ export const zh = {
   subagentEmptyResult: '子代理没有返回内容',
   subagentFailed: '子代理执行失败：{message}',
   toolReadFile: '读取 {name}',
+  toolImageGenerate: '生成图片 {prompt}',
+  toolImageEdit: '编辑图片 {prompt}',
   toolGrep: '查找 {pattern}',
   suggestionsLabel: '猜你想问',
   modelPickerTitle: '模型与推理等级',

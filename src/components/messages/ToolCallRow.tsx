@@ -1,7 +1,12 @@
 import { clsx } from 'clsx'
 import type { ReactNode } from 'react'
 import { useTranslate } from '../../i18n/index.js'
-import { IconFileTextOutline16, IconSearchOutline16, IconSubagentOutline16 } from '../base/icons.js'
+import {
+  IconFileTextOutline16,
+  IconImageOutline16,
+  IconSearchOutline16,
+  IconSubagentOutline16,
+} from '../base/icons.js'
 import styles from './ReplyArea.module.css'
 
 /**
@@ -38,14 +43,21 @@ export const ToolCallRow = ({
   const t = useTranslate()
   const file = String(input.file ?? '')
   const pattern = String(input.pattern ?? '')
+  const prompt = String(input.prompt ?? '')
   const label =
-    name === 'dispatch_subagent'
-      ? t('toolSubagent', { task: String(input.task ?? '…') })
-      : name === 'grep'
-        ? t('toolGrep', { pattern: pattern || '…' })
-        : t('toolReadFile', { name: file || '…' })
+    name === 'generate_image'
+      ? t('toolImageGenerate', { prompt: prompt || '…' })
+      : name === 'edit_image'
+        ? t('toolImageEdit', { prompt: prompt || '…' })
+        : name === 'dispatch_subagent'
+          ? t('toolSubagent', { task: String(input.task ?? '…') })
+          : name === 'grep'
+            ? t('toolGrep', { pattern: pattern || '…' })
+            : t('toolReadFile', { name: file || '…' })
   const icon =
-    name === 'dispatch_subagent' ? (
+    name === 'generate_image' || name === 'edit_image' ? (
+      <IconImageOutline16 />
+    ) : name === 'dispatch_subagent' ? (
       <IconSubagentOutline16 />
     ) : name === 'grep' ? (
       <IconSearchOutline16 />
