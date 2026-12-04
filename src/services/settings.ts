@@ -110,6 +110,20 @@ type Settings = {
   cursorEnabled: boolean
   /** 扩展功能：回答操作栏提供「在新对话中分支」 */
   forkEnabled: boolean
+  /** 扩展功能：允许模型生成图片 */
+  imageGenEnabled: boolean
+  /** 图片生成的服务地址，OpenAI 兼容，例如 https://api.openai.com/v1 */
+  imageGenBaseUrl: string
+  /** 图片生成服务的密钥；本机保存，不参与设置同步 */
+  imageGenApiKey: string
+  /** 图片模型名，例如 gpt-image-1 */
+  imageGenModel: string
+  /** 默认尺寸，形如 1024x1024 */
+  imageGenSize: string
+  /** 每次生成的图片张数 */
+  imageGenCount: number
+  /** 是否允许模型把对话里的图片作为参考图传给图片模型 */
+  imageGenAcceptsFiles: boolean
 }
 
 const KEYS = {
@@ -169,6 +183,13 @@ const KEYS = {
   maxSubagentDepth: 'chat-demo:max-subagent-depth',
   cursorEnabled: 'chat-demo:cursor-enabled',
   forkEnabled: 'chat-demo:fork-enabled',
+  imageGenEnabled: 'chat-demo:image-gen-enabled',
+  imageGenBaseUrl: 'chat-demo:image-gen-base-url',
+  imageGenApiKey: 'chat-demo:image-gen-api-key',
+  imageGenModel: 'chat-demo:image-gen-model',
+  imageGenSize: 'chat-demo:image-gen-size',
+  imageGenCount: 'chat-demo:image-gen-count',
+  imageGenAcceptsFiles: 'chat-demo:image-gen-accepts-files',
 } as const
 
 const read = (key: string) => {
@@ -321,6 +342,13 @@ const readSettings = (): Settings => ({
   cursorEnabled: read(KEYS.cursorEnabled) === 'true',
   // 各扩展功能互不依赖，分支按钮只在自身开关打开时出现在操作栏
   forkEnabled: read(KEYS.forkEnabled) === 'true',
+  imageGenEnabled: read(KEYS.imageGenEnabled) === 'true',
+  imageGenBaseUrl: read(KEYS.imageGenBaseUrl) ?? '',
+  imageGenApiKey: read(KEYS.imageGenApiKey) ?? '',
+  imageGenModel: read(KEYS.imageGenModel) ?? '',
+  imageGenSize: read(KEYS.imageGenSize) ?? '1024x1024',
+  imageGenCount: readLimit(KEYS.imageGenCount, 1, 1, 4),
+  imageGenAcceptsFiles: read(KEYS.imageGenAcceptsFiles) === 'true',
 })
 
 export const useSettings = create<Settings>(readSettings)
@@ -590,6 +618,40 @@ export const setForkEnabled = (forkEnabled: boolean) => {
   useSettings.setState({ forkEnabled })
 }
 
+export const setImageGenEnabled = (imageGenEnabled: boolean) => {
+  write(KEYS.imageGenEnabled, String(imageGenEnabled))
+  useSettings.setState({ imageGenEnabled })
+}
+
+const setImageGenText = (
+  key: keyof typeof KEYS,
+  field: 'imageGenBaseUrl' | 'imageGenApiKey' | 'imageGenModel' | 'imageGenSize',
+  value: string
+) => {
+  write(KEYS[key], value || null)
+  useSettings.setState({ [field]: value } as Pick<Settings, typeof field>)
+}
+
+export const setImageGenBaseUrl = (value: string) =>
+  setImageGenText('imageGenBaseUrl', 'imageGenBaseUrl', value)
+export const setImageGenApiKey = (value: string) =>
+  setImageGenText('imageGenApiKey', 'imageGenApiKey', value)
+export const setImageGenModel = (value: string) =>
+  setImageGenText('imageGenModel', 'imageGenModel', value)
+export const setImageGenSize = (value: string) =>
+  setImageGenText('imageGenSize', 'imageGenSize', value)
+
+export const setImageGenCount = (imageGenCount: number) => {
+  const value = Math.min(4, Math.max(1, Math.round(imageGenCount)))
+  write(KEYS.imageGenCount, String(value))
+  useSettings.setState({ imageGenCount: value })
+}
+
+export const setImageGenAcceptsFiles = (imageGenAcceptsFiles: boolean) => {
+  write(KEYS.imageGenAcceptsFiles, String(imageGenAcceptsFiles))
+  useSettings.setState({ imageGenAcceptsFiles })
+}
+
 const setSyncText = (
   key: keyof typeof KEYS,
   field:
@@ -656,9 +718,9 @@ export const setSyncSettings = (syncSettings: boolean) => {
   useSettings.setState({ syncSettings })
 }
 
-/** 参与设置同步的项：除 API Key 与本机协同连接 / 传输配置（chat-demo:sync-*）外的全部用户设置 */
+/** 参与设置同步的项：除对话与图片生成的密钥、本机协同连接 / 传输配置（chat-demo:sync-*）外的全部用户设置 */
 export const SYNCED_KEYS: readonly string[] = Object.values(KEYS).filter(
-  (key) => key !== KEYS.apiKey && !key.startsWith('chat-demo:sync-')
+  (key) => key !== KEYS.apiKey && key !== KEYS.imageGenApiKey && !key.startsWith('chat-demo:sync-')
 )
 
 /** 当前参与同步的设置原始值（localStorage 里的字符串） */

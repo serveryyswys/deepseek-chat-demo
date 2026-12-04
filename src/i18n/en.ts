@@ -141,6 +141,7 @@ export const en = {
   settingDialogAsideGeneralOptionLabel: 'General',
   settingDialogAsideModelParamsOptionLabel: 'Model parameters',
   settingDialogAsideExtensionsOptionLabel: 'Extensions',
+  settingDialogAsideImageOptionLabel: 'Image generation',
   settingDialogAsideSyncOptionLabel: 'Cloud storage',
   settingDialogAsideDataOptionLabel: 'Data',
   avatarMenuSettingsDialogThemeItemLabel: 'Theme',
@@ -327,6 +328,19 @@ export const en = {
   settingsSubagentDepth: 'Sub-agent depth',
   settingsCursor: 'AI cursor',
   settingsCursorDescription: 'Let the model revise earlier text and continue from where it changed',
+  settingsImageGen: 'Image generation',
+  settingsImageGenDescription:
+    'Let the model generate images; results are saved locally and synced with the chat',
+  settingsImageGenBaseUrl: 'Endpoint',
+  settingsImageGenApiKey: 'API Key',
+  settingsImageGenModel: 'Image model',
+  settingsImageGenSize: 'Default size',
+  settingsImageGenSizeDescription: 'The model can request another size per call',
+  settingsImageGenCount: 'Images per call',
+  settingsImageGenCountUnit: '',
+  settingsImageGenAcceptsFiles: 'Accept attachments',
+  settingsImageGenAcceptsFilesDescription:
+    'Allow the model to send images from the chat as references (image editing / image-to-image via /images/edits)',
   settingsFork: 'Branch button',
   settingsForkDescription:
     'Show “Branch in new chat” under each answer to start a new chat from that answer',

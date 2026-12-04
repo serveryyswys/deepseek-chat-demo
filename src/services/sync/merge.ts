@@ -199,15 +199,13 @@ export const resolveSessions = (
   return { entries, upload, pull, remove }
 }
 
-/** 会话引用的附件 id（所有引用同一 id 的消息共用一份原件） */
+/** 会话引用的附件 id（用户上传的与模型生成的图片共用一份原件） */
 export const sessionFileIds = (sessions: Session[]): string[] => {
   const ids = new Set<string>()
   for (const session of sessions) {
     for (const message of session.messages) {
-      if (message.role === 'user') {
-        for (const file of message.files ?? []) {
-          ids.add(file.id)
-        }
+      for (const file of message.files ?? []) {
+        ids.add(file.id)
       }
     }
   }

@@ -6,6 +6,7 @@ import {
   IconDataOutline16,
   IconDownloadOutline16,
   IconFollowsystemOutline16,
+  IconImageOutline16,
   IconInfoCircleOutline16,
   IconLightOutline16,
   IconLoadingOutline16,
@@ -51,6 +52,13 @@ import {
   setTopPEnabled,
   setCursorEnabled,
   setForkEnabled,
+  setImageGenAcceptsFiles,
+  setImageGenApiKey,
+  setImageGenBaseUrl,
+  setImageGenCount,
+  setImageGenEnabled,
+  setImageGenModel,
+  setImageGenSize,
   setOutputSpeed,
   setLocale,
   setLocation,
@@ -84,6 +92,7 @@ import {
 } from '../../services/settings.js'
 import { recoverFromCloud, syncNow, useSyncStatus } from '../../services/sync/index.js'
 import { isDebugMode } from '../../services/debug.js'
+import { IMAGE_SIZES } from '../../services/chat/imageGen.js'
 import { resetModels, useModels } from '../../services/models.js'
 import { useTranslate, type TranslationKey, type TranslationMessage } from '../../i18n/index.js'
 import { Button } from '../base/Button.js'
@@ -112,6 +121,8 @@ const sections: {
   requiresModelParams?: boolean
   /** 只在扩展里打开「协同存储」后出现 */
   requiresSync?: boolean
+  /** 只在扩展里打开「图片生成」后出现 */
+  requiresImage?: boolean
 }[] = [
   {
     value: 'general',
@@ -128,6 +139,12 @@ const sections: {
     value: 'extensions',
     label: 'settingDialogAsideExtensionsOptionLabel',
     icon: <IconThinkOutline16 />,
+  },
+  {
+    value: 'image',
+    label: 'settingDialogAsideImageOptionLabel',
+    icon: <IconImageOutline16 />,
+    requiresImage: true,
   },
   {
     value: 'sync',
@@ -160,11 +177,17 @@ const SettingsContent = ({
   const historyBusy = historyImport.busy || historyDelete.busy || replacingHistory
   const modelParamsEnabled = useSettings((state) => state.modelParamsEnabled)
   const syncEnabled = useSettings((state) => state.syncEnabled)
-  // 「模型参数」「协同存储」页分别由扩展里的开关控制；关闭时退回通用设置
+  const imageGenEnabled = useSettings((state) => state.imageGenEnabled)
+  // 「模型参数」「图片生成」「协同存储」页由扩展里的开关控制；关闭时退回通用设置
   const showParams = modelParamsEnabled
   const showSync = syncEnabled
+  const showImage = imageGenEnabled
   const activeSection =
-    (section === 'params' && !showParams) || (section === 'sync' && !showSync) ? 'general' : section
+    (section === 'params' && !showParams) ||
+    (section === 'sync' && !showSync) ||
+    (section === 'image' && !showImage)
+      ? 'general'
+      : section
   return (
     <>
       <Modal
@@ -183,7 +206,9 @@ const SettingsContent = ({
           {sections
             .filter(
               (item) =>
-                (!item.requiresModelParams || showParams) && (!item.requiresSync || showSync)
+                (!item.requiresModelParams || showParams) &&
+                (!item.requiresSync || showSync) &&
+                (!item.requiresImage || showImage)
             )
             .map((item) => (
               <button
@@ -220,6 +245,8 @@ const SettingsContent = ({
             <ModelParamsSettings />
           ) : activeSection === 'extensions' ? (
             <ExtensionsSettings />
+          ) : activeSection === 'image' ? (
+            <ImageGenSettings />
           ) : activeSection === 'sync' ? (
             <SyncSettings />
           ) : activeSection === 'about' ? (
@@ -1268,6 +1295,7 @@ const ExtensionsSettings = () => {
   const maxSubagentDepth = useSettings((state) => state.maxSubagentDepth)
   const cursorEnabled = useSettings((state) => state.cursorEnabled)
   const forkEnabled = useSettings((state) => state.forkEnabled)
+  const imageGenEnabled = useSettings((state) => state.imageGenEnabled)
   const modelStatus = useModels((state) => state.status)
   const refresh = useModels((state) => state.refresh)
 
@@ -1431,6 +1459,18 @@ const ExtensionsSettings = () => {
         }
       />
       <SettingCell
+        label={t('settingsImageGen')}
+        description={t('settingsImageGenDescription')}
+        status={null}
+        action={
+          <LimitSwitch
+            checked={imageGenEnabled}
+            label={t('settingsImageGen')}
+            onChange={setImageGenEnabled}
+          />
+        }
+      />
+      <SettingCell
         label={t('settingsSync')}
         description={t('settingsSyncDescription')}
         status={null}
@@ -1444,6 +1484,82 @@ const ExtensionsSettings = () => {
                 void syncNow()
               }
             }}
+          />
+        }
+      />
+    </>
+  )
+}
+
+/**
+ * 图片生成配置：OpenAI 兼容接口，密钥只存本机、不参与设置同步。
+ * 尺寸与张数作为默认值，模型调用时可以在工具参数里覆盖。
+ */
+const ImageGenSettings = () => {
+  const t = useTranslate()
+  const baseUrl = useSettings((state) => state.imageGenBaseUrl)
+  const apiKey = useSettings((state) => state.imageGenApiKey)
+  const model = useSettings((state) => state.imageGenModel)
+  const size = useSettings((state) => state.imageGenSize)
+  const count = useSettings((state) => state.imageGenCount)
+  const acceptsFiles = useSettings((state) => state.imageGenAcceptsFiles)
+  return (
+    <>
+      <SyncTextSetting
+        label={t('settingsImageGenBaseUrl')}
+        value={baseUrl}
+        placeholder="https://api.openai.com/v1"
+        onCommit={setImageGenBaseUrl}
+      />
+      <SyncTextSetting
+        label={t('settingsImageGenApiKey')}
+        value={apiKey}
+        secret
+        onCommit={setImageGenApiKey}
+      />
+      <SyncTextSetting
+        label={t('settingsImageGenModel')}
+        value={model}
+        placeholder="gpt-image-1"
+        onCommit={setImageGenModel}
+      />
+      <SettingCell
+        label={t('settingsImageGenSize')}
+        description={t('settingsImageGenSizeDescription')}
+        status={null}
+        action={
+          <Select
+            ariaLabel={t('settingsImageGenSize')}
+            value={size}
+            options={IMAGE_SIZES.map((value) => ({ value, label: value }))}
+            onChange={setImageGenSize}
+          />
+        }
+      />
+      <SettingCell
+        label={t('settingsImageGenCount')}
+        status={null}
+        action={
+          <LimitNumberInput
+            value={count}
+            min={1}
+            max={4}
+            unit={t('settingsImageGenCountUnit')}
+            label={t('settingsImageGenCount')}
+            disabled={false}
+            onChange={setImageGenCount}
+          />
+        }
+      />
+      <SettingCell
+        label={t('settingsImageGenAcceptsFiles')}
+        description={t('settingsImageGenAcceptsFilesDescription')}
+        status={null}
+        action={
+          <LimitSwitch
+            checked={acceptsFiles}
+            label={t('settingsImageGenAcceptsFiles')}
+            onChange={setImageGenAcceptsFiles}
           />
         }
       />

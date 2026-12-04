@@ -11,6 +11,23 @@
   max-width: 100%;
 }
 
+/* 模型生成的图片：内联展示，圆角与卡片一致，点击进灯箱 */
+.ds-markdown .ds-markdown-image {
+  display: block;
+  max-width: min(100%, 512px);
+  margin: 8px 0;
+  border-radius: 12px;
+  cursor: zoom-in;
+}
+
+.ds-markdown .ds-markdown-image-missing {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background-color: var(--dsw-specific-sidebar-nav-item-hover);
+  color: var(--dsw-alias-label-secondary);
+}
+
 .ds-markdown {
   h1 {
     font: var(--dsw-font-markdown-h1);

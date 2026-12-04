@@ -44,6 +44,7 @@ import {
 import { requestSuggestions } from './suggestions.js'
 import { buildFileExcerpts } from './fileExcerpts.js'
 import { collectTextFiles, FILE_TOOLS, runFileTool, SUBAGENT_TOOL } from './fileTools.js'
+import { IMAGE_TOOL, imageGenReady, runImageTool } from './imageGen.js'
 import { CURSOR_TOOL_NAME, runCursorTool } from './cursor.js'
 import { pickSubagentFiles, runSubagent } from './subagent.js'
 import {
@@ -84,14 +85,16 @@ const HIDDEN_FLUSH_MS = 100
 const serverTools = (
   search: boolean,
   fileTools = false,
-  subagents = false
+  subagents = false,
+  images = false
 ): NonNullable<CreateMessageRequest['tools']> => {
   // 客户端工具只能与 deepseek_web_search 一起声明，且必须开启思考
-  if (fileTools || subagents) {
+  if (fileTools || subagents || images) {
     return [
       { type: 'deepseek_web_search', name: 'deepseek_web_search' },
       ...(fileTools ? FILE_TOOLS.map((tool) => ({ ...tool })) : []),
       ...(subagents ? [{ ...SUBAGENT_TOOL }] : []),
+      ...(images ? [{ ...IMAGE_TOOL }] : []),
     ]
   }
   const tools: NonNullable<CreateMessageRequest['tools']> = [
@@ -1195,6 +1198,8 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
   let protocolRetried = false
   /** 服务端拒绝客户端工具时，本次回答回退为截断读取 */
   let fineReadingFailed = false
+  /** 本轮图片生成落库的附件，挂到回答上随会话同步 */
+  const generatedFiles: FileAttachment[] = []
   /** 本轮请求的用量，用于防沉迷计费；重试只取最大的一轮 */
   let billed: MessageUsage | null = null
   /** 工具往返已结束各轮的累计用量 */
@@ -1234,8 +1239,9 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             ? settings.effort
             : 'off'
         // 精细阅读：文本附件只给文件名，正文由模型用 read_file / grep 自己读
+        // 生成图片也挂在本答复上，历史里的图片可以作为后续生成参考图
         const attached = [
-          ...prepared.history.flatMap((message) => (message.role === 'user' ? message.files : [])),
+          ...prepared.history.flatMap((message) => message.files ?? []),
           ...prepared.question.files,
         ]
         const toolFiles = collectTextFiles(attached)
@@ -1248,13 +1254,16 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         // 子代理与附件无关：没有文件也能拆分任务、独立调研，只要是思考模式
         const subagents =
           !fineReadingFailed && settings.subagentsEnabled && model === MODEL && thinkingEnabled
+        // 图片生成：配置齐全时提供，思考模式走原生工具、关闭思考走文本协议
+        const imageGen = model === MODEL && imageGenReady(settings)
         // 光标只在关闭思考（文本协议）时提供：思考模式下模型改的是推理，不是正文
         const textAgent =
           model === MODEL &&
           !thinkingEnabled &&
           (fineReading ||
+            imageGen ||
             ((settings.subagentsEnabled || settings.cursorEnabled) && !fineReadingFailed))
-        const toolMode = fineReading || subagents || textAgent
+        const toolMode = fineReading || subagents || textAgent || (imageGen && thinkingEnabled)
         // 文本附件过长时只发送能放下的部分，避免服务端按全文计算 token 后整条拒绝
         const excerpts = toolMode
           ? { texts: new Map<string, string>(), percent: 100 }
@@ -1293,6 +1302,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
                   files: fineReading,
                   subagents: settings.subagentsEnabled && !fineReadingFailed,
                   cursor: settings.cursorEnabled && !fineReadingFailed,
+                  images: imageGen,
                 })}`
               : systemPrompt,
             messages,
@@ -1305,7 +1315,8 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
                   tools: serverTools(
                     initial.search ?? false,
                     fineReading && thinkingEnabled,
-                    subagents
+                    subagents,
+                    imageGen && thinkingEnabled
                   ),
                 }
               : {}),
@@ -1379,6 +1390,11 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
                 })
                 return { id: use.id, content: content || translate('subagentEmptyResult') }
               }
+              if (use.name === 'generate_image' && imageGen) {
+                const result = await runImageTool(use.input, attached, controller.signal)
+                generatedFiles.push(...result.files)
+                return { id: use.id, content: result.content }
+              }
               return { id: use.id, content: await runFileTool(use.name, use.input, toolFiles) }
             })
           )
@@ -1391,7 +1407,14 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
                 : block
             ),
           }
+          const attachedImages = generatedFiles.splice(0)
+          if (attachedImages.length) {
+            reply = { ...reply, files: [...(reply.files ?? []), ...attachedImages] }
+          }
           updateReply(sessionId, reply)
+          if (attachedImages.length) {
+            persist(sessionId)
+          }
           toolMessages.push(...toToolRoundMessages(reply, results, roundStart))
           billedTotal = sumUsage(billedTotal, billed)
           billed = null
@@ -1426,6 +1449,11 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
                 if (call.name === CURSOR_TOOL_NAME) {
                   return runCursorTool(reply.blocks, records[index])
                 }
+                if (call.name === 'generate_image' && imageGen) {
+                  const result = await runImageTool(call.input, attached, controller.signal)
+                  generatedFiles.push(...result.files)
+                  return result.content
+                }
                 if (call.name === 'dispatch_subagent') {
                   const fileNames = String(call.input.files ?? '')
                     .split(',')
@@ -1448,6 +1476,15 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
                 return runFileTool(call.name, call.input, toolFiles)
               })
             )
+            if (generatedFiles.length) {
+              reply = {
+                ...reply,
+                files: [...(reply.files ?? []), ...generatedFiles],
+              }
+              generatedFiles.length = 0
+              updateReply(sessionId, reply)
+              persist(sessionId)
+            }
             // 只回传本轮新增的正文，避免旧轮次重复进入上下文
             toolMessages.push(
               ...toTextRoundMessages(
