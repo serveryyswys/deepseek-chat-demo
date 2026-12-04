@@ -368,7 +368,7 @@ export const en = {
     'Sync only downloads from the cloud and overwrites local content; local changes are not uploaded.',
   settingsSyncSettings: 'Sync settings',
   settingsSyncSettingsDescription:
-    'Sync this device’s settings (excluding the API Key and sync connection) to other devices; turn off to opt out on this device.',
+    'Sync this device’s settings (excluding the chat API Key and sync connection; the image generation key is included) to other devices; turn off to opt out on this device.',
   settingsSyncIntervalUnit: 'min',
   settingsSyncNow: 'Sync now',
   settingsSyncRecover: 'Restore from cloud',

@@ -343,7 +343,7 @@ export const zh = {
   settingsSyncRestoreModeDescription: '同步只下载云端内容并覆盖本机，不上传本机改动。',
   settingsSyncSettings: '同步本机设置',
   settingsSyncSettingsDescription:
-    '把本机设置（不含 API Key 与协同连接信息）同步到其他设备；关闭后本机不参与设置同步。',
+    '把本机设置（对话 API Key 与协同连接信息除外，含图片生成密钥）同步到其他设备；关闭后本机不参与设置同步。',
   settingsSyncIntervalUnit: '分钟',
   settingsSyncNow: '立即同步',
   settingsSyncRecover: '恢复云端会话',
