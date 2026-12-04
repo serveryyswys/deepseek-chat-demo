@@ -340,11 +340,12 @@ export const en = {
   galleryFilterUser: 'Uploaded',
   galleryFilterGenerated: 'Generated',
   gallerySelectAll: 'Select all',
+  gallerySelectMode: 'Select',
+  galleryDoneSelecting: 'Done',
   gallerySelectedCount: '{count} selected',
   galleryDownloadZip: 'Download ZIP',
   galleryZipDone: '{count} images packed',
   galleryZipFailed: 'Packing failed, please retry',
-  galleryClearSelection: 'Clear selection',
   gallerySelect: 'Select',
   galleryUnselect: 'Unselect',
   galleryDeleteSelectedDescription:

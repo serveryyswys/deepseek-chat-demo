@@ -125,6 +125,14 @@
   }
 }
 
+.selectingCard {
+  cursor: pointer;
+}
+
+.selectingCard .thumb {
+  cursor: pointer;
+}
+
 .userCard:hover {
   outline-color: #3b82f6;
 }

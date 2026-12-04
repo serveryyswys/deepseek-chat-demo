@@ -30,6 +30,8 @@ export const GallerySettings = () => {
   const [filter, setFilter] = useState<Filter>('all')
   const [sort, setSort] = useState<Sort>('new')
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
+  /** 多选态：默认普通浏览，点「选择」后才出现复选框并支持批量操作 */
+  const [selecting, setSelecting] = useState(false)
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null)
   const [busy, setBusy] = useState(false)
@@ -72,6 +74,7 @@ export const GallerySettings = () => {
         })
       )
       setSelected(new Set())
+      setSelecting(false)
     } finally {
       setLoading(false)
     }
@@ -261,15 +264,19 @@ export const GallerySettings = () => {
           ))}
         </div>
         <div className={styles.actions}>
-          {selected.size > 0 ? (
+          {selecting ? (
             <>
+              <label className={styles.selectAll}>
+                <input type="checkbox" checked={allShownSelected} onChange={toggleAll} />
+                {t('gallerySelectAll')}
+              </label>
               <span className={styles.selected}>
                 {t('gallerySelectedCount', { count: selected.size })}
               </span>
               <Button
                 variant="outlined"
                 size="s"
-                disabled={busy}
+                disabled={busy || selected.size === 0}
                 onClick={() => void downloadZip()}
               >
                 {t('galleryDownloadZip')}
@@ -277,7 +284,7 @@ export const GallerySettings = () => {
               <Button
                 variant="dangerOutlined"
                 size="s"
-                disabled={busy}
+                disabled={busy || selected.size === 0}
                 onClick={() => setConfirmDelete([...selected])}
               >
                 {t('galleryDelete')}
@@ -286,16 +293,18 @@ export const GallerySettings = () => {
                 variant="outlined"
                 size="s"
                 disabled={busy}
-                onClick={() => setSelected(new Set())}
+                onClick={() => {
+                  setSelected(new Set())
+                  setSelecting(false)
+                }}
               >
-                {t('galleryClearSelection')}
+                {t('galleryDoneSelecting')}
               </Button>
             </>
           ) : (
-            <label className={styles.selectAll}>
-              <input type="checkbox" checked={allShownSelected} onChange={toggleAll} />
-              {t('gallerySelectAll')}
-            </label>
+            <Button variant="outlined" size="s" onClick={() => setSelecting(true)}>
+              {t('gallerySelectMode')}
+            </Button>
           )}
         </div>
       </div>
@@ -313,7 +322,8 @@ export const GallerySettings = () => {
               key={item.id}
               className={`${styles.card} ${item.origin === 'user' ? styles.userCard : styles.generatedCard} ${
                 selected.has(item.id) ? styles.cardSelected : ''
-              }`}
+              } ${selecting ? styles.selectingCard : ''}`}
+              onClick={selecting ? () => toggle(item.id) : undefined}
             >
               <img
                 className={styles.thumb}
@@ -321,20 +331,30 @@ export const GallerySettings = () => {
                 alt={item.name}
                 title={item.name}
                 loading="lazy"
-                onClick={() => openLightbox([{ src: item.url, alt: item.name }])}
+                onClick={(event) => {
+                  // 卡片本身在多选态也会切换，图片需阻止冒泡避免一次点击切换两次
+                  event.stopPropagation()
+                  if (selecting) {
+                    toggle(item.id)
+                  } else {
+                    openLightbox([{ src: item.url, alt: item.name }])
+                  }
+                }}
                 onContextMenu={(event) => {
                   event.preventDefault()
                   setMenu({ id: item.id, x: event.clientX, y: event.clientY })
                 }}
               />
-              <label className={styles.check}>
-                <input
-                  type="checkbox"
-                  checked={selected.has(item.id)}
-                  onChange={() => toggle(item.id)}
-                  aria-label={item.name}
-                />
-              </label>
+              {selecting ? (
+                <label className={styles.check} onClick={(event) => event.stopPropagation()}>
+                  <input
+                    type="checkbox"
+                    checked={selected.has(item.id)}
+                    onChange={() => toggle(item.id)}
+                    aria-label={item.name}
+                  />
+                </label>
+              ) : null}
               <span className={styles.badge}>
                 {item.origin === 'user' ? t('galleryFilterUser') : t('galleryFilterGenerated')}
               </span>
@@ -370,6 +390,7 @@ export const GallerySettings = () => {
             type="button"
             className={styles.menuItem}
             onClick={() => {
+              setSelecting(true)
               toggle(current.id)
               setMenu(null)
             }}

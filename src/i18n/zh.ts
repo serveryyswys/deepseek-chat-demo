@@ -322,11 +322,12 @@ export const zh = {
   galleryFilterUser: '用户上传',
   galleryFilterGenerated: '模型生成',
   gallerySelectAll: '全选',
+  gallerySelectMode: '选择',
+  galleryDoneSelecting: '完成',
   gallerySelectedCount: '已选 {count} 张',
   galleryDownloadZip: '下载 ZIP',
   galleryZipDone: '已打包 {count} 张图片',
   galleryZipFailed: '打包失败，请重试',
-  galleryClearSelection: '取消选择',
   gallerySelect: '选中',
   galleryUnselect: '取消选中',
   galleryDeleteSelectedDescription:
