@@ -112,6 +112,8 @@ type Settings = {
   forkEnabled: boolean
   /** 扩展功能：允许模型生成图片 */
   imageGenEnabled: boolean
+  /** 扩展功能：设置里的「图库」图片管理器 */
+  galleryEnabled: boolean
   /** 图片生成的服务地址，OpenAI 兼容，例如 https://api.openai.com/v1 */
   imageGenBaseUrl: string
   /** 图片生成服务的密钥；本机保存，不参与设置同步 */
@@ -184,6 +186,7 @@ const KEYS = {
   cursorEnabled: 'chat-demo:cursor-enabled',
   forkEnabled: 'chat-demo:fork-enabled',
   imageGenEnabled: 'chat-demo:image-gen-enabled',
+  galleryEnabled: 'chat-demo:gallery-enabled',
   imageGenBaseUrl: 'chat-demo:image-gen-base-url',
   imageGenApiKey: 'chat-demo:image-gen-api-key',
   imageGenModel: 'chat-demo:image-gen-model',
@@ -343,6 +346,7 @@ const readSettings = (): Settings => ({
   // 各扩展功能互不依赖，分支按钮只在自身开关打开时出现在操作栏
   forkEnabled: read(KEYS.forkEnabled) === 'true',
   imageGenEnabled: read(KEYS.imageGenEnabled) === 'true',
+  galleryEnabled: read(KEYS.galleryEnabled) === 'true',
   imageGenBaseUrl: read(KEYS.imageGenBaseUrl) ?? '',
   imageGenApiKey: read(KEYS.imageGenApiKey) ?? '',
   imageGenModel: read(KEYS.imageGenModel) ?? '',
@@ -621,6 +625,11 @@ export const setForkEnabled = (forkEnabled: boolean) => {
 export const setImageGenEnabled = (imageGenEnabled: boolean) => {
   write(KEYS.imageGenEnabled, String(imageGenEnabled))
   useSettings.setState({ imageGenEnabled })
+}
+
+export const setGalleryEnabled = (galleryEnabled: boolean) => {
+  write(KEYS.galleryEnabled, String(galleryEnabled))
+  useSettings.setState({ galleryEnabled })
 }
 
 const setImageGenText = (

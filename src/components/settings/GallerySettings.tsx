@@ -298,7 +298,7 @@ export const GallerySettings = () => {
                   setSelecting(false)
                 }}
               >
-                {t('galleryDoneSelecting')}
+                {t('cancel')}
               </Button>
             </>
           ) : (

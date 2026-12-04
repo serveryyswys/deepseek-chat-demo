@@ -52,6 +52,7 @@ import {
   setTopPEnabled,
   setCursorEnabled,
   setForkEnabled,
+  setGalleryEnabled,
   setImageGenApiKey,
   setImageGenBaseUrl,
   setImageGenCount,
@@ -123,6 +124,8 @@ const sections: {
   requiresSync?: boolean
   /** 只在扩展里打开「图片生成」后出现 */
   requiresImage?: boolean
+  /** 只在扩展里打开「图库」后出现 */
+  requiresGallery?: boolean
 }[] = [
   {
     value: 'general',
@@ -150,6 +153,7 @@ const sections: {
     value: 'gallery',
     label: 'settingDialogAsideGalleryOptionLabel',
     icon: <IconImageOutline16 />,
+    requiresGallery: true,
   },
   {
     value: 'sync',
@@ -183,14 +187,17 @@ const SettingsContent = ({
   const modelParamsEnabled = useSettings((state) => state.modelParamsEnabled)
   const syncEnabled = useSettings((state) => state.syncEnabled)
   const imageGenEnabled = useSettings((state) => state.imageGenEnabled)
-  // 「模型参数」「图片生成」「协同存储」页由扩展里的开关控制；关闭时退回通用设置
+  const galleryEnabled = useSettings((state) => state.galleryEnabled)
+  // 「模型参数」「图片生成」「图库」「协同存储」页由扩展里的开关控制；关闭时退回通用设置
   const showParams = modelParamsEnabled
   const showSync = syncEnabled
   const showImage = imageGenEnabled
+  const showGallery = galleryEnabled
   const activeSection =
     (section === 'params' && !showParams) ||
     (section === 'sync' && !showSync) ||
-    (section === 'image' && !showImage)
+    (section === 'image' && !showImage) ||
+    (section === 'gallery' && !showGallery)
       ? 'general'
       : section
   return (
@@ -213,7 +220,8 @@ const SettingsContent = ({
               (item) =>
                 (!item.requiresModelParams || showParams) &&
                 (!item.requiresSync || showSync) &&
-                (!item.requiresImage || showImage)
+                (!item.requiresImage || showImage) &&
+                (!item.requiresGallery || showGallery)
             )
             .map((item) => (
               <button
@@ -1303,6 +1311,7 @@ const ExtensionsSettings = () => {
   const cursorEnabled = useSettings((state) => state.cursorEnabled)
   const forkEnabled = useSettings((state) => state.forkEnabled)
   const imageGenEnabled = useSettings((state) => state.imageGenEnabled)
+  const galleryEnabled = useSettings((state) => state.galleryEnabled)
   const modelStatus = useModels((state) => state.status)
   const refresh = useModels((state) => state.refresh)
 
@@ -1474,6 +1483,18 @@ const ExtensionsSettings = () => {
             checked={imageGenEnabled}
             label={t('settingsImageGen')}
             onChange={setImageGenEnabled}
+          />
+        }
+      />
+      <SettingCell
+        label={t('settingsGallery')}
+        description={t('settingsGalleryDescription')}
+        status={null}
+        action={
+          <LimitSwitch
+            checked={galleryEnabled}
+            label={t('settingsGallery')}
+            onChange={setGalleryEnabled}
           />
         }
       />
