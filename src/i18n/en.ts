@@ -391,6 +391,7 @@ export const en = {
   toolReadFile: 'Reading {name}',
   toolImageGenerate: 'Generating image {prompt}',
   toolImageEdit: 'Editing image {prompt}',
+  toolImageRead: 'Viewing image {image}',
   toolGrep: 'Searching {pattern}',
   suggestionsLabel: 'Suggested questions',
   modelPickerTitle: 'Model & reasoning level',

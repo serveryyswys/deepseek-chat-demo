@@ -361,7 +361,7 @@ export const getContextRounds = (history: Message[]): [UserMessage, AssistantMes
 /** 工具往返：assistant 的思考、正文与 tool_use 后接 user 的 tool_result */
 export const toToolRoundMessages = (
   reply: AssistantMessage,
-  results: { id: string; content: string; isError?: boolean }[],
+  results: { id: string; content: string; images?: string[]; isError?: boolean }[],
   fromIndex = 0
 ): MessageParam[] => {
   const content: AssistantBlockParam[] = []
@@ -381,7 +381,15 @@ export const toToolRoundMessages = (
       content: results.map((result) => ({
         type: 'tool_result' as const,
         tool_use_id: result.id,
-        content: result.content,
+        content: result.images?.length
+          ? [
+              { type: 'text' as const, text: result.content },
+              ...result.images.map((file_id) => ({
+                type: 'image' as const,
+                source: { type: 'file' as const, file_id },
+              })),
+            ]
+          : result.content,
         ...(result.isError ? { is_error: true } : {}),
       })),
     },
@@ -391,7 +399,8 @@ export const toToolRoundMessages = (
 /** 非思考模式的文本工具往返：清理后的助手正文 + 工具结果 */
 export const toTextRoundMessages = (
   reply: AssistantMessage,
-  toolResult: string
+  toolResult: string,
+  images: string[] = []
 ): MessageParam[] => {
   const assistant = toAssistantParam(reply)
   // 只有工具指令、没有正文时补一句占位，避免发出空 assistant
@@ -399,7 +408,18 @@ export const toTextRoundMessages = (
     assistant.content.length > 0
       ? assistant
       : { role: 'assistant', content: [{ type: 'text', text: '（正在读取文件）' }] },
-    { role: 'user', content: toolResult },
+    {
+      role: 'user',
+      content: images.length
+        ? [
+            { type: 'text' as const, text: toolResult },
+            ...images.map((file_id) => ({
+              type: 'image' as const,
+              source: { type: 'file' as const, file_id },
+            })),
+          ]
+        : toolResult,
+    },
   ]
 }
 

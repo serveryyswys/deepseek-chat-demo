@@ -45,17 +45,19 @@ export const ToolCallRow = ({
   const pattern = String(input.pattern ?? '')
   const prompt = String(input.prompt ?? '')
   const label =
-    name === 'generate_image'
-      ? t('toolImageGenerate', { prompt: prompt || '…' })
-      : name === 'edit_image'
-        ? t('toolImageEdit', { prompt: prompt || '…' })
-        : name === 'dispatch_subagent'
-          ? t('toolSubagent', { task: String(input.task ?? '…') })
-          : name === 'grep'
-            ? t('toolGrep', { pattern: pattern || '…' })
-            : t('toolReadFile', { name: file || '…' })
+    name === 'read_image'
+      ? t('toolImageRead', { image: String(input.image ?? '…') })
+      : name === 'generate_image'
+        ? t('toolImageGenerate', { prompt: prompt || '…' })
+        : name === 'edit_image'
+          ? t('toolImageEdit', { prompt: prompt || '…' })
+          : name === 'dispatch_subagent'
+            ? t('toolSubagent', { task: String(input.task ?? '…') })
+            : name === 'grep'
+              ? t('toolGrep', { pattern: pattern || '…' })
+              : t('toolReadFile', { name: file || '…' })
   const icon =
-    name === 'generate_image' || name === 'edit_image' ? (
+    name === 'generate_image' || name === 'edit_image' || name === 'read_image' ? (
       <IconImageOutline16 />
     ) : name === 'dispatch_subagent' ? (
       <IconSubagentOutline16 />

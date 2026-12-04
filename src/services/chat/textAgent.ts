@@ -18,6 +18,7 @@ export type ToolProtocolOptions = {
   cursor: boolean
   images: boolean
   edits: boolean
+  reads: boolean
 }
 
 /** 追加到 system 末尾的协议说明，只列出当前可用的工具 */
@@ -27,6 +28,7 @@ export const buildToolProtocol = ({
   cursor,
   images,
   edits,
+  reads,
 }: ToolProtocolOptions): string => {
   const names = [
     files ? 'read_file、grep' : '',
@@ -34,6 +36,7 @@ export const buildToolProtocol = ({
     cursor ? 'cursor' : '',
     images ? 'generate_image' : '',
     edits ? 'edit_image' : '',
+    reads ? 'read_image' : '',
   ]
   const calls: string[] = []
   if (files) {
@@ -53,6 +56,9 @@ export const buildToolProtocol = ({
     calls.push(
       '<calltool name="generate_image">{"prompt":"图片描述","size":"1024x1024","count":1}</calltool>'
     )
+  }
+  if (reads) {
+    calls.push('<calltool name="read_image">{"image":"图片文件名或附件 id"}</calltool>')
   }
   if (edits) {
     calls.push(
@@ -74,6 +80,9 @@ export const buildToolProtocol = ({
     images
       ? 'generate_image 从零生成新图；edit_image 基于对话里已有的图片修改或图生图。两者结果都保存到本机，工具结果里的 Markdown 图片行要原样放进回答，不要改写路径。'
       : '',
+    reads
+      ? 'read_image 把对话里的图片放进上下文，之后你就能看到图片内容；想确认刚生成的图或再修改时先调用它。'
+      : '',
     cursor
       ? [
           'cursor 用来回改自己刚写的内容：add 把插入点移到 pre 与 next 之间，之后写的字会插到那里；reset 回到文末；del 删掉 target；cover 把 target 换成 replacement。target 必须与正文一字不差，不要重写全文。',
@@ -94,6 +103,7 @@ export const buildToolProtocol = ({
     edits
       ? 'edit_image 支持 prompt、images（必填，文件名或上一轮图片路径里的附件 id）、size、count'
       : '',
+    reads ? 'read_image 支持 image（文件名或上一轮图片路径里的附件 id）' : '',
     cursor ? 'cursor 支持 mode、pre、next、anchor、target、replacement' : '',
   ].filter(Boolean)
   return `你有客户端工具：${names.filter(Boolean).join('、')}。
@@ -116,12 +126,27 @@ ${
 }
 
 export type TextToolCall = {
-  name: 'read_file' | 'grep' | 'dispatch_subagent' | 'cursor' | 'generate_image' | 'edit_image'
+  name:
+    | 'read_file'
+    | 'grep'
+    | 'dispatch_subagent'
+    | 'cursor'
+    | 'generate_image'
+    | 'edit_image'
+    | 'read_image'
   input: Record<string, string>
   raw: string
 }
 
-const TOOL_NAMES = new Set(['read_file', 'grep', 'dispatch_subagent', 'cursor', 'generate_image'])
+const TOOL_NAMES = new Set([
+  'read_file',
+  'grep',
+  'dispatch_subagent',
+  'cursor',
+  'generate_image',
+  'edit_image',
+  'read_image',
+])
 
 /** JSON 参数转成统一的字符串表；数组（如 files）用逗号连接 */
 const toStrings = (input: unknown): Record<string, string> => {

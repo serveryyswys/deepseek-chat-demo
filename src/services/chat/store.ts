@@ -44,7 +44,14 @@ import {
 import { requestSuggestions } from './suggestions.js'
 import { buildFileExcerpts } from './fileExcerpts.js'
 import { collectTextFiles, FILE_TOOLS, runFileTool, SUBAGENT_TOOL } from './fileTools.js'
-import { EDIT_TOOL, IMAGE_TOOL, imageGenReady, runImageTool } from './imageGen.js'
+import {
+  EDIT_TOOL,
+  IMAGE_TOOL,
+  READ_TOOL,
+  imageGenReady,
+  runImageTool,
+  runReadImageTool,
+} from './imageGen.js'
 import { CURSOR_TOOL_NAME, runCursorTool } from './cursor.js'
 import { pickSubagentFiles, runSubagent } from './subagent.js'
 import {
@@ -87,16 +94,18 @@ const serverTools = (
   fileTools = false,
   subagents = false,
   images = false,
-  edits = false
+  edits = false,
+  reads = false
 ): NonNullable<CreateMessageRequest['tools']> => {
   // 客户端工具只能与 deepseek_web_search 一起声明，且必须开启思考
-  if (fileTools || subagents || images || edits) {
+  if (fileTools || subagents || images || edits || reads) {
     return [
       { type: 'deepseek_web_search', name: 'deepseek_web_search' },
       ...(fileTools ? FILE_TOOLS.map((tool) => ({ ...tool })) : []),
       ...(subagents ? [{ ...SUBAGENT_TOOL }] : []),
       ...(images ? [{ ...IMAGE_TOOL }] : []),
       ...(edits ? [{ ...EDIT_TOOL }] : []),
+      ...(reads ? [{ ...READ_TOOL }] : []),
     ]
   }
   const tools: NonNullable<CreateMessageRequest['tools']> = [
@@ -1260,6 +1269,8 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         const imageGen = model === MODEL && imageGenReady(settings)
         // 编辑是独立工具：只有开启「支持编辑接口」时才提供，由模型决定生成还是编辑
         const imageEdit = imageGen && settings.imageGenSupportsEdit
+        // 查看图片：开启图片生成即可把已生成的图放进上下文
+        const imageRead = model === MODEL && settings.imageGenEnabled
         // 光标只在关闭思考（文本协议）时提供：思考模式下模型改的是推理，不是正文
         const textAgent =
           model === MODEL &&
@@ -1267,9 +1278,13 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           (fineReading ||
             imageGen ||
             imageEdit ||
+            imageRead ||
             ((settings.subagentsEnabled || settings.cursorEnabled) && !fineReadingFailed))
         const toolMode =
-          fineReading || subagents || textAgent || ((imageGen || imageEdit) && thinkingEnabled)
+          fineReading ||
+          subagents ||
+          textAgent ||
+          ((imageGen || imageEdit || imageRead) && thinkingEnabled)
         // 文本附件过长时只发送能放下的部分，避免服务端按全文计算 token 后整条拒绝
         const excerpts = toolMode
           ? { texts: new Map<string, string>(), percent: 100 }
@@ -1310,6 +1325,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
                   cursor: settings.cursorEnabled && !fineReadingFailed,
                   images: imageGen,
                   edits: imageEdit,
+                  reads: imageRead,
                 })}`
               : systemPrompt,
             messages,
@@ -1324,7 +1340,8 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
                     fineReading && thinkingEnabled,
                     subagents,
                     imageGen && thinkingEnabled,
-                    imageEdit && thinkingEnabled
+                    imageEdit && thinkingEnabled,
+                    imageRead && thinkingEnabled
                   ),
                 }
               : {}),
@@ -1398,6 +1415,14 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
                 })
                 return { id: use.id, content: content || translate('subagentEmptyResult') }
               }
+              if (use.name === 'read_image' && imageRead) {
+                const result = await runReadImageTool(
+                  use.input,
+                  [...attached, ...(reply.files ?? [])],
+                  controller.signal
+                )
+                return { id: use.id, content: result.content, images: result.images }
+              }
               if (
                 (use.name === 'generate_image' && imageGen) ||
                 (use.name === 'edit_image' && imageEdit)
@@ -1461,10 +1486,20 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             }
             updateReply(sessionId, reply)
             // 多条指令与多个子代理并行执行，全部返回后一起回传
+            const readImages: string[] = []
             const results = await Promise.all(
               calls.map(async (call, index) => {
                 if (call.name === CURSOR_TOOL_NAME) {
                   return runCursorTool(reply.blocks, records[index])
+                }
+                if (call.name === 'read_image' && imageRead) {
+                  const result = await runReadImageTool(
+                    call.input,
+                    [...attached, ...(reply.files ?? [])],
+                    controller.signal
+                  )
+                  readImages.push(...result.images)
+                  return result.content
                 }
                 if (
                   (call.name === 'generate_image' && imageGen) ||
@@ -1514,7 +1549,8 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             toolMessages.push(
               ...toTextRoundMessages(
                 { ...reply, blocks: reply.blocks.slice(roundStart) },
-                formatToolResults(results)
+                formatToolResults(results),
+                readImages
               )
             )
             billedTotal = sumUsage(billedTotal, billed)

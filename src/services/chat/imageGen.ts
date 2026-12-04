@@ -1,4 +1,5 @@
 import type { ClientToolDefinition } from '../api/types.js'
+import { uploadFile } from '../api/client.js'
 import { useSettings } from '../settings.js'
 import { loadFile, saveFiles } from './db.js'
 import type { FileAttachment } from './types.js'
@@ -38,6 +39,23 @@ export const IMAGE_TOOL: ClientToolDefinition = {
       count: { type: 'integer', description: `生成张数，1-${MAX_COUNT}，默认使用设置里的张数` },
     },
     required: ['prompt'],
+  },
+}
+
+/** 查看图片：把本机图片上传到 Files API 后随工具结果放进上下文，模型即可识图 */
+export const READ_TOOL: ClientToolDefinition = {
+  name: 'read_image',
+  description: [
+    '查看对话里某张图片的实际内容（例如刚生成的图片）。',
+    'image 填图片文件名，或上一轮 Markdown 图片路径里 attachment: 后面的 id。',
+    '调用后图片会进入上下文，下一轮就能描述或继续修改它。',
+  ].join(''),
+  input_schema: {
+    type: 'object',
+    properties: {
+      image: { type: 'string', description: '图片文件名，或 attachment: 后面的附件 id' },
+    },
+    required: ['image'],
   },
 }
 
@@ -244,6 +262,65 @@ export type ImageToolResult = {
   content: string
   /** 生成并落库的附件，调用方挂到当前回答上，随会话同步 */
   files: FileAttachment[]
+}
+
+export type ReadImageResult = {
+  content: string
+  /** 已上传到 Files API 的 file_id，随工具结果作为图片块进入上下文 */
+  images: string[]
+}
+
+/** 本机附件已经上传过的 file_id，避免反复上传同一张图 */
+const uploadedIds = new Map<string, string>()
+
+/** 查看图片：上传后把 file_id 交给调用方放进工具结果 */
+export const runReadImageTool = async (
+  input: unknown,
+  files: FileAttachment[],
+  signal?: AbortSignal
+): Promise<ReadImageResult> => {
+  const settings = useSettings.getState()
+  const args = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+  const value = String(args.image ?? '').trim()
+  const file = findImageFile(files, value)
+  if (!file) {
+    return {
+      content: `查看图片失败：没有找到「${value}」。可用图片：${
+        files
+          .filter((entry) => entry.isImage)
+          .map((entry) => entry.name)
+          .join('、') || '无'
+      }`,
+      images: [],
+    }
+  }
+  const cached = uploadedIds.get(file.id)
+  if (cached) {
+    return { content: `已把图片「${file.name}」放入上下文。`, images: [cached] }
+  }
+  const apiKey = settings.apiKey ?? ''
+  if (!apiKey) {
+    return { content: '查看图片失败：缺少对话 API Key。', images: [] }
+  }
+  const blob = await loadFile(file.id)
+  if (!blob) {
+    return { content: `查看图片失败：图片「${file.name}」的原件已不在本机。`, images: [] }
+  }
+  try {
+    const uploaded = await uploadFile(
+      apiKey,
+      new File([blob], file.name, { type: file.mimeType || blob.type || 'image/png' }),
+      null,
+      signal
+    )
+    uploadedIds.set(file.id, uploaded.id)
+    return { content: `已把图片「${file.name}」放入上下文。`, images: [uploaded.id] }
+  } catch (error) {
+    return {
+      content: `查看图片失败：${error instanceof Error ? error.message : String(error)}`,
+      images: [],
+    }
+  }
 }
 
 /**

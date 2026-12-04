@@ -164,7 +164,8 @@ export type ToolUseBlockParam = { type: 'tool_use'; id: string; name: string; in
 export type ToolResultBlockParam = {
   type: 'tool_result'
   tool_use_id: string
-  content: string
+  /** 图片可以随工具结果一起放入上下文，模型下一轮即可查看 */
+  content: string | (TextBlockParam | FileBlockParam)[]
   is_error?: boolean
 }
 

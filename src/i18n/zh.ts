@@ -365,6 +365,7 @@ export const zh = {
   toolReadFile: '读取 {name}',
   toolImageGenerate: '生成图片 {prompt}',
   toolImageEdit: '编辑图片 {prompt}',
+  toolImageRead: '查看图片 {image}',
   toolGrep: '查找 {pattern}',
   suggestionsLabel: '猜你想问',
   modelPickerTitle: '模型与推理等级',
