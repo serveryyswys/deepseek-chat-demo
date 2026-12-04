@@ -152,7 +152,18 @@ const StepItem = ({
       )
     }
     case 'text':
-      return (
+      // 非思考模式的正文按普通正文渲染，与工具行一起保持调用顺序
+      return step.plain ? (
+        <div className={styles.plainText}>
+          <Markdown
+            content={step.markdown}
+            loading={false}
+            cacheKey={`${message.id}-${step.key}`}
+            disableLink={false}
+            sources={sources}
+          />
+        </div>
+      ) : (
         <ContentItem isLast={isLast} active={false}>
           <Markdown
             content={step.markdown}

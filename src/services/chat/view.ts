@@ -75,8 +75,8 @@ export type ClientToolStep = {
 
 export type ThinkingStep = { type: 'thinking'; key: string; blocks: ThinkingPart[] }
 
-/** 工具调用前输出的说明文字 */
-export type PreambleStep = { type: 'text'; key: string; markdown: string }
+/** 工具调用之间输出的正文；plain 表示普通正文（非思考模式），按正常字号与位置展示 */
+export type PreambleStep = { type: 'text'; key: string; markdown: string; plain?: boolean }
 
 export type Step =
   | SearchStep
@@ -259,13 +259,15 @@ export const buildReplyView = (reply: AssistantMessage, streaming: boolean): Rep
       pendingText = []
       return
     }
-    if (!hasThinking) {
-      // 非思考模式没有过程区，文本继续累积到最终答案，工具行单独展示
-      return
-    }
     const { markdown } = joinTextBlocks(pendingText, registry)
     if (markdown.trim()) {
-      steps.push({ type: 'text', key: `text-${pendingText[0].index}`, markdown })
+      // 非思考模式：工具前的正文按普通正文留在原位，不再全部并到末尾
+      steps.push({
+        type: 'text',
+        key: `text-${pendingText[0].index}`,
+        markdown,
+        ...(hasThinking ? {} : { plain: true }),
+      })
     }
     pendingText = []
   }

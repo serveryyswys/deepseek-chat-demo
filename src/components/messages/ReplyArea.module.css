@@ -2,6 +2,11 @@
   margin-bottom: 10px;
 }
 
+/* 工具之间的普通正文：沿用正文排版，只补一点上下间距 */
+.plainText {
+  margin: 4px 0;
+}
+
 .title {
   position: sticky;
   top: 0;
