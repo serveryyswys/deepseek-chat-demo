@@ -173,7 +173,13 @@ const StepItem = ({
       return <ReadLinkRow step={step} isLast={isLast} />
     case 'tool_call':
       return (
-        <ToolCallRow name={step.name} input={step.input} status={step.status} isLast={isLast} />
+        <ToolCallRow
+          name={step.name}
+          input={step.input}
+          status={step.status}
+          isLast={isLast}
+          files={message.files ?? []}
+        />
       )
     default:
       return null

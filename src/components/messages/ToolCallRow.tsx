@@ -1,6 +1,7 @@
 import { clsx } from 'clsx'
 import type { ReactNode } from 'react'
 import { useTranslate } from '../../i18n/index.js'
+import type { FileAttachment } from '../../services/chat/types.js'
 import {
   IconFileTextOutline16,
   IconImageOutline16,
@@ -28,29 +29,41 @@ export const ToolRow = ({
   </span>
 )
 
-/** 客户端工具行：读取文件 / 正则检索 / 派遣子代理，各自独立图标 */
+/** 单行摘要：合并换行并截断，避免长提示词把工具行撑成一大段 */
+const clip = (value: string, max = 60) => {
+  const oneLine = value.replace(/\s+/g, ' ').trim()
+  return oneLine.length > max ? `${oneLine.slice(0, max)}…` : oneLine
+}
+
 export const ToolCallRow = ({
   name,
   input,
   status,
   isLast = true,
+  files = [],
 }: {
   name: string
   input: Record<string, unknown>
   status: 'running' | 'done' | 'failed'
   isLast?: boolean
+  /** 当前回答生成/编辑过的图片，用来把 read_image 的附件 id 显示成文件名 */
+  files?: FileAttachment[]
 }) => {
   const t = useTranslate()
   const file = String(input.file ?? '')
   const pattern = String(input.pattern ?? '')
   const prompt = String(input.prompt ?? '')
+  const imageRef = String(input.image ?? '')
+  const bare = imageRef.startsWith('attachment:') ? imageRef.slice('attachment:'.length) : imageRef
+  const matched = files.find((item) => item.id === bare || item.name === bare)
+  const imageName = matched?.name ?? (bare ? `…${bare.slice(-8)}` : '…')
   const label =
     name === 'read_image'
-      ? t('toolImageRead', { image: String(input.image ?? '…') })
+      ? t('toolImageRead', { image: imageName })
       : name === 'generate_image'
-        ? t('toolImageGenerate', { prompt: prompt || '…' })
+        ? t('toolImageGenerate', { prompt: clip(prompt) || '…' })
         : name === 'edit_image'
-          ? t('toolImageEdit', { prompt: prompt || '…' })
+          ? t('toolImageEdit', { prompt: clip(prompt) || '…' })
           : name === 'dispatch_subagent'
             ? t('toolSubagent', { task: String(input.task ?? '…') })
             : name === 'grep'

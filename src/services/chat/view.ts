@@ -309,7 +309,8 @@ export const buildReplyView = (reply: AssistantMessage, streaming: boolean): Rep
         id: block.id,
         name: block.name,
         input: (block.input as Record<string, unknown> | undefined) ?? {},
-        status: block.status ?? 'running',
+        // 旧数据与云端拉回的记录没有状态：已完成的历史回答不再显示进行中
+        status: block.status ?? 'done',
       })
       return
     }
