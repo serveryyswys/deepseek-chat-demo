@@ -321,6 +321,23 @@ export const en = {
   settingsSpectrum: 'Model spectrum',
   settingsSpectrumDescription:
     'Replace the built-in models with your own multi-provider list; the API key entry under Data is hidden while it is on',
+  settingsSubagentsTakenOver:
+    'Recursion depth is handled by the subagent section under Model spectrum',
+  settingsSubagentSection: 'Subagents',
+  settingsSubagentDepthDescription:
+    'How many more levels a subagent may spawn; edit here once Model spectrum takes over',
+  settingsSubagentLife: 'Subagent lifetime',
+  settingsSubagentLifeDescription:
+    'A fixed lifetime ends the subagent when it expires; AI decides means no limit',
+  settingsSubagentLifeFixed: 'Fixed lifetime',
+  settingsSubagentLifeAi: 'AI decides lifetime',
+  settingsSubagentMinutes: 'min',
+  settingsSubagentModel: 'Subagent model',
+  settingsSubagentModelDescription:
+    'A fixed model pins every subagent; AI discovery adds a model argument to the tool',
+  settingsSubagentModelFixed: 'Fixed model',
+  settingsSubagentModelAi: 'AI discovers and decides',
+  settingDialogAsideSubagentOptionLabel: 'Subagents',
   settingsSpectrumAddProvider: 'Add provider',
   settingsSpectrumAddProviderDescription: 'Pick a preset, then fill in its API key and models',
   settingsSpectrumAdd: 'Add',

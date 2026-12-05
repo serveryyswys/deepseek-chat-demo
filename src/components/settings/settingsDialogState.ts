@@ -6,6 +6,7 @@ import { activeModel } from '../../services/spectrum/store.js'
 export type SettingsSection =
   | 'general'
   | 'spectrum'
+  | 'subagent'
   | 'params'
   | 'extensions'
   | 'image'

@@ -77,6 +77,10 @@ import {
   setModelParamsMaster,
   setStopSequences,
   setStopSequencesEnabled,
+  setSubagentLifeMinutes,
+  setSubagentLifeMode,
+  setSubagentModelId,
+  setSubagentModelMode,
   setSubagentsEnabled,
   setTemperature,
   setTemperatureEnabled,
@@ -161,6 +165,8 @@ const sections: {
   requiresGallery?: boolean
   /** 只在扩展里打开「模型谱」后出现 */
   requiresSpectrum?: boolean
+  /** 模型谱接管子代理后出现 */
+  requiresSubagent?: boolean
 }[] = [
   {
     value: 'general',
@@ -177,6 +183,12 @@ const sections: {
     value: 'extensions',
     label: 'settingDialogAsideExtensionsOptionLabel',
     icon: <IconThinkOutline16 />,
+  },
+  {
+    value: 'subagent',
+    label: 'settingDialogAsideSubagentOptionLabel',
+    icon: <IconThinkOutline16 />,
+    requiresSubagent: true,
   },
   {
     value: 'spectrum',
@@ -230,13 +242,17 @@ const SettingsContent = ({
   const imageGenEnabled = useSettings((state) => state.imageGenEnabled)
   const galleryEnabled = useSettings((state) => state.galleryEnabled)
   const spectrumEnabled = useSettings((state) => state.spectrumEnabled)
+  const subagentsEnabled = useSettings((state) => state.subagentsEnabled)
   // 「模型谱」「模型参数」「图片生成」「图库」「协同存储」页由扩展里的开关控制；关闭时退回通用设置
   const showSpectrum = spectrumEnabled
+  // 模型谱接管子代理后，「子代理」设置集才出现
+  const showSubagent = spectrumEnabled && subagentsEnabled
   const showParams = modelParamsEnabled
   const showSync = syncEnabled
   const showImage = imageGenEnabled
   const showGallery = galleryEnabled
   const activeSection =
+    (section === 'subagent' && !showSubagent) ||
     (section === 'spectrum' && !showSpectrum) ||
     (section === 'params' && !showParams) ||
     (section === 'sync' && !showSync) ||
@@ -263,6 +279,7 @@ const SettingsContent = ({
             .filter(
               (item) =>
                 (!item.requiresSpectrum || showSpectrum) &&
+                (!item.requiresSubagent || showSubagent) &&
                 (!item.requiresModelParams || showParams) &&
                 (!item.requiresSync || showSync) &&
                 (!item.requiresImage || showImage) &&
@@ -286,7 +303,9 @@ const SettingsContent = ({
             ))}
         </div>
         <div role="tabpanel" className={styles.content}>
-          {activeSection === 'spectrum' ? (
+          {activeSection === 'subagent' ? (
+            <SubagentSpectrumSettings />
+          ) : activeSection === 'spectrum' ? (
             <SpectrumSettings />
           ) : activeSection === 'general' ? (
             <>
@@ -1498,6 +1517,94 @@ const SpectrumField = ({
 const SPECTRUM_TABS = ['providers', 'models', 'speech', 'aux'] as const
 type SpectrumTab = (typeof SPECTRUM_TABS)[number]
 
+/** 模型谱接管子代理后的设置集：递归深度、存活时间与子代理模型 */
+const SubagentSpectrumSettings = () => {
+  const t = useTranslate()
+  const depth = useSettings((state) => state.maxSubagentDepth)
+  const lifeMode = useSettings((state) => state.subagentLifeMode)
+  const lifeMinutes = useSettings((state) => state.subagentLifeMinutes)
+  const modelMode = useSettings((state) => state.subagentModelMode)
+  const modelId = useSettings((state) => state.subagentModelId)
+  const models = useSpectrum((state) => state.models)
+  return (
+    <>
+      <SettingCell
+        label={t('settingsSubagentDepth')}
+        description={t('settingsSubagentDepthDescription')}
+        status={null}
+        action={
+          <Select
+            ariaLabel={t('settingsSubagentDepth')}
+            value={String(depth)}
+            options={[1, 2, 3, 4].map((value) => ({
+              value: String(value),
+              label: `${t('settingsSubagentDepth')} ${value}`,
+            }))}
+            onChange={(value) => setMaxSubagentDepth(Number(value))}
+          />
+        }
+      />
+      <SettingCell
+        label={t('settingsSubagentLife')}
+        description={t('settingsSubagentLifeDescription')}
+        status={null}
+        action={
+          <div className={styles.limitControl}>
+            <Select
+              ariaLabel={t('settingsSubagentLife')}
+              value={lifeMode}
+              options={[
+                { value: 'fixed', label: t('settingsSubagentLifeFixed') },
+                { value: 'ai', label: t('settingsSubagentLifeAi') },
+              ]}
+              onChange={(value) => setSubagentLifeMode(value === 'fixed' ? 'fixed' : 'ai')}
+            />
+            <input
+              className={styles.syncInput}
+              aria-label={t('settingsSubagentLife')}
+              type="number"
+              min={1}
+              max={60}
+              disabled={lifeMode === 'ai'}
+              value={lifeMinutes}
+              onChange={(event) => setSubagentLifeMinutes(Number(event.target.value) || 1)}
+            />
+            <span className={styles.spectrumStackLabel}>{t('settingsSubagentMinutes')}</span>
+          </div>
+        }
+      />
+      <SettingCell
+        label={t('settingsSubagentModel')}
+        description={t('settingsSubagentModelDescription')}
+        status={null}
+        action={
+          <div className={styles.limitControl}>
+            <Select
+              ariaLabel={t('settingsSubagentModel')}
+              value={modelMode}
+              options={[
+                { value: 'ai', label: t('settingsSubagentModelAi') },
+                { value: 'fixed', label: t('settingsSubagentModelFixed') },
+              ]}
+              onChange={(value) => setSubagentModelMode(value === 'fixed' ? 'fixed' : 'ai')}
+            />
+            <Select
+              ariaLabel={t('settingsSubagentModel')}
+              value={modelId}
+              disabled={modelMode === 'ai'}
+              options={[
+                { value: '', label: t('settingsSpectrumAuxNone') },
+                ...models.map((model) => ({ value: model.id, label: model.name })),
+              ]}
+              onChange={setSubagentModelId}
+            />
+          </div>
+        }
+      />
+    </>
+  )
+}
+
 /**
  * 模型谱：提供商 / 模型 / 语音 / 辅助模型四个二级 tab。
  * 设置页只展示选择结果与入口，编辑都在各自的 tab 里完成，避免一屏塞满所有输入框。
@@ -2097,14 +2204,16 @@ const ExtensionsSettings = () => {
       />
       <SettingCell
         label={t('settingsSubagents')}
-        description={t('settingsSubagentsDescription')}
+        description={
+          spectrumEnabled ? t('settingsSubagentsTakenOver') : t('settingsSubagentsDescription')
+        }
         status={null}
         action={
           <div className={styles.limitControl}>
             <Select
               ariaLabel={t('settingsSubagentDepth')}
               value={String(maxSubagentDepth)}
-              disabled={!subagentsEnabled}
+              disabled={!subagentsEnabled || spectrumEnabled}
               options={[1, 2, 3, 4].map((value) => ({
                 value: String(value),
                 label: `${t('settingsSubagentDepth')} ${value}`,

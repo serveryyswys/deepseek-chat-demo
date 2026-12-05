@@ -129,6 +129,12 @@ type Settings = {
   subagentsEnabled: boolean
   /** 子代理最大递归深度 */
   maxSubagentDepth: number
+  /** 模型谱接管子代理：存活时间的决定方式与时长 */
+  subagentLifeMode: 'fixed' | 'ai'
+  subagentLifeMinutes: number
+  /** 模型谱接管子代理：模型的决定方式与指定模型 */
+  subagentModelMode: 'fixed' | 'ai'
+  subagentModelId: string
   /** 扩展功能：允许模型用光标回改自己写过的正文 */
   cursorEnabled: boolean
   /** 扩展功能：回答操作栏提供「在新对话中分支」 */
@@ -219,6 +225,10 @@ const KEYS = {
   fineReadingEnabled: 'chat-demo:fine-reading-enabled',
   subagentsEnabled: 'chat-demo:subagents-enabled',
   maxSubagentDepth: 'chat-demo:max-subagent-depth',
+  subagentLifeMode: 'chat-demo:subagent-life-mode',
+  subagentLifeMinutes: 'chat-demo:subagent-life-minutes',
+  subagentModelMode: 'chat-demo:subagent-model-mode',
+  subagentModelId: 'chat-demo:subagent-model-id',
   cursorEnabled: 'chat-demo:cursor-enabled',
   forkEnabled: 'chat-demo:fork-enabled',
   imageGenEnabled: 'chat-demo:image-gen-enabled',
@@ -393,6 +403,10 @@ const readSettings = (): Settings => ({
   fineReadingEnabled: read(KEYS.fineReadingEnabled) === 'true',
   subagentsEnabled: read(KEYS.subagentsEnabled) === 'true',
   maxSubagentDepth: readLimit(KEYS.maxSubagentDepth, 2, 1, 4),
+  subagentLifeMode: read(KEYS.subagentLifeMode) === 'fixed' ? 'fixed' : 'ai',
+  subagentLifeMinutes: readLimit(KEYS.subagentLifeMinutes, 5, 1, 60),
+  subagentModelMode: read(KEYS.subagentModelMode) === 'fixed' ? 'fixed' : 'ai',
+  subagentModelId: read(KEYS.subagentModelId) ?? '',
   cursorEnabled: read(KEYS.cursorEnabled) === 'true',
   // 各扩展功能互不依赖，分支按钮只在自身开关打开时出现在操作栏
   forkEnabled: read(KEYS.forkEnabled) === 'true',
@@ -698,6 +712,27 @@ export const setFineReadingEnabled = (fineReadingEnabled: boolean) => {
 export const setSubagentsEnabled = (subagentsEnabled: boolean) => {
   write(KEYS.subagentsEnabled, String(subagentsEnabled))
   useSettings.setState({ subagentsEnabled })
+}
+
+export const setSubagentLifeMode = (subagentLifeMode: 'fixed' | 'ai') => {
+  write(KEYS.subagentLifeMode, subagentLifeMode)
+  useSettings.setState({ subagentLifeMode })
+}
+
+export const setSubagentLifeMinutes = (subagentLifeMinutes: number) => {
+  const value = Math.min(60, Math.max(1, Math.round(subagentLifeMinutes)))
+  write(KEYS.subagentLifeMinutes, String(value))
+  useSettings.setState({ subagentLifeMinutes: value })
+}
+
+export const setSubagentModelMode = (subagentModelMode: 'fixed' | 'ai') => {
+  write(KEYS.subagentModelMode, subagentModelMode)
+  useSettings.setState({ subagentModelMode })
+}
+
+export const setSubagentModelId = (subagentModelId: string) => {
+  write(KEYS.subagentModelId, subagentModelId)
+  useSettings.setState({ subagentModelId })
 }
 
 export const setMaxSubagentDepth = (maxSubagentDepth: number) => {
