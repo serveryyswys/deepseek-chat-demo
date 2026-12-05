@@ -2917,12 +2917,24 @@ const SpectrumSearch = () => {
                 onCommit={(value) => writeSearchKey(entry.id, value)}
               />
             ) : null}
-            {entry.provider === 'searxng' ? (
+            {entry.provider === 'searxng' || entry.provider === 'dashscope' ? (
               <SpectrumField
                 label={t('settingsSearchBaseUrl')}
                 value={entry.baseUrl}
-                placeholder="https://searx.example.com"
+                placeholder={
+                  entry.provider === 'dashscope'
+                    ? 'https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com'
+                    : 'https://searx.example.com'
+                }
                 onCommit={(value) => updateSearch(entry.id, { baseUrl: value })}
+              />
+            ) : null}
+            {entry.provider === 'dashscope' ? (
+              <SpectrumField
+                label={t('settingsSearchModel')}
+                value={entry.model ?? ''}
+                placeholder="qwen-plus"
+                onCommit={(value) => updateSearch(entry.id, { model: value })}
               />
             ) : null}
             {entry.provider === 'zhipu' ? (

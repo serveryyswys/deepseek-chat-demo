@@ -928,14 +928,14 @@
 
 .spectrumCard {
   padding: 12px 0;
-  border-top: 1px solid var(--dsw-alias-border-l);
+  border-top: 1px solid var(--dsw-alias-border-l2);
 }
 
 /* 单个提供商：整组放进圆角框，和相邻条目分开 */
 .spectrumGroup {
   margin-top: 10px;
   padding: 0 12px;
-  border: 1px solid var(--dsw-alias-border-l);
+  border: 1px solid var(--dsw-alias-border-l3);
   border-radius: 12px;
 }
 

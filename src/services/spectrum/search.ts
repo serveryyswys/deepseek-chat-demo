@@ -12,6 +12,7 @@ export const SEARCH_PROVIDERS = [
   'local',
   'deepseek',
   'zhipu',
+  'dashscope',
   'tavily',
   'exa',
   'brave',
@@ -53,6 +54,14 @@ export const SEARCH_PRESETS: SearchPreset[] = [
     nameKey: 'settingsSearchZhipu',
     hintKey: 'settingsSearchZhipuHint',
     baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+    needsKey: true,
+    keyword: true,
+  },
+  {
+    id: 'dashscope',
+    nameKey: 'settingsSearchDashscope',
+    hintKey: 'settingsSearchDashscopeHint',
+    baseUrl: '',
     needsKey: true,
     keyword: true,
   },
@@ -101,6 +110,8 @@ export type SearchEntry = {
   baseUrl: string
   /** 智谱的搜索引擎编码：search_std / search_pro / search_pro_sogou / search_pro_quark */
   engine?: string
+  /** 阿里云百炼的检索模型 */
+  model?: string
 }
 
 const STORE_KEY = 'chat-demo:spectrum-search'
@@ -149,6 +160,7 @@ const parseEntry = (value: unknown): SearchEntry | null => {
       typeof value.name === 'string' && value.name ? value.name : (preset?.id ?? value.provider),
     baseUrl: typeof value.baseUrl === 'string' ? value.baseUrl : (preset?.baseUrl ?? ''),
     ...(typeof value.engine === 'string' ? { engine: value.engine } : {}),
+    ...(typeof value.model === 'string' ? { model: value.model } : {}),
   }
 }
 
@@ -228,6 +240,7 @@ export const addSearchProvider = (provider: SearchProvider, apiKey: string): str
     name: translate(preset.nameKey),
     baseUrl: preset.baseUrl,
     ...(provider === 'zhipu' ? { engine: 'search_pro' } : {}),
+    ...(provider === 'dashscope' ? { model: 'qwen-plus' } : {}),
   }
   useSearch.setState((state) => ({
     entries: [...state.entries, entry],
@@ -311,6 +324,40 @@ const hitsOf = (value: unknown): SearchHit[] => {
 
 const trimBase = (value: string): string => value.replace(/\/+$/, '')
 
+/** 阿里云百炼没有独立的检索接口：走 Anthropic 兼容的 Messages 接口，用服务端工具检索与抓取 */
+const dashscopeCall = async (
+  entry: SearchEntry,
+  apiKey: string,
+  prompt: string,
+  tools: { type: string; name: string; max_uses: number }[],
+  signal: AbortSignal
+): Promise<{ blocks: unknown[]; text: string }> => {
+  const response = await request(`${trimBase(entry.baseUrl)}/apps/anthropic/v1/messages`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: entry.model || 'qwen-plus',
+      max_tokens: 2048,
+      messages: [{ role: 'user', content: prompt }],
+      tools,
+    }),
+    signal,
+  })
+  const body = (await response.json()) as unknown
+  const blocks = isRecord(body) && Array.isArray(body.content) ? body.content : []
+  const text = blocks
+    .flatMap((block) =>
+      isRecord(block) && block.type === 'text' && typeof block.text === 'string' ? [block.text] : []
+    )
+    .join('\n')
+  return { blocks, text }
+}
+
 /** 各来源的关键词检索；本地抓取没有检索接口，返回提示 */
 const providerSearch = async (
   provider: SearchProvider,
@@ -324,6 +371,24 @@ const providerSearch = async (
     return translate('webSearchToolEmptyQuery')
   }
   const base = trimBase(entry.baseUrl)
+  if (provider === 'dashscope') {
+    if (!base) {
+      return translate('webSearchToolNoBase')
+    }
+    const { blocks } = await dashscopeCall(
+      entry,
+      apiKey,
+      `检索关键词：${keyword}\n只做联网检索，不要回答问题。`,
+      [{ type: 'web_search_20250305', name: 'web_search', max_uses: 1 }],
+      signal
+    )
+    const found = blocks.flatMap((block) =>
+      isRecord(block) && block.type === 'web_search_tool_result' && Array.isArray(block.content)
+        ? block.content
+        : []
+    )
+    return formatHits(hitsOf({ results: found }))
+  }
   if (provider === 'zhipu') {
     const response = await request(`${base}/web_search`, {
       method: 'POST',
@@ -433,7 +498,7 @@ export const runSearchTool = async (
   }
 }
 
-/** Tavily / Exa 自己的正文抓取接口，其余来源走通用正文提取 */
+/** 各来源自己的正文抓取接口，没有抓取接口的来源走通用正文提取 */
 const providerFetch = async (
   provider: SearchProvider,
   entry: SearchEntry,
@@ -442,6 +507,51 @@ const providerFetch = async (
   signal: AbortSignal
 ): Promise<string> => {
   const base = trimBase(entry.baseUrl)
+  if (provider === 'zhipu') {
+    const response = await request(`${base}/reader`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        url,
+        return_format: 'text',
+        retain_images: false,
+        with_links_summary: false,
+      }),
+      signal,
+    })
+    const body = (await response.json()) as unknown
+    const result = isRecord(body) ? body.reader_result : undefined
+    const content = isRecord(result) ? result.content : undefined
+    if (typeof content === 'string' && content.trim()) {
+      return clip(content.trim(), MAX_CHARS)
+    }
+    return '读取失败：页面没有可提取的正文。'
+  }
+  if (provider === 'dashscope') {
+    if (!base) {
+      return translate('webSearchToolNoBase')
+    }
+    const { blocks, text } = await dashscopeCall(
+      entry,
+      apiKey,
+      `请打开并读取这个网址的正文，原样返回主要内容，不要总结：${url}`,
+      [
+        { type: 'web_search_20250305', name: 'web_search', max_uses: 1 },
+        { type: 'web_fetch_20250910', name: 'web_fetch', max_uses: 1 },
+      ],
+      signal
+    )
+    const fetched = blocks
+      .flatMap((block) =>
+        isRecord(block) && block.type === 'web_fetch_tool_result' && Array.isArray(block.content)
+          ? block.content
+          : []
+      )
+      .flatMap((item) => (isRecord(item) && typeof item.text === 'string' ? [item.text] : []))
+      .join('\n')
+    const content = (fetched || text).trim()
+    return content ? clip(content, MAX_CHARS) : '读取失败：页面没有可提取的正文。'
+  }
   if (provider === 'tavily') {
     const response = await request(`${base}/extract`, {
       method: 'POST',
