@@ -2,6 +2,7 @@ import type { ChatModel, CreateMessageRequest, EffortLevel, MessageParam } from 
 import { translate } from '../../i18n/index.js'
 import {
   customPromptSuffix,
+  isChatModel,
   modelParams,
   safetyCheckParam,
   useSettings,
@@ -173,7 +174,9 @@ export const planReply = ({
   effortUnsupported,
 }: ReplyPlanInput): ReplyPlan => {
   // 扩展关闭时回到官方原设定；推理等级同理，关闭扩展或关闭深度思考都不携带该字段
-  const model: ChatModel = settings.extensionsEnabled ? (initial.model ?? settings.model) : MODEL
+  // 旧会话里可能存着模型谱的模型名（如 claude-*），内置接口只认内置模型
+  const snapshot = isChatModel(initial.model) ? initial.model : undefined
+  const model: ChatModel = settings.extensionsEnabled ? (snapshot ?? settings.model) : MODEL
   // 模型谱：选中模型时按它的提供商与协议发请求
   const active = settings.spectrumEnabled ? activeModel() : null
   const target: SpectrumTarget | null = active
