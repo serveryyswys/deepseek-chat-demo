@@ -4,7 +4,7 @@ import { createId } from '../../utils/id.js'
 import { showToast } from '../../components/base/toastState.js'
 import { translate } from '../../i18n/index.js'
 import { ApiError, streamMessage } from '../api/client.js'
-import type { ChatModel, CreateMessageRequest, MessageParam, MessageUsage } from '../api/types.js'
+import type { MessageParam, MessageUsage } from '../api/types.js'
 import { markBalanceInsufficient, refreshBalance } from '../balance.js'
 import { addUsage, mergeUsage, sumUsage } from '../budget.js'
 import {
@@ -20,8 +20,7 @@ import {
   uploadAttachment,
   useUploads,
 } from '../attachments.js'
-import { customPromptSuffix, modelParams, safetyCheckParam, useSettings } from '../settings.js'
-import type { SearchMode } from '../settings.js'
+import { useSettings } from '../settings.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
 import * as db from './db.js'
 import {
@@ -44,20 +43,11 @@ import {
 } from './reply.js'
 import { requestSuggestions } from './suggestions.js'
 import { buildFileExcerpts } from './fileExcerpts.js'
-import { collectTextFiles, FILE_TOOLS, runFileTool, SUBAGENT_TOOL } from './fileTools.js'
-import {
-  EDIT_TOOL,
-  IMAGE_TOOL,
-  READ_TOOL,
-  imageGenReady,
-  runImageTool,
-  runReadImageTool,
-} from './imageGen.js'
+import { collectTextFiles } from './fileTools.js'
 import { CURSOR_TOOL_NAME, runCursorTool } from './cursor.js'
-import { pickSubagentFiles, runSubagent } from './subagent.js'
-import { searchToolResult, WEB_SEARCH_TOOL } from './webSearch.js'
+import { MODEL, planReply, resolveSearchMode } from './replyPlan.js'
+import { runToolCall } from './toolDispatch.js'
 import {
-  buildToolProtocol,
   deniesToolAbility,
   formatToolResults,
   parseTextToolCalls,
@@ -73,10 +63,6 @@ import {
   type UserMessage,
 } from './types.js'
 
-/** deepseek-flash 同时支持深度思考与图片输入 */
-const MODEL: ChatModel = 'deepseek-flash'
-/** 所有生成请求统一携带的助手身份说明 */
-const SYSTEM_PROMPT = '该助手为DeepSeek，由深度求索公司创造。'
 /** 保留最近打开的详情；当前会话、生成中及尚未成功保存的会话不淘汰。 */
 const SESSION_CACHE_LIMIT = 5
 /** 服务端判定 file_id 失效后，重新补传并重发的最多次数（不含首次请求） */
@@ -89,58 +75,6 @@ let effortUnsupported = false
 const MAX_TOOL_ROUNDS = 20
 /** 页面在后台时提交流式内容的间隔：后台没有动画帧，逐 token 渲染会在切回时集中补算 */
 const HIDDEN_FLUSH_MS = 100
-
-/**
- * 阅读链接始终开启，智能搜索开关控制是否另行声明搜索工具（含边想边搜）。
- * webSearch 为真时额外声明客户端的 web_search 函数工具（标准 / 严格模式）。
- */
-const serverTools = (
-  search: boolean,
-  webSearch = false,
-  fileTools = false,
-  subagents = false,
-  images = false,
-  edits = false,
-  reads = false
-): NonNullable<CreateMessageRequest['tools']> => {
-  // 客户端工具只能与 deepseek_web_search 一起声明，且必须开启思考
-  if (fileTools || subagents || images || edits || reads || webSearch) {
-    return [
-      { type: 'deepseek_web_search', name: 'deepseek_web_search' },
-      ...(webSearch ? [{ ...WEB_SEARCH_TOOL }] : []),
-      ...(fileTools ? FILE_TOOLS.map((tool) => ({ ...tool })) : []),
-      ...(subagents ? [{ ...SUBAGENT_TOOL }] : []),
-      ...(images ? [{ ...IMAGE_TOOL }] : []),
-      ...(edits ? [{ ...EDIT_TOOL }] : []),
-      ...(reads ? [{ ...READ_TOOL }] : []),
-    ]
-  }
-  const tools: NonNullable<CreateMessageRequest['tools']> = [
-    { type: 'deepseek_read_url', name: 'deepseek_read_url' },
-  ]
-  if (search) {
-    tools.push({ type: 'deepseek_web_search', name: 'deepseek_web_search' })
-  }
-  return tools
-}
-
-/** 扩展关闭时保持原语义：输入框的智能搜索开关决定是否声明搜索工具 */
-const resolveSearchMode = (state: {
-  betterSearchEnabled: boolean
-  searchMode: SearchMode
-  search: boolean
-}): SearchMode => {
-  if (state.betterSearchEnabled) {
-    return state.searchMode
-  }
-  return state.search ? 'smart' : 'off'
-}
-
-/** 严格模式要求本轮至少检索一次，客户端据此追加要求并校验结果 */
-const SEARCH_STRICT_PROMPT =
-  '本轮必须先完成一次联网检索：调用 web_search 工具（关闭深度思考时输出 <calltool name="web_search">{"query":"关键词"}</calltool>）拿到结果，再给出回答。'
-const SEARCH_STANDARD_PROMPT =
-  '需要外部事实、时效信息或来源时，调用 web_search 工具检索后再回答，不要凭记忆编造来源。'
 
 /** 允许自动补标题的请求；手动重命名后取消本轮标题写入，包含主动清空标题的情况。 */
 const titleRequests = new Set<AbortController>()
@@ -1272,14 +1206,6 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         updateReply(sessionId, reply)
         persist(sessionId)
         const settings = useSettings.getState()
-        // 扩展关闭时回到官方原设定；推理等级同理，关闭扩展或关闭深度思考都不携带该字段
-        const model: ChatModel = settings.extensionsEnabled
-          ? (initial.model ?? settings.model)
-          : MODEL
-        const effort =
-          settings.extensionsEnabled && initial.thinking && !effortUnsupported
-            ? settings.effort
-            : 'off'
         // 精细阅读：文本附件只给文件名，正文由模型用 read_file / grep 自己读
         // 生成图片也挂在本答复上，历史里的图片可以作为后续生成参考图
         const attached = [
@@ -1287,44 +1213,25 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           ...prepared.question.files,
         ]
         const toolFiles = collectTextFiles(attached)
-        const thinkingEnabled = initial.thinking ?? false
-        // 搜索模式：扩展开启时用四态设置，关闭时沿用输入框的智能搜索开关
-        const searchMode = resolveSearchMode(settings)
-        const searchEnabled = searchMode !== 'off'
-        // 标准 / 严格：搜索做成客户端函数工具，思考模式走原生工具、关闭思考走文本协议
-        const clientSearch =
-          model === MODEL && (searchMode === 'standard' || searchMode === 'strict')
-        const searchViaText = clientSearch && !thinkingEnabled
-        const fineReading =
-          !fineReadingFailed &&
-          settings.fineReadingEnabled &&
-          model === MODEL &&
-          toolFiles.length > 0
-        // 子代理与附件无关：没有文件也能拆分任务、独立调研，只要是思考模式
-        const subagents =
-          !fineReadingFailed && settings.subagentsEnabled && model === MODEL && thinkingEnabled
-        // 图片生成：配置齐全时提供，思考模式走原生工具、关闭思考走文本协议
-        const imageGen = model === MODEL && imageGenReady(settings)
-        // 编辑是独立工具：只有开启「支持编辑接口」时才提供，由模型决定生成还是编辑
-        const imageEdit = imageGen && settings.imageGenSupportsEdit
-        // 查看图片：开启图片生成即可把已生成的图放进上下文
-        const imageRead = model === MODEL && settings.imageGenEnabled
-        // 光标只在关闭思考（文本协议）时提供：思考模式下模型改的是推理，不是正文
-        const textAgent =
-          model === MODEL &&
-          !thinkingEnabled &&
-          (searchViaText ||
-            fineReading ||
-            imageGen ||
-            imageEdit ||
-            imageRead ||
-            ((settings.subagentsEnabled || settings.cursorEnabled) && !fineReadingFailed))
-        const toolMode =
-          fineReading ||
-          subagents ||
-          textAgent ||
-          (clientSearch && thinkingEnabled) ||
-          ((imageGen || imageEdit || imageRead) && thinkingEnabled)
+        // 请求方案：模型、思考、搜索模式、工具声明与系统提示统一由 replyPlan 决定
+        const plan = planReply({
+          settings,
+          initial,
+          toolFiles,
+          fineReadingFailed,
+          effortUnsupported,
+        })
+        const model = plan.model
+        const thinkingEnabled = plan.thinking
+        const { toolMode, textAgent, searchMode, searchViaText, local } = plan
+        const {
+          files: fineReading,
+          subagents,
+          images: imageGen,
+          edits: imageEdit,
+          reads: imageRead,
+        } = local
+        const clientSearch = local.search
         // 文本附件过长时只发送能放下的部分，避免服务端按全文计算 token 后整条拒绝
         const excerpts = toolMode
           ? { texts: new Map<string, string>(), percent: 100 }
@@ -1347,63 +1254,9 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         // 前几轮工具往返的 assistant / tool_result 消息
         messages.push(...toolMessages)
         const roundStart = reply.blocks.length
-        // deepseek-v4-pro 不支持服务端工具调用与自动标题，声明了会整条请求被拒
-        const supportsTools = model === MODEL
-        // 安全审核：关闭时不携带 safety_check，等同服务端默认的 low
-        const safety = safetyCheckParam()
-        // 自定义提示词追加在默认提示词之后，不受模型参数总开关影响
-        const customPrompt = customPromptSuffix()
-        const systemPrompt = customPrompt ? `${SYSTEM_PROMPT}\n\n${customPrompt}` : SYSTEM_PROMPT
-        // 搜索工具的约束：标准 / 严格要求模型走客户端函数工具，关闭时禁止联网搜索
-        const clientToolsInThinking =
-          (fineReading && thinkingEnabled) ||
-          subagents ||
-          ((imageGen || imageEdit || imageRead) && thinkingEnabled) ||
-          (clientSearch && thinkingEnabled)
-        const searchPrompt =
-          searchMode === 'strict'
-            ? SEARCH_STRICT_PROMPT
-            : searchMode === 'standard'
-              ? SEARCH_STANDARD_PROMPT
-              : !searchEnabled && clientToolsInThinking
-                ? '本轮不要使用联网搜索工具；用户消息里的链接可以用 deepseek_read_url 阅读。'
-                : ''
-        const baseSystem = textAgent
-          ? `${systemPrompt}\n\n${buildToolProtocol({
-              search: searchViaText,
-              files: fineReading,
-              subagents: settings.subagentsEnabled && !fineReadingFailed,
-              cursor: settings.cursorEnabled && !fineReadingFailed,
-              images: imageGen,
-              edits: imageEdit,
-              reads: imageRead,
-            })}`
-          : systemPrompt
         const events = streamMessage(
           settings.apiKey ?? '',
-          {
-            model,
-            system: searchPrompt ? `${baseSystem}\n\n${searchPrompt}` : baseSystem,
-            messages,
-            thinking: { type: thinkingEnabled ? 'enabled' : 'disabled' },
-            ...(effort === 'off' ? {} : { reasoning_effort: effort }),
-            ...(safety ? { safety_check: safety } : {}),
-            ...modelParams(),
-            ...(supportsTools
-              ? {
-                  tools: serverTools(
-                    searchEnabled,
-                    clientSearch && thinkingEnabled,
-                    fineReading && thinkingEnabled,
-                    subagents,
-                    imageGen && thinkingEnabled,
-                    imageEdit && thinkingEnabled,
-                    imageRead && thinkingEnabled
-                  ),
-                }
-              : {}),
-            ...(supportsTools && titleRequests.has(controller) ? { title: { enabled: true } } : {}),
-          },
+          plan.buildRequest(messages, titleRequests.has(controller)),
           controller.signal
         )
         const blockIndexes = new Map<number, number>()
@@ -1461,60 +1314,34 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           !controller.signal.aborted
         ) {
           toolRounds += 1
-          // 同一轮里的多个工具调用与多个子代理并行执行，全部返回后才继续生成
+          // 同一轮里的多个工具调用与多个子代理并行执行，全部返回后才继续生成；
+          // 执行细节统一在 toolDispatch，原生工具与文本协议走同一份实现
+          const runtime = {
+            apiKey: settings.apiKey ?? '',
+            model,
+            signal: controller.signal,
+            files: toolFiles,
+            attached: [...attached, ...(reply.files ?? [])],
+            maxSubagentDepth: settings.maxSubagentDepth,
+            onUsage: (usage: MessageUsage) => {
+              billedTotal = sumUsage(billedTotal, usage)
+            },
+            allow: {
+              files: fineReading,
+              subagents,
+              images: imageGen,
+              edits: imageEdit,
+              reads: imageRead,
+              search: clientSearch,
+            },
+          }
           const results = await Promise.all(
             toolUses.map(async (use) => {
-              if (use.name === 'dispatch_subagent' && subagents) {
-                const input = (use.input ?? {}) as Record<string, unknown>
-                const content = await runSubagent({
-                  apiKey: settings.apiKey ?? '',
-                  model,
-                  task: String(input.task ?? ''),
-                  files: pickSubagentFiles(toolFiles, input),
-                  depth: 1,
-                  maxDepth: settings.maxSubagentDepth,
-                  signal: controller.signal,
-                  onUsage: (usage) => {
-                    billedTotal = sumUsage(billedTotal, usage)
-                  },
-                })
-                return { id: use.id, content: content || translate('subagentEmptyResult') }
+              const outcome = await runToolCall(use.name, use.input, runtime)
+              if (outcome.files?.length) {
+                generatedFiles.push(...outcome.files)
               }
-              if (use.name === 'web_search' && clientSearch && thinkingEnabled) {
-                return {
-                  id: use.id,
-                  content: await searchToolResult(use.input, {
-                    apiKey: settings.apiKey ?? '',
-                    signal: controller.signal,
-                    onUsage: (usage) => {
-                      billedTotal = sumUsage(billedTotal, usage)
-                    },
-                  }),
-                }
-              }
-              if (use.name === 'read_image' && imageRead) {
-                const result = await runReadImageTool(
-                  use.input,
-                  [...attached, ...(reply.files ?? [])],
-                  controller.signal
-                )
-                return { id: use.id, content: result.content, images: result.images }
-              }
-              if (
-                (use.name === 'generate_image' && imageGen) ||
-                (use.name === 'edit_image' && imageEdit)
-              ) {
-                // 本轮刚生成的图片也挂在回答上，同一轮里可以直接拿来编辑
-                const result = await runImageTool(
-                  use.name,
-                  use.input,
-                  [...attached, ...(reply.files ?? [])],
-                  controller.signal
-                )
-                generatedFiles.push(...result.files)
-                return { id: use.id, content: result.content }
-              }
-              return { id: use.id, content: await runFileTool(use.name, use.input, toolFiles) }
+              return { id: use.id, content: outcome.content, images: outcome.images }
             })
           )
           const done = new Set(toolUses.map((use) => use.id))
@@ -1564,65 +1391,39 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             updateReply(sessionId, reply)
             // 多条指令与多个子代理并行执行，全部返回后一起回传
             const readImages: string[] = []
+            const runtime = {
+              apiKey: settings.apiKey ?? '',
+              model,
+              signal: controller.signal,
+              files: toolFiles,
+              attached: [...attached, ...(reply.files ?? [])],
+              maxSubagentDepth: settings.maxSubagentDepth,
+              onUsage: (usage: MessageUsage) => {
+                billedTotal = sumUsage(billedTotal, usage)
+              },
+              // 文本协议里列出的工具都已按开关裁剪，模型发出的指令照单执行
+              allow: {
+                files: fineReading,
+                subagents: true,
+                images: imageGen,
+                edits: imageEdit,
+                reads: imageRead,
+                search: searchViaText,
+              },
+            }
             const results = await Promise.all(
               calls.map(async (call, index) => {
                 if (call.name === CURSOR_TOOL_NAME) {
                   return runCursorTool(reply.blocks, records[index])
                 }
-                if (call.name === 'web_search' && searchViaText) {
-                  return await searchToolResult(
-                    { query: call.input.query ?? '' },
-                    {
-                      apiKey: settings.apiKey ?? '',
-                      signal: controller.signal,
-                      onUsage: (usage) => {
-                        billedTotal = sumUsage(billedTotal, usage)
-                      },
-                    }
-                  )
+                const outcome = await runToolCall(call.name, call.input, runtime)
+                if (outcome.images?.length) {
+                  readImages.push(...outcome.images)
                 }
-                if (call.name === 'read_image' && imageRead) {
-                  const result = await runReadImageTool(
-                    call.input,
-                    [...attached, ...(reply.files ?? [])],
-                    controller.signal
-                  )
-                  readImages.push(...result.images)
-                  return result.content
+                if (outcome.files?.length) {
+                  generatedFiles.push(...outcome.files)
                 }
-                if (
-                  (call.name === 'generate_image' && imageGen) ||
-                  (call.name === 'edit_image' && imageEdit)
-                ) {
-                  const result = await runImageTool(
-                    call.name,
-                    call.input,
-                    [...attached, ...(reply.files ?? [])],
-                    controller.signal
-                  )
-                  generatedFiles.push(...result.files)
-                  return result.content
-                }
-                if (call.name === 'dispatch_subagent') {
-                  const fileNames = String(call.input.files ?? '')
-                    .split(',')
-                    .map((name) => name.trim())
-                    .filter(Boolean)
-                  const content = await runSubagent({
-                    apiKey: settings.apiKey ?? '',
-                    model,
-                    task: String(call.input.task ?? ''),
-                    files: pickSubagentFiles(toolFiles, { files: fileNames }),
-                    depth: 1,
-                    maxDepth: settings.maxSubagentDepth,
-                    signal: controller.signal,
-                    onUsage: (usage) => {
-                      billedTotal = sumUsage(billedTotal, usage)
-                    },
-                  })
-                  return content || translate('subagentEmptyResult')
-                }
-                return runFileTool(call.name, call.input, toolFiles)
+                return outcome.content
               })
             )
             if (generatedFiles.length) {
