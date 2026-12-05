@@ -1301,6 +1301,15 @@
   &:hover {
     background-color: var(--dsw-specific-sidebar-nav-item-hover);
   }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.55;
+
+    &:hover {
+      background-color: transparent;
+    }
+  }
 }
 
 .spectrumProviderOptionText {

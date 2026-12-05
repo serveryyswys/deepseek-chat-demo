@@ -4,11 +4,10 @@ import { runFileTool } from './fileTools.js'
 import { loadFile } from './db.js'
 import { runImageTool, runReadImageTool } from './imageGen.js'
 import { transcribeAudio } from '../spectrum/speech.js'
+import { runFetchTool, runSearchTool } from '../spectrum/search.js'
 import { isChatModel, useSettings } from '../settings.js'
 import { pickSubagentFiles, runSubagent } from './subagent.js'
 import type { FileAttachment } from './types.js'
-import { runWebFetch } from './webFetch.js'
-import { searchToolResult } from './webSearch.js'
 
 /** 本轮允许执行的工具：原生函数工具与文本协议共用同一套判断 */
 export type ToolAllow = {
@@ -103,15 +102,15 @@ export const runToolCall = async (
   const { apiKey, model, signal, allow } = runtime
   if (name === 'web_search' && allow.search) {
     return {
-      content: await searchToolResult(input, {
-        apiKey,
+      content: await runSearchTool(String(input.query ?? ''), {
+        fallbackKey: apiKey,
         signal,
         onUsage: runtime.onUsage,
       }),
     }
   }
   if (name === 'webfetch' && allow.fetch) {
-    return { content: await runWebFetch(String(input.url ?? ''), signal) }
+    return { content: await runFetchTool(String(input.url ?? ''), signal) }
   }
   // read 按附件类型分派：图片进上下文、音频走 ASR 转写、文本给正文；视频暂不支持
   if ((name === 'read' || name === 'read_image') && allow.reads) {

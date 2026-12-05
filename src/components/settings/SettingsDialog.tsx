@@ -68,14 +68,28 @@ import {
 } from '../../services/sync/audit.js'
 import { syncConfig } from '../../services/sync/index.js'
 import {
+  SPEECH_PRESETS,
   addSpeech,
+  findSpeechPreset,
   readSpeechKey,
   removeSpeech,
   setActiveSpeech,
   updateSpeech,
   useSpeech,
   writeSpeechKey,
+  type SpeechKind,
 } from '../../services/spectrum/speech.js'
+import {
+  SEARCH_PRESETS,
+  addSearchProvider,
+  findSearchPreset,
+  readSearchKey,
+  removeSearch,
+  setActiveSearch,
+  updateSearch,
+  useSearch,
+  writeSearchKey,
+} from '../../services/spectrum/search.js'
 import { setSpectrumEnabled } from '../../services/settings.js'
 import { regionCodes, getRegionName, provinces } from '../../services/location.js'
 import {
@@ -1551,7 +1565,7 @@ const SpectrumField = ({
 }
 
 /** 模型谱的二级页：模型（提供商源 + 模型）/ 语音 / 辅助模型 */
-const SPECTRUM_TABS = ['models', 'speech', 'aux'] as const
+const SPECTRUM_TABS = ['models', 'search', 'speech', 'aux'] as const
 type SpectrumTab = (typeof SPECTRUM_TABS)[number]
 
 /** 模型谱接管子代理后的设置集：递归深度、存活时间与子代理模型 */
@@ -2795,122 +2809,304 @@ const SpectrumModels = () => {
   )
 }
 
-/** 语音：TTS 与 ASR 各自一条当前使用项，其余条目可编辑或删除 */
+/** 添加搜索源：每行一个来源，已添加的不可再选 */
+const AddSearchDialog = ({ onClose }: { onClose: () => void }) => {
+  const t = useTranslate()
+  const entries = useSearch((state) => state.entries)
+  return (
+    <Modal
+      title={t('settingsSearchAdd')}
+      closable
+      className={styles.spectrumDialog}
+      mainClassName={styles.spectrumDialogMain}
+      onClose={onClose}
+    >
+      <div className={styles.spectrumProviderGrid}>
+        {SEARCH_PRESETS.map((preset) => {
+          const added = entries.some((entry) => entry.id === preset.id)
+          return (
+            <button
+              key={preset.id}
+              type="button"
+              disabled={added}
+              aria-disabled={added}
+              className={styles.spectrumProviderOption}
+              onClick={() => {
+                if (added) {
+                  return
+                }
+                addSearchProvider(preset.id, '')
+                onClose()
+              }}
+            >
+              <ProviderIcon presetId={preset.id} fallback={t(preset.nameKey)} />
+              <span className={styles.spectrumProviderOptionText}>
+                <span className={styles.spectrumProviderOptionName}>{t(preset.nameKey)}</span>
+                <span className={styles.spectrumProviderOptionMeta}>
+                  {added ? t('settingsProviderAdded') : t(preset.hintKey)}
+                </span>
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </Modal>
+  )
+}
+
+/** 搜索源：当前来源负责检索与读取，其余来源可切换或删除 */
+const SpectrumSearch = () => {
+  const t = useTranslate()
+  const entries = useSearch((state) => state.entries)
+  const activeId = useSearch((state) => state.activeId)
+  const [dialog, setDialog] = useState(false)
+  return (
+    <>
+      <SettingCell
+        label={t('settingsSearch')}
+        description={t('settingsSearchDescription')}
+        status={null}
+        action={
+          <Button
+            variant="outlined"
+            size="m"
+            className={styles.cellButton}
+            onClick={() => setDialog(true)}
+          >
+            {t('settingsSearchAdd')}
+          </Button>
+        }
+      />
+      {entries.map((entry) => {
+        const preset = findSearchPreset(entry.provider)
+        return (
+          <div key={entry.id} className={styles.spectrumCard}>
+            <SettingCell
+              label={entry.name}
+              description={preset ? t(preset.hintKey) : undefined}
+              status={null}
+              action={
+                <div className={styles.limitControl}>
+                  <Button
+                    variant="outlined"
+                    size="m"
+                    className={styles.cellButton}
+                    disabled={activeId === entry.id}
+                    onClick={() => setActiveSearch(entry.id)}
+                  >
+                    {activeId === entry.id
+                      ? t('settingsSpectrumActive')
+                      : t('settingsSpectrumSetActive')}
+                  </Button>
+                  <Button
+                    variant="dangerOutlined"
+                    size="m"
+                    className={styles.cellButton}
+                    onClick={() => removeSearch(entry.id)}
+                  >
+                    {t('settingsSpectrumSpeechRemove')}
+                  </Button>
+                </div>
+              }
+            />
+            {preset?.needsKey ? (
+              <SpectrumField
+                label={t('settingsSearchKey')}
+                value={readSearchKey(entry.id)}
+                secret
+                onCommit={(value) => writeSearchKey(entry.id, value)}
+              />
+            ) : null}
+            {entry.provider === 'searxng' ? (
+              <SpectrumField
+                label={t('settingsSearchBaseUrl')}
+                value={entry.baseUrl}
+                placeholder="https://searx.example.com"
+                onCommit={(value) => updateSearch(entry.id, { baseUrl: value })}
+              />
+            ) : null}
+          </div>
+        )
+      })}
+      {dialog ? <AddSearchDialog onClose={() => setDialog(false)} /> : null}
+    </>
+  )
+}
+
+/** 添加语音服务商：TTS 与 ASR 各自一份列表，同一服务商只允许一条 */
+const AddSpeechDialog = ({ kind, onClose }: { kind: SpeechKind; onClose: () => void }) => {
+  const t = useTranslate()
+  const entries = useSpeech((state) => state.entries)
+  const presets = SPEECH_PRESETS.filter((item) => item.kind === kind)
+  return (
+    <Modal
+      title={kind === 'tts' ? t('settingsSpeechAddTts') : t('settingsSpeechAddAsr')}
+      closable
+      className={styles.spectrumDialog}
+      mainClassName={styles.spectrumDialogMain}
+      onClose={onClose}
+    >
+      <div className={styles.spectrumProviderGrid}>
+        {presets.map((preset) => {
+          const added = entries.some(
+            (entry) =>
+              entry.kind === kind &&
+              (entry.presetId
+                ? entry.presetId === preset.id
+                : entry.protocol === preset.protocol && preset.id !== 'custom')
+          )
+          return (
+            <button
+              key={preset.id}
+              type="button"
+              disabled={added}
+              aria-disabled={added}
+              className={styles.spectrumProviderOption}
+              onClick={() => {
+                if (added) {
+                  return
+                }
+                addSpeech({ kind, presetId: preset.id })
+                onClose()
+              }}
+            >
+              <ProviderIcon presetId={preset.id} fallback={t(preset.nameKey)} />
+              <span className={styles.spectrumProviderOptionText}>
+                <span className={styles.spectrumProviderOptionName}>{t(preset.nameKey)}</span>
+                <span className={styles.spectrumProviderOptionMeta}>
+                  {added
+                    ? t('settingsProviderAdded')
+                    : preset.id === 'deepseek'
+                      ? 'DeepSeek'
+                      : t('settingsSpectrumSpeechOpenai')}
+                </span>
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </Modal>
+  )
+}
+
+/** 语音：TTS 与 ASR 分成两块，各自一条当前使用项 */
 const SpectrumSpeech = () => {
   const t = useTranslate()
   const entries = useSpeech((state) => state.entries)
   const activeTtsId = useSpeech((state) => state.activeTtsId)
   const activeAsrId = useSpeech((state) => state.activeAsrId)
+  const [adding, setAdding] = useState<SpeechKind | null>(null)
   return (
     <>
-      <SettingCell
-        label={t('settingsSpectrumSpeech')}
-        description={t('settingsSpectrumSpeechDescription')}
-        status={null}
-        action={
-          <div className={styles.limitControl}>
-            <Button
-              variant="outlined"
-              size="m"
-              className={styles.cellButton}
-              onClick={() => addSpeech({ kind: 'tts' })}
-            >
-              {t('settingsSpectrumAddTts')}
-            </Button>
-            <Button
-              variant="outlined"
-              size="m"
-              className={styles.cellButton}
-              onClick={() => addSpeech({ kind: 'asr' })}
-            >
-              {t('settingsSpectrumAddAsr')}
-            </Button>
-          </div>
-        }
-      />
-      {entries.map((entry) => (
-        <div key={entry.id} className={styles.spectrumCard}>
-          <SettingCell
-            label={entry.name}
-            description={`${entry.kind === 'tts' ? 'TTS' : 'ASR'} · ${entry.protocol}`}
-            status={null}
-            action={
-              <div className={styles.limitControl}>
+      {(['tts', 'asr'] as const).map((kind) => {
+        const activeId = kind === 'tts' ? activeTtsId : activeAsrId
+        const kindEntries = entries.filter((entry) => entry.kind === kind)
+        return (
+          <div key={kind} className={styles.spectrumCard}>
+            <SettingCell
+              label={kind === 'tts' ? t('settingsSpeechTts') : t('settingsSpeechAsr')}
+              description={
+                kind === 'tts'
+                  ? t('settingsSpeechTtsDescription')
+                  : t('settingsSpeechAsrDescription')
+              }
+              status={null}
+              action={
                 <Button
                   variant="outlined"
                   size="m"
                   className={styles.cellButton}
-                  disabled={
-                    entry.kind === 'tts' ? activeTtsId === entry.id : activeAsrId === entry.id
-                  }
-                  onClick={() => setActiveSpeech(entry.id)}
+                  onClick={() => setAdding(kind)}
                 >
-                  {(entry.kind === 'tts' ? activeTtsId : activeAsrId) === entry.id
-                    ? t('settingsSpectrumActive')
-                    : t('settingsSpectrumSetActive')}
+                  {t('settingsSpeechAdd')}
                 </Button>
-                <Button
-                  variant="dangerOutlined"
-                  size="m"
-                  className={styles.cellButton}
-                  onClick={() => removeSpeech(entry.id)}
-                >
-                  {t('settingsSpectrumSpeechRemove')}
-                </Button>
-              </div>
-            }
-          />
-          <div className={styles.spectrumFormGrid}>
-            <label className={styles.spectrumFormRow}>
-              <span className={styles.spectrumStackLabel}>
-                {t('settingsSpectrumSpeechProtocol')}
-              </span>
-              <Select
-                ariaLabel={t('settingsSpectrumSpeechProtocol')}
-                value={entry.protocol}
-                options={[
-                  { value: 'deepseek', label: 'DeepSeek' },
-                  { value: 'openai', label: t('settingsSpectrumSpeechOpenai') },
-                ]}
-                onChange={(protocol) =>
-                  updateSpeech(entry.id, {
-                    protocol: protocol === 'deepseek' ? 'deepseek' : 'openai',
-                  })
-                }
-              />
-            </label>
-            <label className={styles.spectrumFormRow}>
-              <span className={styles.spectrumStackLabel}>{t('settingsSpectrumSpeechModel')}</span>
-              <input
-                className={styles.spectrumField}
-                value={entry.model}
-                placeholder={entry.kind === 'tts' ? 'tts-1' : 'whisper-1'}
-                onChange={(event) => updateSpeech(entry.id, { model: event.target.value })}
-              />
-            </label>
-          </div>
-          <SpectrumField
-            label={t('settingsSpectrumSpeechBaseUrl')}
-            value={entry.baseUrl}
-            placeholder="https://api.openai.com/v1"
-            onCommit={(value) => updateSpeech(entry.id, { baseUrl: value })}
-          />
-          {entry.kind === 'tts' ? (
-            <SpectrumField
-              label={t('settingsSpectrumSpeechVoice')}
-              value={entry.voice}
-              placeholder="alloy"
-              onCommit={(value) => updateSpeech(entry.id, { voice: value })}
+              }
             />
-          ) : null}
-          <SpectrumField
-            label={t('settingsSpectrumSpeechKey')}
-            value={readSpeechKey(entry.id)}
-            secret
-            onCommit={(value) => writeSpeechKey(entry.id, value)}
-          />
-        </div>
-      ))}
+            {kindEntries.map((entry) => {
+              const preset = entry.presetId ? findSpeechPreset(kind, entry.presetId) : undefined
+              return (
+                <div key={entry.id} className={styles.spectrumCard}>
+                  <SettingCell
+                    label={entry.name}
+                    description={
+                      preset
+                        ? t(preset.nameKey)
+                        : entry.protocol === 'deepseek'
+                          ? 'DeepSeek'
+                          : t('settingsSpectrumSpeechOpenai')
+                    }
+                    status={null}
+                    action={
+                      <div className={styles.limitControl}>
+                        <Button
+                          variant="outlined"
+                          size="m"
+                          className={styles.cellButton}
+                          disabled={activeId === entry.id}
+                          onClick={() => setActiveSpeech(entry.id)}
+                        >
+                          {activeId === entry.id
+                            ? t('settingsSpectrumActive')
+                            : t('settingsSpectrumSetActive')}
+                        </Button>
+                        <Button
+                          variant="dangerOutlined"
+                          size="m"
+                          className={styles.cellButton}
+                          onClick={() => removeSpeech(entry.id)}
+                        >
+                          {t('settingsSpectrumSpeechRemove')}
+                        </Button>
+                      </div>
+                    }
+                  />
+                  <div className={styles.spectrumFormGrid}>
+                    <label className={styles.spectrumFormRow}>
+                      <span className={styles.spectrumStackLabel}>
+                        {t('settingsSpectrumSpeechModel')}
+                      </span>
+                      <input
+                        className={styles.spectrumField}
+                        value={entry.model}
+                        placeholder={entry.kind === 'tts' ? 'tts-1' : 'whisper-1'}
+                        onChange={(event) => updateSpeech(entry.id, { model: event.target.value })}
+                      />
+                    </label>
+                    {entry.kind === 'tts' ? (
+                      <label className={styles.spectrumFormRow}>
+                        <span className={styles.spectrumStackLabel}>
+                          {t('settingsSpectrumSpeechVoice')}
+                        </span>
+                        <input
+                          className={styles.spectrumField}
+                          value={entry.voice}
+                          placeholder="alloy"
+                          onChange={(event) =>
+                            updateSpeech(entry.id, { voice: event.target.value })
+                          }
+                        />
+                      </label>
+                    ) : null}
+                  </div>
+                  <SpectrumField
+                    label={t('settingsSpectrumSpeechBaseUrl')}
+                    value={entry.baseUrl}
+                    placeholder="https://api.openai.com/v1"
+                    onCommit={(value) => updateSpeech(entry.id, { baseUrl: value })}
+                  />
+                  <SpectrumField
+                    label={t('settingsSpectrumSpeechKey')}
+                    value={readSpeechKey(entry.id)}
+                    secret
+                    onCommit={(value) => writeSpeechKey(entry.id, value)}
+                  />
+                </div>
+              )
+            })}
+          </div>
+        )
+      })}
+      {adding ? <AddSpeechDialog kind={adding} onClose={() => setAdding(null)} /> : null}
     </>
   )
 }
@@ -2952,6 +3148,7 @@ const SpectrumSettings = () => {
   const [tab, setTab] = useState<SpectrumTab>('models')
   const labels: Record<SpectrumTab, string> = {
     models: t('settingsSpectrumTabModels'),
+    search: t('settingsSpectrumTabSearch'),
     speech: t('settingsSpectrumTabSpeech'),
     aux: t('settingsSpectrumTabAux'),
   }
@@ -2973,6 +3170,8 @@ const SpectrumSettings = () => {
       </div>
       {tab === 'models' ? (
         <SpectrumModels />
+      ) : tab === 'search' ? (
+        <SpectrumSearch />
       ) : tab === 'speech' ? (
         <SpectrumSpeech />
       ) : (

@@ -7,6 +7,7 @@ import {
   type SearchMode,
 } from '../settings.js'
 import { activeModel, useSpectrum } from '../spectrum/store.js'
+import { activeSearch, searchCanQuery } from '../spectrum/search.js'
 import type { ModelPricing, Protocol, ProviderConfig } from '../spectrum/types.js'
 import { FILE_TOOLS, subagentTool } from './fileTools.js'
 import { EDIT_TOOL, IMAGE_TOOL, READ_TOOL, imageGenReady } from './imageGen.js'
@@ -201,11 +202,20 @@ export const planReply = ({
   const supportsTools = native
   const searchMode = resolveSearchMode(settings)
   const searchEnabled = searchMode !== 'off'
-  // 检索接口只对 DeepSeek 原生模型可用；其他协议降级为读取已知链接
-  const webFetch = !native && searchEnabled
+  // 搜索源：配置后按它执行；未配置时只有原生模型自带检索，其余模型只能读已知链接
+  const searchSource = settings.spectrumEnabled ? activeSearch() : null
+  const keywordSearch = searchSource ? searchCanQuery() : native
+  // 原生模型加 DeepSeek 源（或未配置）走服务端检索，其余情况交给客户端工具
+  const serverSearch =
+    native && searchEnabled && (!searchSource || searchSource.entry.provider === 'deepseek')
   // 标准 / 严格：搜索做成客户端函数工具，思考模式走原生工具、关闭思考走文本协议
-  const clientSearch = native ? searchMode === 'standard' || searchMode === 'strict' : false
+  const clientSearch =
+    keywordSearch &&
+    searchEnabled &&
+    (native ? searchMode === 'standard' || searchMode === 'strict' || !serverSearch : true)
   const searchViaText = clientSearch && !thinking
+  // 读取已知链接：配置了搜索源，或非原生模型没有检索接口时的兜底
+  const webFetch = searchEnabled && (searchSource !== null || !native)
 
   // 文本附件用 read_file / grep 读取，任何协议都成立
   const files = !fineReadingFailed && settings.fineReadingEnabled && toolFiles.length > 0
@@ -249,19 +259,20 @@ export const planReply = ({
     subagents ||
     ((images || edits || reads) && thinking) ||
     (clientSearch && thinking)
-  const searchPrompt = !native
-    ? searchMode === 'strict'
-      ? FETCH_STRICT_PROMPT
-      : searchEnabled
-        ? FETCH_PROMPT
-        : ''
-    : searchMode === 'strict'
-      ? SEARCH_STRICT_PROMPT
-      : searchMode === 'standard'
-        ? SEARCH_STANDARD_PROMPT
-        : !searchEnabled && clientToolsInThinking
-          ? SEARCH_SUPPRESSED_PROMPT
+  const searchPrompt =
+    !native && !keywordSearch
+      ? searchMode === 'strict'
+        ? FETCH_STRICT_PROMPT
+        : searchEnabled
+          ? FETCH_PROMPT
           : ''
+      : searchMode === 'strict'
+        ? SEARCH_STRICT_PROMPT
+        : searchMode === 'standard'
+          ? SEARCH_STANDARD_PROMPT
+          : !searchEnabled && clientToolsInThinking
+            ? SEARCH_SUPPRESSED_PROMPT
+            : ''
   // 自定义提示词追加在默认提示词之后，不受模型参数总开关影响
   const customPrompt = customPromptSuffix()
   const baseSystem = customPrompt ? `${SYSTEM_PROMPT}\n\n${customPrompt}` : SYSTEM_PROMPT
@@ -280,7 +291,7 @@ export const planReply = ({
   const system = [baseSystem, protocol, searchPrompt].filter(Boolean).join('\n\n')
   const tools = supportsTools
     ? declaredTools(
-        searchEnabled,
+        serverSearch,
         clientSearch && thinking,
         files && thinking,
         subagents,

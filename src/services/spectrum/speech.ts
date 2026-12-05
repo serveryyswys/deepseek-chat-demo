@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { translate, type TranslationKey } from '../../i18n/index.js'
 import { API_ORIGIN, request } from '../api/client.js'
 import { synthesize, transcribe, type TtsVoice } from '../api/speech.js'
 import { onSettingsApplied } from '../settings.js'
@@ -9,11 +10,118 @@ export type SpeechProtocol = 'deepseek' | 'openai'
 
 export type SpeechKind = 'tts' | 'asr'
 
+/** 添加语音条目时可选的服务商，同一服务商在 TTS / ASR 各只允许一条 */
+export const SPEECH_PRESET_IDS = ['deepseek', 'openai', 'siliconflow', 'custom'] as const
+export type SpeechPresetId = (typeof SPEECH_PRESET_IDS)[number]
+
+export const isSpeechPresetId = (value: unknown): value is SpeechPresetId =>
+  typeof value === 'string' && (SPEECH_PRESET_IDS as readonly string[]).includes(value)
+
+export type SpeechPreset = {
+  id: SpeechPresetId
+  kind: SpeechKind
+  nameKey: TranslationKey
+  protocol: SpeechProtocol
+  baseUrl: string
+  model: string
+  voice: string
+  /** 是否必须填 API Key */
+  needsKey: boolean
+}
+
+export const SPEECH_PRESETS: SpeechPreset[] = [
+  {
+    id: 'deepseek',
+    kind: 'tts',
+    nameKey: 'settingsSpeechDeepSeekTts',
+    protocol: 'deepseek',
+    baseUrl: API_ORIGIN,
+    model: '',
+    voice: 'stella',
+    needsKey: true,
+  },
+  {
+    id: 'openai',
+    kind: 'tts',
+    nameKey: 'settingsSpeechOpenAiTts',
+    protocol: 'openai',
+    baseUrl: 'https://api.openai.com/v1',
+    model: 'tts-1',
+    voice: 'alloy',
+    needsKey: true,
+  },
+  {
+    id: 'siliconflow',
+    kind: 'tts',
+    nameKey: 'settingsSpeechSiliconFlowTts',
+    protocol: 'openai',
+    baseUrl: 'https://api.siliconflow.cn/v1',
+    model: 'FunAudioLLM/CosyVoice2-0.5B',
+    voice: 'alex',
+    needsKey: true,
+  },
+  {
+    id: 'custom',
+    kind: 'tts',
+    nameKey: 'settingsSpeechCustomTts',
+    protocol: 'openai',
+    baseUrl: '',
+    model: '',
+    voice: 'alloy',
+    needsKey: false,
+  },
+  {
+    id: 'deepseek',
+    kind: 'asr',
+    nameKey: 'settingsSpeechDeepSeekAsr',
+    protocol: 'deepseek',
+    baseUrl: API_ORIGIN,
+    model: '',
+    voice: '',
+    needsKey: true,
+  },
+  {
+    id: 'openai',
+    kind: 'asr',
+    nameKey: 'settingsSpeechOpenAiAsr',
+    protocol: 'openai',
+    baseUrl: 'https://api.openai.com/v1',
+    model: 'whisper-1',
+    voice: '',
+    needsKey: true,
+  },
+  {
+    id: 'siliconflow',
+    kind: 'asr',
+    nameKey: 'settingsSpeechSiliconFlowAsr',
+    protocol: 'openai',
+    baseUrl: 'https://api.siliconflow.cn/v1',
+    model: 'FunAudioLLM/SenseVoiceSmall',
+    voice: '',
+    needsKey: true,
+  },
+  {
+    id: 'custom',
+    kind: 'asr',
+    nameKey: 'settingsSpeechCustomAsr',
+    protocol: 'openai',
+    baseUrl: '',
+    model: '',
+    voice: '',
+    needsKey: false,
+  },
+]
+
+export const findSpeechPreset = (kind: SpeechKind, id: SpeechPresetId): SpeechPreset | undefined =>
+  SPEECH_PRESETS.find((item) => item.kind === kind && item.id === id)
+
 export type SpeechEntry = {
   id: string
   kind: SpeechKind
   name: string
   protocol: SpeechProtocol
+  /** 添加时选的服务商；旧数据可能没有 */
+  presetId?: SpeechPresetId
   /** 对话接口根地址，例如 https://api.openai.com/v1 */
   baseUrl: string
   model: string
@@ -65,7 +173,7 @@ const parseEntry = (value: unknown): SpeechEntry | null => {
   if (!isRecord(value)) {
     return null
   }
-  const { id, kind, name, protocol, baseUrl, model, voice } = value
+  const { id, kind, name, protocol, baseUrl, model, voice, presetId } = value
   if (typeof id !== 'string' || typeof name !== 'string') {
     return null
   }
@@ -77,6 +185,7 @@ const parseEntry = (value: unknown): SpeechEntry | null => {
     kind,
     name,
     protocol: protocol === 'deepseek' ? 'deepseek' : 'openai',
+    ...(typeof presetId === 'string' && isSpeechPresetId(presetId) ? { presetId } : {}),
     baseUrl: typeof baseUrl === 'string' ? baseUrl : '',
     model: typeof model === 'string' ? model : '',
     voice: typeof voice === 'string' ? voice : kind === 'tts' ? 'alloy' : '',
@@ -144,34 +253,41 @@ export const activeSpeech = (kind: SpeechKind): { entry: SpeechEntry; apiKey: st
 
 export const addSpeech = (input: {
   kind: SpeechKind
-  name?: string
-  protocol?: SpeechProtocol
-  baseUrl?: string
-  model?: string
-  voice?: string
+  presetId: SpeechPresetId
   apiKey?: string
 }): string => {
-  const ids = new Set(useSpeech.getState().entries.map((item) => item.id))
-  let id = `${input.kind}-${input.protocol ?? 'openai'}`
-  let index = 2
-  while (ids.has(id)) {
-    id = `${input.kind}-${input.protocol ?? 'openai'}-${index}`
-    index += 1
+  const preset = findSpeechPreset(input.kind, input.presetId)
+  if (!preset) {
+    return ''
   }
+  const state = useSpeech.getState()
+  // 同一服务商在同一个类型下只允许一条；旧条目没有 presetId 时按协议判断
+  const exists = state.entries.some(
+    (item) =>
+      item.kind === input.kind &&
+      (item.presetId
+        ? item.presetId === input.presetId
+        : item.protocol === preset.protocol && input.presetId !== 'custom')
+  )
+  if (exists) {
+    return ''
+  }
+  const id = `${input.kind}-${input.presetId}`
   const entry: SpeechEntry = {
     id,
     kind: input.kind,
-    name: input.name ?? (input.kind === 'tts' ? 'TTS' : 'ASR'),
-    protocol: input.protocol ?? 'openai',
-    baseUrl: input.baseUrl ?? '',
-    model: input.model ?? '',
-    voice: input.voice ?? (input.kind === 'tts' ? 'alloy' : ''),
+    name: translate(preset.nameKey),
+    protocol: preset.protocol,
+    presetId: input.presetId,
+    baseUrl: preset.baseUrl,
+    model: preset.model,
+    voice: preset.voice,
   }
-  useSpeech.setState((state) => ({
-    entries: [...state.entries, entry],
+  useSpeech.setState((current) => ({
+    entries: [...current.entries, entry],
     ...(input.kind === 'tts'
-      ? { activeTtsId: state.activeTtsId ?? id }
-      : { activeAsrId: state.activeAsrId ?? id }),
+      ? { activeTtsId: current.activeTtsId ?? id }
+      : { activeAsrId: current.activeAsrId ?? id }),
     seeded: true,
   }))
   if (input.apiKey) {
@@ -222,15 +338,7 @@ export const seedSpeech = (apiKey: string | null): void => {
     return
   }
   for (const kind of ['tts', 'asr'] as const) {
-    addSpeech({
-      kind,
-      name: kind === 'tts' ? 'DeepSeek TTS' : 'DeepSeek ASR',
-      protocol: 'deepseek',
-      baseUrl: API_ORIGIN,
-      model: '',
-      voice: kind === 'tts' ? 'stella' : '',
-      apiKey,
-    })
+    addSpeech({ kind, presetId: 'deepseek', apiKey })
   }
 }
 

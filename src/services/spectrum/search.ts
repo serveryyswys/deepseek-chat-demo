@@ -1,0 +1,450 @@
+import { create } from 'zustand'
+import { translate, type TranslationKey } from '../../i18n/index.js'
+import { request } from '../api/client.js'
+import type { MessageUsage } from '../api/types.js'
+import { runWebFetch } from '../chat/webFetch.js'
+import { searchToolResult } from '../chat/webSearch.js'
+import { onSettingsApplied } from '../settings.js'
+import { noteSettingsChange } from '../sync/settingsSync.js'
+
+/** 搜索源：一个来源只允许添加一次，添加后用它执行检索与读取 */
+export const SEARCH_PROVIDERS = ['local', 'deepseek', 'tavily', 'exa', 'brave', 'searxng'] as const
+export type SearchProvider = (typeof SEARCH_PROVIDERS)[number]
+
+export type SearchPreset = {
+  id: SearchProvider
+  nameKey: TranslationKey
+  hintKey: TranslationKey
+  /** 预置接口地址；自建实例留空由用户填 */
+  baseUrl: string
+  /** 是否需要 API Key */
+  needsKey: boolean
+  /** 是否能按关键词检索；不能时只读取已知链接 */
+  keyword: boolean
+}
+
+export const SEARCH_PRESETS: SearchPreset[] = [
+  {
+    id: 'local',
+    nameKey: 'settingsSearchLocal',
+    hintKey: 'settingsSearchLocalHint',
+    baseUrl: '',
+    needsKey: false,
+    keyword: false,
+  },
+  {
+    id: 'deepseek',
+    nameKey: 'settingsSearchDeepSeek',
+    hintKey: 'settingsSearchDeepSeekHint',
+    baseUrl: '',
+    needsKey: true,
+    keyword: true,
+  },
+  {
+    id: 'tavily',
+    nameKey: 'settingsSearchTavily',
+    hintKey: 'settingsSearchTavilyHint',
+    baseUrl: 'https://api.tavily.com',
+    needsKey: true,
+    keyword: true,
+  },
+  {
+    id: 'exa',
+    nameKey: 'settingsSearchExa',
+    hintKey: 'settingsSearchExaHint',
+    baseUrl: 'https://api.exa.ai',
+    needsKey: true,
+    keyword: true,
+  },
+  {
+    id: 'brave',
+    nameKey: 'settingsSearchBrave',
+    hintKey: 'settingsSearchBraveHint',
+    baseUrl: 'https://api.search.brave.com/res/v1',
+    needsKey: true,
+    keyword: true,
+  },
+  {
+    id: 'searxng',
+    nameKey: 'settingsSearchSearxng',
+    hintKey: 'settingsSearchSearxngHint',
+    baseUrl: '',
+    needsKey: false,
+    keyword: true,
+  },
+]
+
+export const findSearchPreset = (id: SearchProvider): SearchPreset | undefined =>
+  SEARCH_PRESETS.find((item) => item.id === id)
+
+export type SearchEntry = {
+  /** 与来源同 id：同一来源只允许一条 */
+  id: SearchProvider
+  provider: SearchProvider
+  name: string
+  baseUrl: string
+}
+
+const STORE_KEY = 'chat-demo:spectrum-search'
+const KEY_PREFIX = 'chat-demo:spectrum-search-key:'
+
+type SearchState = {
+  entries: SearchEntry[]
+  activeId: string | null
+}
+
+const read = (key: string): string | null => {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+const write = (key: string, value: string | null) => {
+  try {
+    if (value === null) {
+      localStorage.removeItem(key)
+    } else {
+      localStorage.setItem(key, value)
+    }
+  } catch {
+    // 存储不可用时只在内存生效
+  }
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
+
+const isSearchProvider = (value: unknown): value is SearchProvider =>
+  typeof value === 'string' && (SEARCH_PROVIDERS as readonly string[]).includes(value)
+
+const parseEntry = (value: unknown): SearchEntry | null => {
+  if (!isRecord(value) || !isSearchProvider(value.provider)) {
+    return null
+  }
+  const preset = findSearchPreset(value.provider)
+  return {
+    id: value.provider,
+    provider: value.provider,
+    name:
+      typeof value.name === 'string' && value.name ? value.name : (preset?.id ?? value.provider),
+    baseUrl: typeof value.baseUrl === 'string' ? value.baseUrl : (preset?.baseUrl ?? ''),
+  }
+}
+
+const load = (): SearchState => {
+  const raw = read(STORE_KEY)
+  if (!raw) {
+    return { entries: [], activeId: null }
+  }
+  try {
+    const value = JSON.parse(raw) as unknown
+    if (!isRecord(value)) {
+      return { entries: [], activeId: null }
+    }
+    const seen = new Set<string>()
+    const entries = Array.isArray(value.entries)
+      ? value.entries.flatMap((item) => {
+          const parsed = parseEntry(item)
+          if (!parsed || seen.has(parsed.id)) {
+            return []
+          }
+          seen.add(parsed.id)
+          return [parsed]
+        })
+      : []
+    const activeId =
+      typeof value.activeId === 'string' && entries.some((item) => item.id === value.activeId)
+        ? value.activeId
+        : (entries[0]?.id ?? null)
+    return { entries, activeId }
+  } catch {
+    return { entries: [], activeId: null }
+  }
+}
+
+export const useSearch = create<SearchState>(load)
+
+onSettingsApplied(() => useSearch.setState(load()))
+
+const persist = () => {
+  const { entries, activeId } = useSearch.getState()
+  write(STORE_KEY, JSON.stringify({ entries, activeId }))
+  noteSettingsChange()
+}
+
+export const searchKeyName = (id: string): string => `${KEY_PREFIX}${id}`
+
+export const readSearchKey = (id: string): string => read(searchKeyName(id)) ?? ''
+
+export const writeSearchKey = (id: string, apiKey: string): void => {
+  write(searchKeyName(id), apiKey || null)
+}
+
+/** 当前生效的搜索源；没有添加过时返回 null，由调用方决定回退方式 */
+export const activeSearch = (): { entry: SearchEntry; apiKey: string } | null => {
+  const { entries, activeId } = useSearch.getState()
+  const entry = entries.find((item) => item.id === activeId) ?? entries[0]
+  return entry ? { entry, apiKey: readSearchKey(entry.id) } : null
+}
+
+/** 当前搜索源是否能按关键词检索；本地抓取只能读链接 */
+export const searchCanQuery = (): boolean => {
+  const active = activeSearch()
+  if (!active) {
+    return false
+  }
+  return findSearchPreset(active.entry.provider)?.keyword ?? false
+}
+
+export const addSearchProvider = (provider: SearchProvider, apiKey: string): string => {
+  const preset = findSearchPreset(provider)
+  if (!preset || useSearch.getState().entries.some((item) => item.id === provider)) {
+    return ''
+  }
+  const entry: SearchEntry = {
+    id: provider,
+    provider,
+    name: translate(preset.nameKey),
+    baseUrl: preset.baseUrl,
+  }
+  useSearch.setState((state) => ({
+    entries: [...state.entries, entry],
+    activeId: state.activeId ?? entry.id,
+  }))
+  if (apiKey) {
+    writeSearchKey(entry.id, apiKey)
+  }
+  persist()
+  return entry.id
+}
+
+export const updateSearch = (id: string, patch: Partial<Omit<SearchEntry, 'id'>>): void => {
+  useSearch.setState((state) => ({
+    entries: state.entries.map((item) => (item.id === id ? { ...item, ...patch } : item)),
+  }))
+  persist()
+}
+
+export const removeSearch = (id: string): void => {
+  const state = useSearch.getState()
+  const entries = state.entries.filter((item) => item.id !== id)
+  useSearch.setState({
+    entries,
+    activeId: state.activeId === id ? (entries[0]?.id ?? null) : state.activeId,
+  })
+  write(searchKeyName(id), null)
+  persist()
+}
+
+export const setActiveSearch = (id: string): void => {
+  if (!useSearch.getState().entries.some((item) => item.id === id)) {
+    return
+  }
+  useSearch.setState({ activeId: id })
+  persist()
+}
+
+// ---------- 执行 ----------
+
+const MAX_RESULTS = 8
+const MAX_SNIPPET = 300
+const MAX_CHARS = 6000
+
+type SearchHit = { title: string; url: string; snippet: string }
+
+const clip = (value: string, limit = MAX_SNIPPET): string =>
+  value.length > limit ? `${value.slice(0, limit)}…` : value
+
+const formatHits = (hits: SearchHit[]): string =>
+  hits.length === 0
+    ? translate('webSearchToolNoResult')
+    : [
+        translate('webSearchToolIntro', { count: hits.length }),
+        ...hits.map(
+          (hit, index) =>
+            `${index + 1}. ${hit.title}\n${hit.url}\n${clip(hit.snippet.replace(/\s+/g, ' ').trim())}`
+        ),
+      ].join('\n\n')
+
+const hitsOf = (value: unknown): SearchHit[] => {
+  const list = isRecord(value) && Array.isArray(value.results) ? value.results : []
+  return list.flatMap((item) => {
+    if (!isRecord(item) || typeof item.url !== 'string') {
+      return []
+    }
+    const snippet = item.content ?? item.text ?? item.description ?? item.snippet ?? ''
+    return [
+      {
+        title: typeof item.title === 'string' && item.title ? item.title : item.url,
+        url: item.url,
+        snippet: typeof snippet === 'string' ? snippet : '',
+      },
+    ]
+  })
+}
+
+const trimBase = (value: string): string => value.replace(/\/+$/, '')
+
+/** 各来源的关键词检索；本地抓取没有检索接口，返回提示 */
+const providerSearch = async (
+  provider: SearchProvider,
+  entry: SearchEntry,
+  apiKey: string,
+  query: string,
+  signal: AbortSignal
+): Promise<string> => {
+  const keyword = query.trim()
+  if (!keyword) {
+    return translate('webSearchToolEmptyQuery')
+  }
+  const base = trimBase(entry.baseUrl)
+  if (provider === 'tavily') {
+    const response = await request(`${base}/search`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ query: keyword, max_results: MAX_RESULTS }),
+      signal,
+    })
+    return formatHits(hitsOf(await response.json()))
+  }
+  if (provider === 'exa') {
+    const response = await request(`${base}/search`, {
+      method: 'POST',
+      headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        query: keyword,
+        numResults: MAX_RESULTS,
+        contents: { text: { maxCharacters: MAX_SNIPPET } },
+      }),
+      signal,
+    })
+    return formatHits(hitsOf(await response.json()))
+  }
+  if (provider === 'brave') {
+    const response = await request(
+      `${base}/web/search?q=${encodeURIComponent(keyword)}&count=${MAX_RESULTS}`,
+      {
+        method: 'GET',
+        headers: { Accept: 'application/json', 'X-Subscription-Token': apiKey },
+        signal,
+      }
+    )
+    const body = (await response.json()) as unknown
+    const web = isRecord(body) ? body.web : undefined
+    return formatHits(hitsOf(web))
+  }
+  if (provider === 'searxng') {
+    const response = await request(`${base}/search?q=${encodeURIComponent(keyword)}&format=json`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal,
+    })
+    return formatHits(hitsOf(await response.json()))
+  }
+  return translate('webSearchToolLocalNoQuery')
+}
+
+/**
+ * 检索工具的统一入口：按当前搜索源执行，失败不中断回答。
+ * 没有配置搜索源时沿用内置 DeepSeek 检索（只有原生模型会走到这里）。
+ */
+export const runSearchTool = async (
+  query: string,
+  options: {
+    /** 内置 DeepSeek Key，作为 DeepSeek 来源未单独填 Key 时的回退 */
+    fallbackKey: string
+    signal: AbortSignal
+    onUsage?: (usage: MessageUsage) => void
+  }
+): Promise<string> => {
+  const active = activeSearch()
+  if (!active || active.entry.provider === 'deepseek') {
+    return searchToolResult(
+      { query },
+      {
+        apiKey: active?.apiKey || options.fallbackKey,
+        signal: options.signal,
+        onUsage: options.onUsage,
+      }
+    )
+  }
+  try {
+    return await providerSearch(
+      active.entry.provider,
+      active.entry,
+      active.apiKey,
+      query,
+      options.signal
+    )
+  } catch (error) {
+    if (options.signal.aborted) {
+      throw error
+    }
+    return translate('webSearchToolFailed')
+  }
+}
+
+/** Tavily / Exa 自己的正文抓取接口，其余来源走通用正文提取 */
+const providerFetch = async (
+  provider: SearchProvider,
+  entry: SearchEntry,
+  apiKey: string,
+  url: string,
+  signal: AbortSignal
+): Promise<string> => {
+  const base = trimBase(entry.baseUrl)
+  if (provider === 'tavily') {
+    const response = await request(`${base}/extract`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ urls: [url] }),
+      signal,
+    })
+    const body = (await response.json()) as unknown
+    const results = isRecord(body) && Array.isArray(body.results) ? body.results : []
+    const first = results[0]
+    const content = isRecord(first) ? first.raw_content : undefined
+    if (typeof content === 'string' && content.trim()) {
+      return clip(content.trim(), MAX_CHARS)
+    }
+    return '读取失败：页面没有可提取的正文。'
+  }
+  if (provider === 'exa') {
+    const response = await request(`${base}/contents`, {
+      method: 'POST',
+      headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ urls: [url], text: { maxCharacters: MAX_CHARS } }),
+      signal,
+    })
+    const body = (await response.json()) as unknown
+    const results = isRecord(body) && Array.isArray(body.results) ? body.results : []
+    const first = results[0]
+    const content = isRecord(first) ? first.text : undefined
+    if (typeof content === 'string' && content.trim()) {
+      return clip(content.trim(), MAX_CHARS)
+    }
+    return '读取失败：页面没有可提取的正文。'
+  }
+  return runWebFetch(url, signal)
+}
+
+/** 读取网页正文的统一入口：按当前搜索源选择抓取方式，失败返回提示 */
+export const runFetchTool = async (url: string, signal: AbortSignal): Promise<string> => {
+  const active = activeSearch()
+  if (!active || active.entry.provider === 'local' || active.entry.provider === 'deepseek') {
+    return runWebFetch(url, signal)
+  }
+  try {
+    return await providerFetch(active.entry.provider, active.entry, active.apiKey, url, signal)
+  } catch (error) {
+    if (signal.aborted) {
+      throw error
+    }
+    return `读取失败：${error instanceof Error ? error.message : String(error)}`
+  }
+}
