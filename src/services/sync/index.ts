@@ -29,6 +29,7 @@ import {
 } from './merge.js'
 import { getObject, listObjects, putObject, putObjectChunked, type S3Config } from './s3.js'
 import { publishDevice, wipeLocal } from './audit.js'
+import { isSealed, openJson, sealJson } from './seal.js'
 import { runPool } from '../../utils/pool.js'
 import { syncSettings as syncSettingsObject } from './settingsSync.js'
 import {
@@ -191,7 +192,7 @@ const readRemote = async (config: S3Config, reuse?: Remote): Promise<Remote> => 
         continue
       }
       try {
-        const snapshot = parseSnapshot(JSON.parse(await blob.text()))
+        const snapshot = parseSnapshot(await openJson(config, JSON.parse(await blob.text())))
         if (snapshot) {
           legacy.push(...snapshot.sessions)
         }
@@ -554,7 +555,7 @@ const run = async (config: S3Config): Promise<void> => {
         await putObject(
           config,
           `${config.prefix}${DEVICES}${me}/${SESSIONS}${session.id}.json`,
-          encoder.encode(JSON.stringify({ version: 1, session })),
+          encoder.encode(JSON.stringify(await sealJson(config, { version: 1, session }))),
           'application/json'
         )
         pushed += 1
@@ -637,13 +638,23 @@ const run = async (config: S3Config): Promise<void> => {
         )
         if (blob) {
           try {
-            const payload = JSON.parse(await blob.text()) as { session?: unknown }
-            const session = payload.session as Session | undefined
+            const raw = JSON.parse(await blob.text()) as unknown
+            const payload = (await openJson(config, raw)) as { session?: unknown } | null
+            const session = payload?.session as Session | undefined
             if (session?.id) {
               await saveSessions([session])
               saved.add(session.id)
               if (restore) {
                 restored.push(session.id)
+              }
+              // 旧版明文：本机自己写的那份就地换成加密格式
+              if (!restore && item.owner === me && !isSealed(raw)) {
+                await putObject(
+                  config,
+                  `${config.prefix}${DEVICES}${item.owner}/${SESSIONS}${item.id}.json`,
+                  encoder.encode(JSON.stringify(await sealJson(config, { version: 1, session }))),
+                  'application/json'
+                )
               }
             }
           } catch {
