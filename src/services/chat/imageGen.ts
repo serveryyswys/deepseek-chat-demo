@@ -44,18 +44,18 @@ export const IMAGE_TOOL: ClientToolDefinition = {
 
 /** 查看图片：把本机图片上传到 Files API 后随工具结果放进上下文，模型即可识图 */
 export const READ_TOOL: ClientToolDefinition = {
-  name: 'read_image',
+  name: 'read',
   description: [
-    '查看对话里某张图片的实际内容（例如刚生成的图片）。',
-    'image 填图片文件名，或上一轮 Markdown 图片路径里 attachment: 后面的 id。',
-    '调用后图片会进入上下文，下一轮就能描述或继续修改它。',
+    '读取对话里某个附件的内容：图片进上下文、音频先转写成文字、文本按需给出正文。',
+    'file 填附件文件名，或上一轮 Markdown 图片路径里 attachment: 后面的 id。',
+    '图片读入后下一轮就能描述或继续修改；视频读取需要单独配置辅助模型。',
   ].join(''),
   input_schema: {
     type: 'object',
     properties: {
-      image: { type: 'string', description: '图片文件名，或 attachment: 后面的附件 id' },
+      file: { type: 'string', description: '附件文件名，或 attachment: 后面的附件 id' },
     },
-    required: ['image'],
+    required: ['file'],
   },
 }
 

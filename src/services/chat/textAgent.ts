@@ -40,7 +40,7 @@ export const buildToolProtocol = ({
     cursor ? 'cursor' : '',
     images ? 'generate_image' : '',
     edits ? 'edit_image' : '',
-    reads ? 'read_image' : '',
+    reads ? 'read' : '',
   ]
   const calls: string[] = []
   if (search) {
@@ -65,7 +65,7 @@ export const buildToolProtocol = ({
     )
   }
   if (reads) {
-    calls.push('<calltool name="read_image">{"image":"图片文件名或附件 id"}</calltool>')
+    calls.push('<calltool name="read">{"file":"附件名或附件 id"}</calltool>')
   }
   if (edits) {
     calls.push(
@@ -91,7 +91,7 @@ export const buildToolProtocol = ({
       ? 'generate_image 从零生成新图；edit_image 基于对话里已有的图片修改或图生图。两者结果都保存到本机，工具结果里的 Markdown 图片行要原样放进回答，不要改写路径。'
       : '',
     reads
-      ? 'read_image 把对话里的图片放进上下文，之后你就能看到图片内容；想确认刚生成的图或再修改时先调用它。'
+      ? 'read 把对话里的图片放进上下文、把音频转写成文字；想确认刚生成的图或再修改时先调用它。'
       : '',
     cursor
       ? [
@@ -114,7 +114,7 @@ export const buildToolProtocol = ({
     edits
       ? 'edit_image 支持 prompt、images（必填，文件名或上一轮图片路径里的附件 id）、size、count'
       : '',
-    reads ? 'read_image 支持 image（文件名或上一轮图片路径里的附件 id）' : '',
+    reads ? 'read 支持 file（文件名或上一轮图片路径里的附件 id）' : '',
     cursor ? 'cursor 支持 mode、pre、next、anchor、target、replacement' : '',
   ].filter(Boolean)
   return `你有客户端工具：${names.filter(Boolean).join('、')}。
@@ -145,6 +145,7 @@ export type TextToolCall = {
     | 'cursor'
     | 'generate_image'
     | 'edit_image'
+    | 'read'
     | 'read_image'
   input: Record<string, string>
   raw: string
@@ -158,6 +159,7 @@ const TOOL_NAMES = new Set([
   'cursor',
   'generate_image',
   'edit_image',
+  'read',
   'read_image',
 ])
 

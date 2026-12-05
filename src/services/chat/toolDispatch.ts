@@ -1,7 +1,9 @@
 import { translate } from '../../i18n/index.js'
 import type { ChatModel, MessageUsage } from '../api/types.js'
 import { runFileTool } from './fileTools.js'
+import { loadFile } from './db.js'
 import { runImageTool, runReadImageTool } from './imageGen.js'
+import { transcribeAudio } from '../spectrum/speech.js'
 import { pickSubagentFiles, runSubagent } from './subagent.js'
 import type { FileAttachment } from './types.js'
 import { searchToolResult } from './webSearch.js'
@@ -36,6 +38,18 @@ export type ToolOutcome = {
   /** 本轮新生成、需要挂到回答上的附件 */
   files?: FileAttachment[]
 }
+
+const AUDIO_EXT = /\.(mp3|wav|m4a|aac|ogg|opus|flac|webm)$/i
+const VIDEO_EXT = /\.(mp4|mov|mkv|avi|webm|m4v)$/i
+
+const findFile = (files: FileAttachment[], value: string): FileAttachment | undefined =>
+  files.find((file) => file.name === value || file.id === value) ??
+  files.find((file) => file.name.toLowerCase() === value.toLowerCase())
+
+const isAudio = (file: FileAttachment, blob: Blob): boolean =>
+  AUDIO_EXT.test(file.name) || (file.mimeType || blob.type).startsWith('audio/')
+
+const isVideo = (file: FileAttachment): boolean => VIDEO_EXT.test(file.name)
 
 /** 文本协议里的 files 是逗号分隔的字符串，统一成数组 */
 const normalizeFiles = (input: Record<string, unknown>): Record<string, unknown> => {
@@ -75,8 +89,40 @@ export const runToolCall = async (
       }),
     }
   }
-  if (name === 'read_image' && allow.reads) {
-    const result = await runReadImageTool(input, runtime.attached, signal)
+  // read 按附件类型分派：图片进上下文、音频走 ASR 转写、文本给正文、视频要辅助模型
+  if ((name === 'read' || name === 'read_image') && allow.reads) {
+    const target = String(input.file ?? input.image ?? '').trim()
+    const file = findFile(runtime.attached, target)
+    if (!file) {
+      return { content: `读取失败：对话里没有「${target}」这个附件。` }
+    }
+    if (!file.isImage) {
+      const blob = await loadFile(file.id)
+      if (!blob) {
+        return { content: `读取失败：「${file.name}」的原件已不在本机。` }
+      }
+      if (isAudio(file, blob)) {
+        try {
+          const text = await transcribeAudio(blob, apiKey, signal)
+          return { content: `音频「${file.name}」的转写：\n${text}` }
+        } catch (error) {
+          return {
+            content: `音频转写失败：${error instanceof Error ? error.message : String(error)}`,
+          }
+        }
+      }
+      if (isVideo(file)) {
+        return {
+          content: `「${file.name}」是视频：当前只有配置了辅助模型（读视频）后才会读取，暂时无法直接观看。`,
+        }
+      }
+      const text = await blob.text()
+      const body = text.slice(0, 4000)
+      return {
+        content: `文本「${file.name}」的前 ${Math.min(text.length, 4000)} 个字符：\n${body}`,
+      }
+    }
+    const result = await runReadImageTool({ image: target }, runtime.attached, signal)
     return { content: result.content, images: result.images }
   }
   if ((name === 'generate_image' && allow.images) || (name === 'edit_image' && allow.edits)) {

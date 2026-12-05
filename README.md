@@ -70,6 +70,8 @@
 - **TTS / ASR**：语音条目单独添加，每条可选 DeepSeek 原生接口或 OpenAI 兼容的 `audio` 接口，
   分别指定当前使用哪条 TTS 与 ASR；首次开启时按 DeepSeek API Key 自动补上两条 DeepSeek 语音条目。
   OpenAI 兼容的合成按 `response_format: pcm`（24kHz、16-bit、单声道）取流，与播放端参数一致。
+- **read 工具**：`read_image` 已整合为 `read`，按附件类型分派——图片进上下文、音频走 ASR 转写、
+  文本给出正文，视频留待辅助模型读取；旧的 `read_image` 调用仍兼容。
 - **能力位**：`text` / `image` / `audio` / `video` / `tools`。当前版本图片与文件仍只在 DeepSeek 原生协议下
   进入上下文；其他协议的文字、思考与工具调用已打通，辅助模型与子代理接管在后续版本补上。
 

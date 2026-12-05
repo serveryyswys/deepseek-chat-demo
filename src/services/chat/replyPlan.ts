@@ -42,7 +42,7 @@ export type LocalTools = {
   images: boolean
   /** edit_image */
   edits: boolean
-  /** read_image */
+  /** read（图片 / 音频 / 文本） */
   reads: boolean
   /** 思考模式下的 web_search 函数工具 */
   search: boolean

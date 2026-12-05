@@ -58,7 +58,7 @@ export const ToolCallRow = ({
   const matched = files.find((item) => item.id === bare || item.name === bare)
   const imageName = matched?.name ?? (bare ? `…${bare.slice(-8)}` : '…')
   const label =
-    name === 'read_image'
+    name === 'read' || name === 'read_image'
       ? t('toolImageRead', { image: imageName })
       : name === 'generate_image'
         ? t('toolImageGenerate', { prompt: clip(prompt) || '…' })
