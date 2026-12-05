@@ -874,11 +874,16 @@
   flex-wrap: wrap;
   gap: 6px;
   padding: 2px 0 10px;
+  /* 内容滚动时标签页留在顶部，避免回不到上一级 */
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background-color: var(--dsw-alias-bg-layer-2);
 }
 
 .spectrumTab {
   padding: 6px 12px;
-  border: 1px solid var(--dsw-alias-border-l);
+  border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 999px;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
@@ -971,7 +976,7 @@
   gap: 8px;
   min-width: 0;
   padding: 10px;
-  border: 1px solid var(--dsw-alias-border-l);
+  border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 12px;
   background-color: var(--dsw-specific-login-input);
 }
@@ -1049,7 +1054,7 @@
   gap: 10px;
   min-width: 0;
   padding: 12px 14px;
-  border: 1px solid var(--dsw-alias-border-l);
+  border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 12px;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -1269,8 +1274,8 @@
   min-height: 0;
 }
 
-/* 宽版里内容区由左右两栏各自滚动，底部不再留空 */
-.dialogWide .content {
+/* 宽版里只有主从布局由左右两栏各自滚动；其它页仍由内容区整体滚动 */
+.dialogWide .content:has(.spectrumLayout) {
   overflow: hidden;
 }
 

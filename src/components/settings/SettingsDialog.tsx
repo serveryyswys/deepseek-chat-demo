@@ -3190,7 +3190,14 @@ const SpectrumSettings = () => {
             role="tab"
             aria-selected={tab === item}
             className={clsx(styles.spectrumTab, tab === item && styles.spectrumTabActive)}
-            onClick={() => setTab(item)}
+            onClick={(event) => {
+              setTab(item)
+              // 切换后回到内容顶部，避免沿用上一页的滚动位置
+              const panel = event.currentTarget.closest('[role="tabpanel"]')
+              if (panel instanceof HTMLElement) {
+                panel.scrollTop = 0
+              }
+            }}
           >
             {labels[item]}
           </button>
