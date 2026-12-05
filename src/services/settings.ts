@@ -112,6 +112,8 @@ type Settings = {
   syncTurboConcurrency: TurboConcurrency
   /** 恢复模式：同步只下载云端内容并覆盖本地，不上传本机改动 */
   syncRestore: boolean
+  /** 设备管理密钥：踢出其他设备时校验，只存本机（sync-* 不参与设置同步） */
+  syncAdminKey: string
   /** 本机是否参与设置项同步；这是本机开关，本身不参与同步 */
   syncSettings: boolean
   /** 扩展功能：输入框内的模型选择器与推理等级滑条 */
@@ -215,6 +217,7 @@ const KEYS = {
   syncTurbo: 'chat-demo:sync-turbo',
   syncTurboConcurrency: 'chat-demo:sync-turbo-concurrency',
   syncRestore: 'chat-demo:sync-restore',
+  syncAdminKey: 'chat-demo:sync-admin-key',
   syncSettings: 'chat-demo:sync-settings',
   extensionsEnabled: 'chat-demo:extensions-enabled',
   model: 'chat-demo:model',
@@ -393,6 +396,7 @@ const readSettings = (): Settings => ({
     return isTurboConcurrency(value) ? value : 32
   })(),
   syncRestore: read(KEYS.syncRestore) === 'true',
+  syncAdminKey: read(KEYS.syncAdminKey) ?? '',
   syncSettings: read(KEYS.syncSettings) === 'true',
   extensionsEnabled: read(KEYS.extensionsEnabled) === 'true',
   model: initialModel(),
@@ -860,6 +864,11 @@ export const setSyncTurboConcurrency = (value: number) => {
   const next = isTurboConcurrency(value) ? value : 32
   write(KEYS.syncTurboConcurrency, String(next))
   useSettings.setState({ syncTurboConcurrency: next })
+}
+
+export const setSyncAdminKey = (syncAdminKey: string) => {
+  write(KEYS.syncAdminKey, syncAdminKey || null)
+  useSettings.setState({ syncAdminKey })
 }
 
 export const setSyncRestore = (syncRestore: boolean) => {
