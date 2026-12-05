@@ -8,7 +8,7 @@ import {
   IconChevronRightOutline14,
 } from '../base/icons.js'
 import { setEffort, setModel, useSettings } from '../../services/settings.js'
-import { EFFORT_ORDER, effortName, modelName, useAvailableModels } from '../../services/models.js'
+import { EFFORT_ORDER, effortName, modelName, MODEL_ORDER } from '../../services/models.js'
 import { useTranslate } from '../../i18n/index.js'
 import { EffortSlider, effortColor } from './EffortSlider.js'
 import styles from './ModelPicker.module.css'
@@ -27,7 +27,7 @@ export const ModelPicker = () => {
   const thinking = useSettings((state) => state.thinking)
   // 深度思考关闭时推理等级不生效：预览与滑条固定显示 Off，开启后恢复上次选择的档位
   const shownEffort = thinking ? effort : 'off'
-  const models = useAvailableModels()
+  const models = MODEL_ORDER
   const [open, setOpen] = useState(false)
   const [view, setView] = useState<View>('root')
   const { anchorRef, floatingRef, position } = useAnchoredPosition<HTMLSpanElement, HTMLDivElement>(

@@ -298,11 +298,6 @@ export const en = {
   settingsLocaleEnUS: 'English',
   settingsExtensions: 'Model & reasoning level',
   settingsExtensionsDescription: 'Switch models and reasoning effort in the input box',
-  settingsDynamicModels: 'Fetch official models',
-  settingsDynamicModelsDescription:
-    'Fetch the currently available models from the official service',
-  settingsDynamicModelsNoKey: 'Add an API key under Data first',
-  settingsDynamicModelsFailed: 'Fetch failed; using built-in models',
   settingsCotTranslation: 'Reasoning translation',
   settingsCotTranslationDescription:
     'Translate reasoning into the interface language; the text is sent to the selected service',
@@ -426,7 +421,7 @@ export const en = {
     'Sync only downloads from the cloud and overwrites local content; local changes are not uploaded.',
   settingsSyncSettings: 'Sync settings',
   settingsSyncSettingsDescription:
-    'Sync this device’s settings (excluding the chat API Key and sync connection; the image generation key is included) to other devices; turn off to opt out on this device.',
+    'Sync this device’s settings (excluding the sync connection; chat and image generation API keys are included, encrypted before upload) to other devices; turn off to opt out on this device.',
   settingsSyncIntervalUnit: 'min',
   settingsSyncNow: 'Sync now',
   settingsSyncRecover: 'Restore from cloud',

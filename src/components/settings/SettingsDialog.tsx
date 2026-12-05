@@ -35,7 +35,6 @@ import {
   setCotTranslationEnabled,
   setCustomPrompt,
   setCustomPromptEnabled,
-  setDynamicModels,
   setExtensionsEnabled,
   setFineReadingEnabled,
   setMaxSubagentDepth,
@@ -95,7 +94,6 @@ import {
 } from '../../services/settings.js'
 import { recoverFromCloud, syncNow, useSyncStatus } from '../../services/sync/index.js'
 import { isDebugMode } from '../../services/debug.js'
-import { resetModels, useModels } from '../../services/models.js'
 import { useTranslate, type TranslationKey, type TranslationMessage } from '../../i18n/index.js'
 import { Button } from '../base/Button.js'
 import { Modal } from '../base/Modal.js'
@@ -1299,11 +1297,9 @@ const SyncSettings = () => {
  */
 const ExtensionsSettings = () => {
   const t = useTranslate()
-  const apiKey = useSettings((state) => state.apiKey)
   const extensionsEnabled = useSettings((state) => state.extensionsEnabled)
   const modelParamsEnabled = useSettings((state) => state.modelParamsEnabled)
   const syncEnabled = useSettings((state) => state.syncEnabled)
-  const dynamicModels = useSettings((state) => state.dynamicModels)
   const cotTranslationEnabled = useSettings((state) => state.cotTranslationEnabled)
   const cotProvider = useSettings((state) => state.cotProvider)
   const suggestionsEnabled = useSettings((state) => state.suggestionsEnabled)
@@ -1316,23 +1312,6 @@ const ExtensionsSettings = () => {
   const galleryEnabled = useSettings((state) => state.galleryEnabled)
   const betterSearchEnabled = useSettings((state) => state.betterSearchEnabled)
   const searchMode = useSettings((state) => state.searchMode)
-  const modelStatus = useModels((state) => state.status)
-  const refresh = useModels((state) => state.refresh)
-
-  // 没有 API Key 时动态模型不可用：自动关掉并清掉已取到的列表
-  useEffect(() => {
-    if (!apiKey && dynamicModels) {
-      setDynamicModels(false)
-      resetModels()
-    }
-  }, [apiKey, dynamicModels])
-
-  // 打开面板时补一次请求；取到结果或失败后不再重复
-  useEffect(() => {
-    if (dynamicModels && apiKey && modelStatus === 'idle') {
-      void refresh(apiKey)
-    }
-  }, [apiKey, dynamicModels, modelStatus, refresh])
 
   return (
     <>
@@ -1357,32 +1336,6 @@ const ExtensionsSettings = () => {
             checked={modelParamsEnabled}
             label={t('settingsModelParams')}
             onChange={setModelParamsEnabled}
-          />
-        }
-      />
-      <SettingCell
-        label={t('settingsDynamicModels')}
-        description={
-          apiKey
-            ? modelStatus === 'error'
-              ? t('settingsDynamicModelsFailed')
-              : t('settingsDynamicModelsDescription')
-            : t('settingsDynamicModelsNoKey')
-        }
-        status={null}
-        action={
-          <LimitSwitch
-            checked={dynamicModels}
-            label={t('settingsDynamicModels')}
-            disabled={!apiKey}
-            onChange={(next) => {
-              setDynamicModels(next)
-              if (next) {
-                void refresh(apiKey ?? '')
-              } else {
-                resetModels()
-              }
-            }}
           />
         }
       />
@@ -1556,7 +1509,7 @@ const ExtensionsSettings = () => {
 }
 
 /**
- * 图片生成配置：OpenAI 兼容接口，密钥只存本机、不参与设置同步。
+ * 图片生成配置：OpenAI 兼容接口，密钥跟着设置同步，但只以密文上传。
  * 尺寸与张数作为默认值，模型调用时可以在工具参数里覆盖。
  */
 const ImageGenSettings = () => {

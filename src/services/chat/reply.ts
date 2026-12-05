@@ -358,11 +358,30 @@ export const getContextRounds = (history: Message[]): [UserMessage, AssistantMes
   return rounds
 }
 
+/** 工具结果正文与要一起放进上下文的图片 */
+const toResultContent = (
+  result: { content: string; images?: string[] },
+  carried: string[] = []
+): string | (TextBlockParam | FileBlockParam)[] => {
+  const images = result.images?.length ? result.images : carried
+  if (images.length === 0) {
+    return result.content
+  }
+  return [
+    { type: 'text', text: result.content },
+    ...images.map((file_id) => ({
+      type: 'image' as const,
+      source: { type: 'file' as const, file_id },
+    })),
+  ]
+}
+
 /** 工具往返：assistant 的思考、正文与 tool_use 后接 user 的 tool_result */
 export const toToolRoundMessages = (
   reply: AssistantMessage,
   results: { id: string; content: string; images?: string[]; isError?: boolean }[],
-  fromIndex = 0
+  fromIndex = 0,
+  carried: string[] = []
 ): MessageParam[] => {
   const content: AssistantBlockParam[] = []
   for (const block of reply.blocks.slice(fromIndex)) {
@@ -374,22 +393,16 @@ export const toToolRoundMessages = (
       content.push({ type: 'tool_use', id: block.id, name: block.name, input: block.input ?? {} })
     }
   }
+  // 本轮没有新图时，把之前读过的图并进第一条工具结果：后续轮次（例如又去联网检索）仍能看到图片
+  const none = !results.some((result) => result.images?.length)
   return [
     { role: 'assistant', content },
     {
       role: 'user',
-      content: results.map((result) => ({
+      content: results.map((result, index) => ({
         type: 'tool_result' as const,
         tool_use_id: result.id,
-        content: result.images?.length
-          ? [
-              { type: 'text' as const, text: result.content },
-              ...result.images.map((file_id) => ({
-                type: 'image' as const,
-                source: { type: 'file' as const, file_id },
-              })),
-            ]
-          : result.content,
+        content: toResultContent(result, index === 0 && none ? carried : []),
         ...(result.isError ? { is_error: true } : {}),
       })),
     },
@@ -400,7 +413,8 @@ export const toToolRoundMessages = (
 export const toTextRoundMessages = (
   reply: AssistantMessage,
   toolResult: string,
-  images: string[] = []
+  images: string[] = [],
+  carried: string[] = []
 ): MessageParam[] => {
   const assistant = toAssistantParam(reply)
   // 只有工具指令、没有正文时补一句占位，避免发出空 assistant
@@ -410,15 +424,7 @@ export const toTextRoundMessages = (
       : { role: 'assistant', content: [{ type: 'text', text: '（正在读取文件）' }] },
     {
       role: 'user',
-      content: images.length
-        ? [
-            { type: 'text' as const, text: toolResult },
-            ...images.map((file_id) => ({
-              type: 'image' as const,
-              source: { type: 'file' as const, file_id },
-            })),
-          ]
-        : toolResult,
+      content: toResultContent({ content: toolResult, images }, carried),
     },
   ]
 }

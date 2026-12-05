@@ -73,6 +73,8 @@ const FILE_RETRY_BASE_DELAY = 1000
 let effortUnsupported = false
 /** 精细阅读单轮最多执行多少次工具往返，避免模型反复读取不收敛 */
 const MAX_TOOL_ROUNDS = 20
+/** 一条回答里最多随后的工具往返重发几张已读图片 */
+const MAX_CARRIED_IMAGES = 4
 /** 页面在后台时提交流式内容的间隔：后台没有动画帧，逐 token 渲染会在切回时集中补算 */
 const HIDDEN_FLUSH_MS = 100
 
@@ -1176,6 +1178,18 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
   let fineReadingFailed = false
   /** 本轮图片生成落库的附件，挂到回答上随会话同步 */
   const generatedFiles: FileAttachment[] = []
+  /** 本轮 read_image 读进上下文的图片：后续工具往返（例如联网检索）要一起带上，避免丢图 */
+  const readImages: string[] = []
+  const rememberImages = (ids: string[] | undefined) => {
+    for (const id of ids ?? []) {
+      if (readImages.length >= MAX_CARRIED_IMAGES) {
+        return
+      }
+      if (!readImages.includes(id)) {
+        readImages.push(id)
+      }
+    }
+  }
   /** 本轮请求的用量，用于防沉迷计费；重试只取最大的一轮 */
   let billed: MessageUsage | null = null
   /** 工具往返已结束各轮的累计用量 */
@@ -1341,6 +1355,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
               if (outcome.files?.length) {
                 generatedFiles.push(...outcome.files)
               }
+              rememberImages(outcome.images)
               return { id: use.id, content: outcome.content, images: outcome.images }
             })
           )
@@ -1361,7 +1376,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           if (attachedImages.length) {
             persist(sessionId)
           }
-          toolMessages.push(...toToolRoundMessages(reply, results, roundStart))
+          toolMessages.push(...toToolRoundMessages(reply, results, roundStart, readImages))
           billedTotal = sumUsage(billedTotal, billed)
           billed = null
           continue
@@ -1390,7 +1405,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             }
             updateReply(sessionId, reply)
             // 多条指令与多个子代理并行执行，全部返回后一起回传
-            const readImages: string[] = []
+            const roundImages: string[] = []
             const runtime = {
               apiKey: settings.apiKey ?? '',
               model,
@@ -1418,7 +1433,8 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
                 }
                 const outcome = await runToolCall(call.name, call.input, runtime)
                 if (outcome.images?.length) {
-                  readImages.push(...outcome.images)
+                  roundImages.push(...outcome.images)
+                  rememberImages(outcome.images)
                 }
                 if (outcome.files?.length) {
                   generatedFiles.push(...outcome.files)
@@ -1440,6 +1456,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
               ...toTextRoundMessages(
                 { ...reply, blocks: reply.blocks.slice(roundStart) },
                 formatToolResults(results),
+                roundImages,
                 readImages
               )
             )

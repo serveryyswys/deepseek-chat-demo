@@ -98,8 +98,6 @@ type Settings = {
   syncSettings: boolean
   /** 扩展功能：输入框内的模型选择器与推理等级滑条 */
   extensionsEnabled: boolean
-  /** 扩展功能：模型列表改为动态请求 GET /models（需先填 API Key） */
-  dynamicModels: boolean
   model: ChatModel
   effort: EffortLevel
   /** 扩展功能：把展开的思考内容机器翻译为界面语言 */
@@ -185,7 +183,6 @@ const KEYS = {
   syncRestore: 'chat-demo:sync-restore',
   syncSettings: 'chat-demo:sync-settings',
   extensionsEnabled: 'chat-demo:extensions-enabled',
-  dynamicModels: 'chat-demo:dynamic-models',
   model: 'chat-demo:model',
   effort: 'chat-demo:effort',
   cotTranslationEnabled: 'chat-demo:cot-translation-enabled',
@@ -346,7 +343,6 @@ const readSettings = (): Settings => ({
   syncRestore: read(KEYS.syncRestore) === 'true',
   syncSettings: read(KEYS.syncSettings) === 'true',
   extensionsEnabled: read(KEYS.extensionsEnabled) === 'true',
-  dynamicModels: read(KEYS.dynamicModels) === 'true',
   model: initialModel(),
   effort: initialEffort(),
   cotTranslationEnabled: read(KEYS.cotTranslationEnabled) === 'true',
@@ -573,11 +569,6 @@ export const customPromptSuffix = (): string => {
   return settings.customPromptEnabled ? settings.customPrompt.trim() : ''
 }
 
-export const setDynamicModels = (dynamicModels: boolean) => {
-  write(KEYS.dynamicModels, String(dynamicModels))
-  useSettings.setState({ dynamicModels })
-}
-
 export const setModel = (model: ChatModel) => {
   write(KEYS.model, model)
   useSettings.setState({ model })
@@ -756,9 +747,12 @@ export const setSyncSettings = (syncSettings: boolean) => {
   useSettings.setState({ syncSettings })
 }
 
-/** 参与设置同步的项：除对话与图片生成的密钥、本机协同连接 / 传输配置（chat-demo:sync-*）外的全部用户设置 */
+/** 参与同步但上传前加密的项：对话与图片生成的 API Key 只以密文离开本机 */
+export const ENCRYPTED_KEYS: readonly string[] = [KEYS.apiKey, KEYS.imageGenApiKey]
+
+/** 参与设置同步的项：除本机协同连接 / 传输配置（chat-demo:sync-*）外的全部用户设置 */
 export const SYNCED_KEYS: readonly string[] = Object.values(KEYS).filter(
-  (key) => key !== KEYS.apiKey && key !== KEYS.imageGenApiKey && !key.startsWith('chat-demo:sync-')
+  (key) => !key.startsWith('chat-demo:sync-')
 )
 
 /** 当前参与同步的设置原始值（localStorage 里的字符串） */
@@ -775,7 +769,7 @@ export const syncedSettings = (): Record<string, string> => {
 
 /**
  * 应用其他设备的设置：先写回 localStorage，再按同一套读取规则重建状态。
- * 只接受参与同步的键，API Key 与协同连接信息不会被覆盖。
+ * 只接受参与同步的键；密钥项在调用前已经解密，这里收到的都是明文。
  */
 export const applySyncedSettings = (values: Record<string, string>): void => {
   const allowed = new Set(SYNCED_KEYS)

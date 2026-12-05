@@ -1,4 +1,5 @@
-import { applySyncedSettings, syncedSettings, useSettings } from '../settings.js'
+import { applySyncedSettings, ENCRYPTED_KEYS, syncedSettings, useSettings } from '../settings.js'
+import { decryptValue, encryptValue } from './crypto.js'
 import { getObject, putObject, type S3Config } from './s3.js'
 
 /** 设置快照对象：云端只有一份，按 updatedAt 取新 */
@@ -46,6 +47,48 @@ const writeMeta = (updatedAt: number, values: Record<string, string>) => {
   } catch {
     // 存储不可用时只影响下一次比较，不影响同步本身
   }
+}
+
+/**
+ * 敏感的设置项（对话 / 图片生成的 API Key）上传前加密。
+ * 解不开的值（换了存储凭据）直接丢掉，保留本机原值，不影响其他设置。
+ */
+const encode = async (
+  config: S3Config,
+  values: Record<string, string>
+): Promise<Record<string, string>> => {
+  const encoded: Record<string, string> = { ...values }
+  for (const key of ENCRYPTED_KEYS) {
+    const plain = encoded[key]
+    if (typeof plain === 'string' && plain !== '') {
+      encoded[key] = await encryptValue(config, plain)
+    }
+  }
+  return encoded
+}
+
+const decode = async (
+  config: S3Config,
+  values: Record<string, string>
+): Promise<Record<string, string>> => {
+  const dropped = new Set<string>()
+  const decoded: Record<string, string> = { ...values }
+  for (const key of ENCRYPTED_KEYS) {
+    const value = decoded[key]
+    if (typeof value !== 'string') {
+      continue
+    }
+    const plain = await decryptValue(config, value)
+    if (plain === null) {
+      dropped.add(key)
+    } else {
+      decoded[key] = plain
+    }
+  }
+  if (dropped.size === 0) {
+    return decoded
+  }
+  return Object.fromEntries(Object.entries(decoded).filter(([key]) => !dropped.has(key)))
 }
 
 /** 键序无关的内容指纹，用来判断两份设置是否真的不同 */
@@ -126,52 +169,55 @@ export const syncSettings = async (
       remote = null
     }
   }
+  // 云端的密钥项是密文，比较与应用都用解密后的明文
+  const remoteValues = remote ? await decode(config, remote.values) : null
   if (restore) {
-    if (!remote) {
+    if (!remote || !remoteValues) {
       return
     }
-    if (fingerprint(remote.values) !== fingerprint(syncedSettings())) {
+    if (fingerprint(remoteValues) !== fingerprint(syncedSettings())) {
       applying = true
       try {
-        applySyncedSettings(remote.values)
+        applySyncedSettings(remoteValues)
       } finally {
         applying = false
       }
     }
-    writeMeta(remote.updatedAt, remote.values)
+    writeMeta(remote.updatedAt, remoteValues)
     return
   }
   const meta = readMeta() ?? { updatedAt: 0, values: syncedSettings() }
-  if (remote && remote.updatedAt > meta.updatedAt) {
+  if (remote && remoteValues && remote.updatedAt > meta.updatedAt) {
     applying = true
     try {
-      applySyncedSettings(remote.values)
+      applySyncedSettings(remoteValues)
     } finally {
       applying = false
     }
-    writeMeta(remote.updatedAt, remote.values)
+    writeMeta(remote.updatedAt, remoteValues)
     return
   }
-  if (remote && remote.updatedAt === meta.updatedAt) {
+  if (remote && remoteValues && remote.updatedAt === meta.updatedAt) {
     // 同一时间点但内容不同（时钟相同或对象被改过）：以云端为准，两边最终一致
-    if (fingerprint(remote.values) !== fingerprint(meta.values)) {
+    if (fingerprint(remoteValues) !== fingerprint(meta.values)) {
       applying = true
       try {
-        applySyncedSettings(remote.values)
+        applySyncedSettings(remoteValues)
       } finally {
         applying = false
       }
-      writeMeta(remote.updatedAt, remote.values)
+      writeMeta(remote.updatedAt, remoteValues)
     }
     return
   }
   const updatedAt = meta.updatedAt || Date.now()
   const values = syncedSettings()
   writeMeta(updatedAt, values)
+  const payload = await encode(config, values)
   await putObject(
     config,
     key,
-    encoder.encode(JSON.stringify({ version: 1, deviceId, updatedAt, values })),
+    encoder.encode(JSON.stringify({ version: 1, deviceId, updatedAt, values: payload })),
     'application/json'
   )
 }
