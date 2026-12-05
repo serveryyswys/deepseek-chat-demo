@@ -354,7 +354,8 @@ export const zh = {
   settingsSpectrumAuxImage: '读图',
   settingsSpectrumAuxAudio: '听音频',
   settingsSpectrumAux: '辅助模型',
-  settingsSpectrumAuxDescription: '按任务指定用哪条模型：读图、听音频，不指定则用当前模型；文本由模型用工具自己读',
+  settingsSpectrumAuxDescription:
+    '按任务指定用哪条模型：读图、听音频，不指定则用当前模型；文本由模型用工具自己读',
   settingsSpectrumAuxNone: '不指定',
   settingsSpectrumSpeech: 'TTS / ASR',
   settingsSpectrumSpeechDescription:
@@ -429,6 +430,7 @@ export const zh = {
   settingsSpectrumAdvanced: '高级设置',
   settingsSpectrumAdvancedHide: '收起高级设置',
   settingsSpectrumMaxOutputBadge: '输出 {tokens}',
+  settingsSpectrumDefaultsHint: '未收录的模型默认按 8K 上下文、不启用思考，可按需修改',
   settingsExtensions: '模型与推理等级',
   settingsExtensionsDescription: '在输入框切换模型与推理强度',
   settingsCotTranslation: '思考过程翻译',

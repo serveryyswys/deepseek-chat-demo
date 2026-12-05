@@ -459,6 +459,8 @@ export const en = {
   settingsSpectrumAdvanced: 'Advanced',
   settingsSpectrumAdvancedHide: 'Hide advanced',
   settingsSpectrumMaxOutputBadge: 'Output {tokens}',
+  settingsSpectrumDefaultsHint:
+    'Unknown models default to an 8K context and no thinking; adjust as needed',
   settingsExtensions: 'Model & reasoning level',
   settingsExtensionsDescription: 'Switch models and reasoning effort in the input box',
   settingsCotTranslation: 'Reasoning translation',

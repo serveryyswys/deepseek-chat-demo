@@ -17,9 +17,9 @@ import {
 const STORE_KEY = 'chat-demo:spectrum'
 const KEY_PREFIX = 'chat-demo:spectrum-key:'
 
-/** 未知上下文按 8K 处理，未知的思考能力按 3 级 */
+/** 拿不到上下文的一律按 8K；思考等级未知时默认不启用，用户可逐条改 */
 export const FALLBACK_CONTEXT = 8192
-export const DEFAULT_THINKING: ThinkingLevel = 3
+export const DEFAULT_THINKING: ThinkingLevel = 0
 
 /** 辅助模型：按任务类型指定用哪条模型，空表示不指定 */
 export type AuxRole = 'image' | 'audio'
@@ -157,7 +157,10 @@ const parseModel = (value: unknown, provider?: ProviderConfig): ModelConfig | nu
           ['text', 'image', 'audio', 'tools'].includes(String(item))
         ) as Capability[])
       : ['text'],
-    contextSize: Number.isFinite(Number(contextSize)) ? Math.max(0, Number(contextSize)) : 0,
+    contextSize:
+      Number.isFinite(Number(contextSize)) && Number(contextSize) > 0
+        ? Math.round(Number(contextSize))
+        : FALLBACK_CONTEXT,
     maxOutput: Number.isFinite(Number(value.maxOutput)) ? Math.max(0, Number(value.maxOutput)) : 0,
     maxThinking: (tier >= 1 && tier <= 3 ? Math.round(tier) : tier === 0 ? 0 : DEFAULT_THINKING) as
       | 0
@@ -330,9 +333,11 @@ const presetKeyOf = (presetId: string | undefined): string =>
 const catalogOf = (providerId: string, modelId: string) => {
   const provider = useSpectrum.getState().providers.find((item) => item.id === providerId)
   const presetId = presetKeyOf(provider?.presetId)
-  return CATALOG.find(
-    (item) =>
-      item.modelId === modelId && (item.presetId === presetId || item.presetId === providerId)
+  return (
+    CATALOG.find(
+      (item) =>
+        item.modelId === modelId && (item.presetId === presetId || item.presetId === providerId)
+    ) ?? CATALOG.find((item) => item.modelId === modelId)
   )
 }
 
@@ -349,7 +354,7 @@ export const addModel = (providerId: string, modelId: string, name?: string): st
     name: name?.trim() || found?.name || modelId,
     enabled: true,
     capabilities: found?.capabilities ?? ['text', 'tools'],
-    contextSize: found?.contextSize ?? 0,
+    contextSize: found && found.contextSize > 0 ? found.contextSize : FALLBACK_CONTEXT,
     maxOutput: found?.maxOutput ?? 0,
     maxThinking: found?.maxThinking ?? DEFAULT_THINKING,
     params: {},

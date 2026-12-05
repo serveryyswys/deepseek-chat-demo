@@ -28,6 +28,7 @@ import { useIsMobile } from '../../app/viewport.js'
 import { useChatStore } from '../../services/chat/store.js'
 import {
   DEFAULT_THINKING,
+  FALLBACK_CONTEXT,
   addModel,
   addProvider,
   readProviderKey,
@@ -1843,7 +1844,7 @@ const SpectrumModelEditor = ({
           modelId: '',
           capabilities: ['text', 'tools'],
           maxThinking: DEFAULT_THINKING,
-          contextSize: 0,
+          contextSize: FALLBACK_CONTEXT,
           maxOutput: 0,
           paramsText: '',
           native: provider.presetId === 'deepseek' && provider.protocol === 'anthropic',
@@ -1890,7 +1891,7 @@ const SpectrumModelEditor = ({
       name: draft.name.trim() || modelId,
       capabilities: draft.capabilities,
       maxThinking: draft.maxThinking,
-      contextSize: Math.max(0, Math.round(draft.contextSize)),
+      contextSize: draft.contextSize > 0 ? Math.round(draft.contextSize) : FALLBACK_CONTEXT,
       maxOutput: Math.max(0, Math.round(draft.maxOutput)),
       params,
       native: draft.native,
@@ -1993,6 +1994,7 @@ const SpectrumModelEditor = ({
           />
         </label>
       </div>
+      <p className={styles.spectrumHint}>{t('settingsSpectrumDefaultsHint')}</p>
       <Button
         variant="outlined"
         size="m"
@@ -2362,7 +2364,7 @@ const SpectrumModels = () => {
   const [autoFetchId, setAutoFetchId] = useState('')
   const [search, setSearch] = useState('')
   const [sourceOpen, setSourceOpen] = useState(false)
-  const [available, setAvailable] = useState<RemoteModel[]>([])
+  const [fetched, setFetched] = useState<RemoteModel[]>([])
   const [fetching, setFetching] = useState(false)
   const [editing, setEditing] = useState<ModelConfig | null>(null)
   const [creating, setCreating] = useState(false)
@@ -2382,14 +2384,15 @@ const SpectrumModels = () => {
       model.modelId.toLowerCase().includes(query)
   )
   const configured = new Set(providerModels.map((model) => model.modelId))
-  const availableModels = available.filter(
+  // 可用池只由「拉取结果 - 已配置」推导：删掉模型后会自动回到这里
+  const availableModels = fetched.filter(
     (item) => !configured.has(item.id) && (!query || item.id.toLowerCase().includes(query))
   )
   const key = current ? readProviderKey(current.id) : ''
 
   // 切换提供商时清掉上一条源的拉取结果，避免把别的源模型加进来
   useEffect(() => {
-    setAvailable([])
+    setFetched([])
     setSearch('')
     setSourceOpen(false)
   }, [current?.id])
@@ -2403,7 +2406,7 @@ const SpectrumModels = () => {
     setFetching(true)
     try {
       const list = await fetchProviderModels(provider, apiKey)
-      setAvailable(list)
+      setFetched(list)
       showToast(t('settingsSpectrumFetched', { count: list.length }))
     } catch (error) {
       showToast(
@@ -2689,10 +2692,7 @@ const SpectrumModels = () => {
                         variant="outlined"
                         size="m"
                         className={styles.cellButton}
-                        onClick={() => {
-                          addModel(current.id, item.id, item.name)
-                          setAvailable((list) => list.filter((entry) => entry.id !== item.id))
-                        }}
+                        onClick={() => addModel(current.id, item.id, item.name)}
                       >
                         {t('settingsSpectrumAdd')}
                       </Button>
