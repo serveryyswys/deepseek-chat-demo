@@ -9,6 +9,7 @@ import {
 } from '../base/icons.js'
 import { setEffort, setModel, useSettings } from '../../services/settings.js'
 import { EFFORT_ORDER, effortName, modelName, MODEL_ORDER } from '../../services/models.js'
+import { setActiveModel, useSpectrum } from '../../services/spectrum/store.js'
 import { useTranslate } from '../../i18n/index.js'
 import { EffortSlider, effortColor } from './EffortSlider.js'
 import styles from './ModelPicker.module.css'
@@ -25,9 +26,33 @@ export const ModelPicker = () => {
   const model = useSettings((state) => state.model)
   const effort = useSettings((state) => state.effort)
   const thinking = useSettings((state) => state.thinking)
+  // 模型谱开启后，列表与当前模型都来自模型谱
+  const spectrumEnabled = useSettings((state) => state.spectrumEnabled)
+  const spectrumModels = useSpectrum((state) => state.models)
+  const activeId = useSpectrum((state) => state.activeModelId)
   // 深度思考关闭时推理等级不生效：预览与滑条固定显示 Off，开启后恢复上次选择的档位
   const shownEffort = thinking ? effort : 'off'
-  const models = MODEL_ORDER
+  const options = spectrumEnabled
+    ? spectrumModels
+        .filter((item) => item.enabled)
+        .map((item) => ({ id: item.id, label: item.name }))
+    : MODEL_ORDER.map((item) => ({ id: item as string, label: modelName(item) }))
+  const selectedId = spectrumEnabled ? (activeId ?? '') : model
+  const selectedLabel =
+    options.find((item) => item.id === selectedId)?.label ??
+    (spectrumEnabled ? '' : modelName(model))
+  // 最高思考等级决定滑条能用到的档位，0 表示不带思考
+  const maxThinking = spectrumEnabled
+    ? (spectrumModels.find((item) => item.id === selectedId)?.maxThinking ?? 3)
+    : 3
+  const efforts = EFFORT_ORDER.slice(0, maxThinking + 1)
+  const select = (id: string) => {
+    if (spectrumEnabled) {
+      setActiveModel(id)
+      return
+    }
+    setModel(id as (typeof MODEL_ORDER)[number])
+  }
   const [open, setOpen] = useState(false)
   const [view, setView] = useState<View>('root')
   const { anchorRef, floatingRef, position } = useAnchoredPosition<HTMLSpanElement, HTMLDivElement>(
@@ -56,7 +81,7 @@ export const ModelPicker = () => {
             setView('root')
           }}
         >
-          <span className={styles.triggerModel}>{modelName(model)}</span>
+          <span className={styles.triggerModel}>{selectedLabel}</span>
           <span className={styles.triggerEffort} style={{ color: effortColor(shownEffort) }}>
             {effortName(shownEffort)}
           </span>
@@ -84,7 +109,7 @@ export const ModelPicker = () => {
                   >
                     <span className={styles.rowLabel}>{t('modelPickerModel')}</span>
                     <span className={styles.rowValue}>
-                      {modelName(model)}
+                      {selectedLabel}
                       <IconChevronRightOutline14 />
                     </span>
                   </button>
@@ -100,36 +125,38 @@ export const ModelPicker = () => {
                       <IconChevronRightOutline14 />
                     </span>
                   </button>
-                  <EffortSlider
-                    value={shownEffort}
-                    label={t('modelPickerEffort')}
-                    onChange={setEffort}
-                    className={styles.slider}
-                  />
+                  {maxThinking === 0 ? null : (
+                    <EffortSlider
+                      value={shownEffort}
+                      label={t('modelPickerEffort')}
+                      onChange={setEffort}
+                      className={styles.slider}
+                    />
+                  )}
                 </>
               ) : view === 'model' ? (
                 <div className={styles.list} role="menu">
                   <div className={styles.group}>{t('modelPickerGroup')}</div>
-                  {models.map((item) => (
+                  {options.map((item) => (
                     <button
-                      key={item}
+                      key={item.id}
                       type="button"
                       role="menuitemradio"
-                      aria-checked={item === model}
-                      className={clsx(styles.item, item === model && styles.itemActive)}
+                      aria-checked={item.id === selectedId}
+                      className={clsx(styles.item, item.id === selectedId && styles.itemActive)}
                       onClick={() => {
-                        setModel(item)
+                        select(item.id)
                         close()
                       }}
                     >
-                      {modelName(item)}
-                      {item === model ? <IconCheckOutline16 /> : null}
+                      {item.label}
+                      {item.id === selectedId ? <IconCheckOutline16 /> : null}
                     </button>
                   ))}
                 </div>
               ) : (
                 <div className={styles.list} role="menu">
-                  {EFFORT_ORDER.map((item) => (
+                  {efforts.map((item) => (
                     <button
                       key={item}
                       type="button"

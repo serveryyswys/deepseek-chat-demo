@@ -47,6 +47,7 @@ import { collectTextFiles } from './fileTools.js'
 import { CURSOR_TOOL_NAME, runCursorTool } from './cursor.js'
 import { MODEL, planReply, resolveSearchMode } from './replyPlan.js'
 import { runToolCall } from './toolDispatch.js'
+import { streamTarget } from '../spectrum/adapters.js'
 import {
   deniesToolAbility,
   formatToolResults,
@@ -1271,11 +1272,11 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         // 前几轮工具往返的 assistant / tool_result 消息
         messages.push(...toolMessages)
         const roundStart = reply.blocks.length
-        const events = streamMessage(
-          settings.apiKey ?? '',
-          plan.buildRequest(messages, titleRequests.has(controller)),
-          controller.signal
-        )
+        // 模型谱选中的提供商按自己的协议发请求，事件在适配器里统一成同一套流
+        const body = plan.buildRequest(messages, titleRequests.has(controller))
+        const events = plan.target
+          ? streamTarget(plan.target, body, controller.signal)
+          : streamMessage(settings.apiKey ?? '', body, controller.signal)
         const blockIndexes = new Map<number, number>()
         for await (const event of events) {
           if (event.type === 'message_start') {

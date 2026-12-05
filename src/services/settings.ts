@@ -128,6 +128,8 @@ type Settings = {
   imageGenEnabled: boolean
   /** 扩展功能：设置里的「图库」图片管理器 */
   galleryEnabled: boolean
+  /** 扩展功能：模型谱，用自建的多提供商模型列表替换内置模型 */
+  spectrumEnabled: boolean
   /** 扩展功能：把联网搜索拆成关闭 / 智能 / 标准 / 严格四种模式 */
   betterSearchEnabled: boolean
   /** 更细的联网搜索模式；扩展关闭时该值不参与请求 */
@@ -211,6 +213,8 @@ const KEYS = {
   forkEnabled: 'chat-demo:fork-enabled',
   imageGenEnabled: 'chat-demo:image-gen-enabled',
   galleryEnabled: 'chat-demo:gallery-enabled',
+  spectrumEnabled: 'chat-demo:spectrum-enabled',
+  spectrumData: 'chat-demo:spectrum',
   betterSearchEnabled: 'chat-demo:better-search-enabled',
   searchMode: 'chat-demo:search-mode',
   imageGenBaseUrl: 'chat-demo:image-gen-base-url',
@@ -380,6 +384,7 @@ const readSettings = (): Settings => ({
   forkEnabled: read(KEYS.forkEnabled) === 'true',
   imageGenEnabled: read(KEYS.imageGenEnabled) === 'true',
   galleryEnabled: read(KEYS.galleryEnabled) === 'true',
+  spectrumEnabled: read(KEYS.spectrumEnabled) === 'true',
   betterSearchEnabled: read(KEYS.betterSearchEnabled) === 'true',
   searchMode: (() => {
     const value = read(KEYS.searchMode)
@@ -701,6 +706,11 @@ export const setGalleryEnabled = (galleryEnabled: boolean) => {
   useSettings.setState({ galleryEnabled })
 }
 
+export const setSpectrumEnabled = (spectrumEnabled: boolean) => {
+  write(KEYS.spectrumEnabled, String(spectrumEnabled))
+  useSettings.setState({ spectrumEnabled })
+}
+
 export const setBetterSearchEnabled = (betterSearchEnabled: boolean) => {
   write(KEYS.betterSearchEnabled, String(betterSearchEnabled))
   useSettings.setState({ betterSearchEnabled })
@@ -831,6 +841,14 @@ export const syncedSettings = (): Record<string, string> => {
  * 应用其他设备的设置：先写回 localStorage，再按同一套读取规则重建状态。
  * 只接受参与同步的键；密钥项在调用前已经解密，这里收到的都是明文。
  */
+const appliedListeners = new Set<() => void>()
+
+/** 远端设置写入后需要跟着重建的外部状态（如模型谱的独立 store） */
+export const onSettingsApplied = (listener: () => void): (() => void) => {
+  appliedListeners.add(listener)
+  return () => appliedListeners.delete(listener)
+}
+
 export const applySyncedSettings = (values: Record<string, string>): void => {
   const allowed = new Set(SYNCED_KEYS)
   for (const [key, value] of Object.entries(values)) {
@@ -839,6 +857,9 @@ export const applySyncedSettings = (values: Record<string, string>): void => {
     }
   }
   useSettings.setState(readSettings())
+  for (const listener of appliedListeners) {
+    listener()
+  }
 }
 
 export const setSyncIntervalMinutes = (syncIntervalMinutes: number) => {

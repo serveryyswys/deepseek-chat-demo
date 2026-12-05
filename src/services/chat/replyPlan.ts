@@ -6,6 +6,8 @@ import {
   useSettings,
   type SearchMode,
 } from '../settings.js'
+import { activeModel } from '../spectrum/store.js'
+import type { Protocol, ProviderConfig } from '../spectrum/types.js'
 import { FILE_TOOLS, SUBAGENT_TOOL } from './fileTools.js'
 import { EDIT_TOOL, IMAGE_TOOL, READ_TOOL, imageGenReady } from './imageGen.js'
 import { buildToolProtocol } from './textAgent.js'
@@ -46,8 +48,22 @@ export type LocalTools = {
   search: boolean
 }
 
+/** 模型谱选中的提供商：非空时这一轮按它的协议发请求 */
+export type SpectrumTarget = {
+  provider: ProviderConfig
+  apiKey: string
+  modelId: string
+  protocol: Protocol
+  params: Record<string, unknown>
+  maxThinking: number
+  /** 展示名，界面上替代内置模型名 */
+  name: string
+}
+
 export type ReplyPlan = {
   model: ChatModel
+  /** 模型谱目标；为 null 时走内置 DeepSeek 接口 */
+  target: SpectrumTarget | null
   thinking: boolean
   /** 模型支持服务端工具调用与自动标题 */
   supportsTools: boolean
@@ -129,35 +145,55 @@ export const planReply = ({
 }: ReplyPlanInput): ReplyPlan => {
   // 扩展关闭时回到官方原设定；推理等级同理，关闭扩展或关闭深度思考都不携带该字段
   const model: ChatModel = settings.extensionsEnabled ? (initial.model ?? settings.model) : MODEL
-  const thinking = initial.thinking ?? false
+  // 模型谱：选中模型时按它的提供商与协议发请求
+  const active = settings.spectrumEnabled ? activeModel() : null
+  const target: SpectrumTarget | null = active
+    ? {
+        provider: active.provider,
+        apiKey: active.apiKey,
+        modelId: active.model.modelId,
+        protocol: active.provider.protocol,
+        params: active.model.params,
+        maxThinking: active.model.maxThinking,
+        name: active.model.name,
+      }
+    : null
+  // 原生模式：内置 DeepSeek 接口才支持服务端工具、思考与文件引用
+  const native =
+    !target || (target.protocol === 'anthropic' && target.provider.presetId === 'deepseek')
+  const thinking = native ? (initial.thinking ?? false) : false
   const effort: EffortLevel =
-    settings.extensionsEnabled && initial.thinking && !effortUnsupported ? settings.effort : 'off'
-  const supportsTools = model === MODEL
+    native && settings.extensionsEnabled && initial.thinking && !effortUnsupported
+      ? settings.effort
+      : 'off'
+  const supportsTools = native
   const searchMode = resolveSearchMode(settings)
   const searchEnabled = searchMode !== 'off'
   // 标准 / 严格：搜索做成客户端函数工具，思考模式走原生工具、关闭思考走文本协议
-  const clientSearch = model === MODEL && (searchMode === 'standard' || searchMode === 'strict')
-  const searchViaText = clientSearch && !thinking
+  const clientSearch = native
+    ? searchMode === 'standard' || searchMode === 'strict'
+    : searchMode !== 'off'
+  const searchViaText = clientSearch && (!native || !thinking)
 
-  const files =
-    !fineReadingFailed && settings.fineReadingEnabled && model === MODEL && toolFiles.length > 0
+  // 文本附件用 read_file / grep 读取，任何协议都成立
+  const files = !fineReadingFailed && settings.fineReadingEnabled && toolFiles.length > 0
   // 子代理与附件无关：没有文件也能拆分任务、独立调研，只要是思考模式
-  const subagents = !fineReadingFailed && settings.subagentsEnabled && model === MODEL && thinking
-  // 图片生成：配置齐全时提供，思考模式走原生工具、关闭思考走文本协议
-  const images = model === MODEL && imageGenReady(settings)
+  const subagents = !fineReadingFailed && settings.subagentsEnabled && native && thinking
+  // 图片生成与查看依赖文件引用，只有原生协议能放回上下文
+  const images = native && imageGenReady(settings)
   // 编辑是独立工具：只有开启「支持编辑接口」时才提供，由模型决定生成还是编辑
   const edits = images && settings.imageGenSupportsEdit
   // 查看图片：开启图片生成即可把已生成的图放进上下文
-  const reads = model === MODEL && settings.imageGenEnabled
-  const textAgent =
-    model === MODEL &&
-    !thinking &&
-    (searchViaText ||
-      files ||
-      images ||
-      edits ||
-      reads ||
-      ((settings.subagentsEnabled || settings.cursorEnabled) && !fineReadingFailed))
+  const reads = native && settings.imageGenEnabled
+  const textAgent = native
+    ? !thinking &&
+      (searchViaText ||
+        files ||
+        images ||
+        edits ||
+        reads ||
+        ((settings.subagentsEnabled || settings.cursorEnabled) && !fineReadingFailed))
+    : searchViaText || files
   const toolMode =
     files ||
     subagents ||
@@ -188,7 +224,7 @@ export const planReply = ({
     ? buildToolProtocol({
         search: searchViaText,
         files,
-        subagents: settings.subagentsEnabled && !fineReadingFailed,
+        subagents: native && settings.subagentsEnabled && !fineReadingFailed,
         cursor: settings.cursorEnabled && !fineReadingFailed,
         images,
         edits,
@@ -207,8 +243,8 @@ export const planReply = ({
         reads && thinking
       )
     : null
-  // 安全审核：关闭时不携带 safety_check，等同服务端默认的 low
-  const safety = safetyCheckParam()
+  // 安全审核只对 DeepSeek 原生接口有意义；模型谱的通用设置里不再显示这一项
+  const safety = native ? safetyCheckParam() : undefined
   const params = {
     ...(effort === 'off' ? {} : { reasoning_effort: effort }),
     ...(safety ? { safety_check: safety } : {}),
@@ -217,6 +253,7 @@ export const planReply = ({
 
   return {
     model,
+    target,
     thinking,
     supportsTools,
     toolMode,

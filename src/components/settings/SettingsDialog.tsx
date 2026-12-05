@@ -26,6 +26,21 @@ import {
 import { resetAll } from '../../services/reset.js'
 import { useIsMobile } from '../../app/viewport.js'
 import { useChatStore } from '../../services/chat/store.js'
+import {
+  addModel,
+  addProvider,
+  readProviderKey,
+  removeModel,
+  removeProvider,
+  seedSpectrum,
+  setActiveModel,
+  updateModel,
+  updateProvider,
+  useSpectrum,
+  writeProviderKey,
+} from '../../services/spectrum/store.js'
+import { PROVIDER_PRESETS } from '../../services/spectrum/catalog.js'
+import { setSpectrumEnabled } from '../../services/settings.js'
 import { regionCodes, getRegionName, provinces } from '../../services/location.js'
 import {
   isChineseBrowser,
@@ -133,6 +148,8 @@ const sections: {
   requiresImage?: boolean
   /** 只在扩展里打开「图库」后出现 */
   requiresGallery?: boolean
+  /** 只在扩展里打开「模型谱」后出现 */
+  requiresSpectrum?: boolean
 }[] = [
   {
     value: 'general',
@@ -149,6 +166,12 @@ const sections: {
     value: 'extensions',
     label: 'settingDialogAsideExtensionsOptionLabel',
     icon: <IconThinkOutline16 />,
+  },
+  {
+    value: 'spectrum',
+    label: 'settingDialogAsideSpectrumOptionLabel',
+    icon: <IconThinkOutline16 />,
+    requiresSpectrum: true,
   },
   {
     value: 'image',
@@ -195,12 +218,15 @@ const SettingsContent = ({
   const syncEnabled = useSettings((state) => state.syncEnabled)
   const imageGenEnabled = useSettings((state) => state.imageGenEnabled)
   const galleryEnabled = useSettings((state) => state.galleryEnabled)
-  // 「模型参数」「图片生成」「图库」「协同存储」页由扩展里的开关控制；关闭时退回通用设置
+  const spectrumEnabled = useSettings((state) => state.spectrumEnabled)
+  // 「模型谱」「模型参数」「图片生成」「图库」「协同存储」页由扩展里的开关控制；关闭时退回通用设置
+  const showSpectrum = spectrumEnabled
   const showParams = modelParamsEnabled
   const showSync = syncEnabled
   const showImage = imageGenEnabled
   const showGallery = galleryEnabled
   const activeSection =
+    (section === 'spectrum' && !showSpectrum) ||
     (section === 'params' && !showParams) ||
     (section === 'sync' && !showSync) ||
     (section === 'image' && !showImage) ||
@@ -225,6 +251,7 @@ const SettingsContent = ({
           {sections
             .filter(
               (item) =>
+                (!item.requiresSpectrum || showSpectrum) &&
                 (!item.requiresModelParams || showParams) &&
                 (!item.requiresSync || showSync) &&
                 (!item.requiresImage || showImage) &&
@@ -248,7 +275,9 @@ const SettingsContent = ({
             ))}
         </div>
         <div role="tabpanel" className={styles.content}>
-          {activeSection === 'general' ? (
+          {activeSection === 'spectrum' ? (
+            <SpectrumSettings />
+          ) : activeSection === 'general' ? (
             <>
               <ThemeSetting />
               <LocaleSetting />
@@ -258,8 +287,8 @@ const SettingsContent = ({
               <RegenerateLimitSetting />
               <RateLimitSetting />
               <DailyBudgetSetting />
-              {/* 未启用模型参数页时，内容安全审核留在通用设置 */}
-              {showParams ? null : <SafetyCheckSetting />}
+              {/* 未启用模型参数页时，内容安全审核留在通用设置；模型谱自己管审核 */}
+              {showParams || showSpectrum ? null : <SafetyCheckSetting />}
             </>
           ) : activeSection === 'params' ? (
             <ModelParamsSettings />
@@ -275,7 +304,7 @@ const SettingsContent = ({
             <AboutSettings />
           ) : (
             <>
-              <ApiKeyField editor={apiKeyEditor} />
+              {showSpectrum ? null : <ApiKeyField editor={apiKeyEditor} />}
               <ImportHistory historyImport={historyImport} disabled={historyBusy} />
               <ExportHistory disabled={historyBusy} />
               <SettingCell
@@ -1372,6 +1401,201 @@ const SyncSettings = () => {
   )
 }
 
+/** 单个提供商的「添加模型」输入：模型 ID 交给模型谱去查内置能力 */
+const SpectrumModelAdder = ({ providerId }: { providerId: string }) => {
+  const t = useTranslate()
+  const [value, setValue] = useState('')
+  const add = () => {
+    const modelId = value.trim()
+    if (!modelId) {
+      return
+    }
+    addModel(providerId, modelId)
+    setValue('')
+  }
+  return (
+    <SettingCell
+      label={t('settingsSpectrumAddModel')}
+      description={t('settingsSpectrumAddModelDescription')}
+      status={null}
+      action={
+        <div className={styles.limitControl}>
+          <input
+            className={styles.syncInput}
+            aria-label={t('settingsSpectrumModelId')}
+            placeholder="gpt-5.1"
+            value={value}
+            spellCheck={false}
+            onChange={(event) => setValue(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                add()
+              }
+            }}
+          />
+          <Button variant="outlined" size="m" className={styles.cellButton} onClick={add}>
+            {t('settingsSpectrumAdd')}
+          </Button>
+        </div>
+      }
+    />
+  )
+}
+
+/**
+ * 模型谱：提供商是「协议 + 地址 + 密钥」，模型按提供商可启停、可改上下文与最高思考等级。
+ * 当前模型决定输入框右下角选中的是哪一条。
+ */
+const SpectrumSettings = () => {
+  const t = useTranslate()
+  const [presetId, setPresetId] = useState(PROVIDER_PRESETS[0].presetId)
+  useEffect(() => {
+    seedSpectrum()
+  }, [])
+  const providers = useSpectrum((state) => state.providers)
+  const models = useSpectrum((state) => state.models)
+  const activeId = useSpectrum((state) => state.activeModelId)
+  const preset = PROVIDER_PRESETS.find((item) => item.presetId === presetId)
+  return (
+    <>
+      <SettingCell
+        label={t('settingsSpectrumAddProvider')}
+        description={t('settingsSpectrumAddProviderDescription')}
+        status={null}
+        action={
+          <div className={styles.limitControl}>
+            <Select
+              ariaLabel={t('settingsSpectrumAddProvider')}
+              value={presetId}
+              options={PROVIDER_PRESETS.map((item) => ({
+                value: item.presetId,
+                label: item.name,
+              }))}
+              onChange={setPresetId}
+            />
+            <Button
+              variant="outlined"
+              size="m"
+              className={styles.cellButton}
+              onClick={() => addProvider({ presetId })}
+            >
+              {t('settingsSpectrumAdd')}
+            </Button>
+          </div>
+        }
+      />
+      {providers.length === 0 ? (
+        <p className={styles.description}>{t('settingsSpectrumEmpty')}</p>
+      ) : null}
+      {providers.map((provider) => (
+        <div key={provider.id}>
+          <SyncTextSetting
+            label={`${t('settingsSpectrumProviderName')} · ${provider.protocol}`}
+            value={provider.name}
+            onCommit={(value) => updateProvider(provider.id, { name: value || provider.name })}
+          />
+          <SyncTextSetting
+            label={t('settingsSpectrumBaseUrl')}
+            value={provider.baseUrl}
+            placeholder={preset?.baseUrl}
+            onCommit={(value) => updateProvider(provider.id, { baseUrl: value })}
+          />
+          <SyncTextSetting
+            label={t('settingsSpectrumApiKey')}
+            value={readProviderKey(provider.id)}
+            secret
+            onCommit={(value) => writeProviderKey(provider.id, value)}
+          />
+          <SettingCell
+            label={t('settingsSpectrumProtocol')}
+            description={provider.baseUrl}
+            status={null}
+            action={
+              <Button
+                variant="dangerOutlined"
+                size="m"
+                className={styles.cellButton}
+                onClick={() => removeProvider(provider.id)}
+              >
+                {t('settingsSpectrumRemove')}
+              </Button>
+            }
+          />
+          {models
+            .filter((model) => model.providerId === provider.id)
+            .map((model) => (
+              <SettingCell
+                key={model.id}
+                label={model.name}
+                description={`${model.modelId} · ${t('settingsSpectrumContext')} ${
+                  model.contextSize > 0 ? model.contextSize : 8192
+                } · ${t('settingsSpectrumThinking')} ${model.maxThinking}`}
+                status={null}
+                action={
+                  <div className={styles.limitControl}>
+                    <input
+                      className={styles.syncInput}
+                      aria-label={t('settingsSpectrumContext')}
+                      type="number"
+                      min={0}
+                      value={model.contextSize}
+                      onChange={(event) =>
+                        updateModel(model.id, { contextSize: Number(event.target.value) || 0 })
+                      }
+                    />
+                    <input
+                      className={styles.syncInput}
+                      aria-label={t('settingsSpectrumThinking')}
+                      type="number"
+                      min={0}
+                      max={3}
+                      value={model.maxThinking}
+                      onChange={(event) =>
+                        updateModel(model.id, {
+                          maxThinking: Math.min(3, Math.max(0, Number(event.target.value) || 0)) as
+                            | 0
+                            | 1
+                            | 2
+                            | 3,
+                        })
+                      }
+                    />
+                    <Button
+                      variant="outlined"
+                      size="m"
+                      className={styles.cellButton}
+                      disabled={model.id === activeId}
+                      onClick={() => setActiveModel(model.id)}
+                    >
+                      {model.id === activeId
+                        ? t('settingsSpectrumActive')
+                        : t('settingsSpectrumSetActive')}
+                    </Button>
+                    <LimitSwitch
+                      checked={model.enabled}
+                      label={model.name}
+                      onChange={(next) => updateModel(model.id, { enabled: next })}
+                    />
+                    <Button
+                      variant="dangerOutlined"
+                      size="m"
+                      className={styles.cellButton}
+                      onClick={() => removeModel(model.id)}
+                    >
+                      {t('settingsSpectrumRemoveModel')}
+                    </Button>
+                  </div>
+                }
+              />
+            ))}
+          <SpectrumModelAdder providerId={provider.id} />
+        </div>
+      ))}
+    </>
+  )
+}
+
 /**
  * 扩展功能：输入框内的模型选择器与推理等级滑条。
  * 滑条参考 Microqian2th 的开源插件 dsh-codex-effort-slider（MIT）。
@@ -1379,6 +1603,7 @@ const SyncSettings = () => {
 const ExtensionsSettings = () => {
   const t = useTranslate()
   const extensionsEnabled = useSettings((state) => state.extensionsEnabled)
+  const spectrumEnabled = useSettings((state) => state.spectrumEnabled)
   const modelParamsEnabled = useSettings((state) => state.modelParamsEnabled)
   const syncEnabled = useSettings((state) => state.syncEnabled)
   const cotTranslationEnabled = useSettings((state) => state.cotTranslationEnabled)
@@ -1397,13 +1622,33 @@ const ExtensionsSettings = () => {
   return (
     <>
       <SettingCell
+        label={t('settingsSpectrum')}
+        description={t('settingsSpectrumDescription')}
+        status={null}
+        action={
+          <LimitSwitch
+            checked={spectrumEnabled}
+            label={t('settingsSpectrum')}
+            onChange={(next) => {
+              setSpectrumEnabled(next)
+              if (next) {
+                // 模型与推理等级是模型谱的必选项：只跟着开，关掉模型谱时不自动关
+                setExtensionsEnabled(true)
+                seedSpectrum()
+              }
+            }}
+          />
+        }
+      />
+      <SettingCell
         label={t('settingsExtensions')}
         description={t('settingsExtensionsDescription')}
         status={null}
         action={
           <LimitSwitch
-            checked={extensionsEnabled}
+            checked={extensionsEnabled || spectrumEnabled}
             label={t('settingsExtensions')}
+            disabled={spectrumEnabled}
             onChange={setExtensionsEnabled}
           />
         }
