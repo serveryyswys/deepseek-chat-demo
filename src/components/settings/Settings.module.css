@@ -1116,7 +1116,7 @@
   align-items: stretch;
   gap: 8px;
   padding: 12px;
-  border: 1px solid var(--dsw-alias-border-l);
+  border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 12px;
 }
 
@@ -1253,13 +1253,56 @@
   overflow-y: auto;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .spectrumLayout {
     grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
   }
 
   .spectrumFormGrid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* 移动端：单列排布，模型卡片与工具栏不再按桌面宽度强制 */
+  .spectrumModelList {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .spectrumModelTools {
+    width: 100%;
+
+    & > input {
+      flex: 1 1 auto;
+      width: auto;
+      min-width: 0;
+    }
+  }
+
+  .spectrumSourceList {
+    max-height: 240px;
+  }
+
+  .spectrumSources,
+  .spectrumMain {
+    padding: 10px;
+  }
+
+  .spectrumTabs {
+    gap: 4px;
+    padding-bottom: 8px;
+  }
+
+  .spectrumTab {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+
+  .spectrumModelActions > button {
+    flex: 1 1 calc(50% - 6px);
+  }
+
+  .spectrumDialog {
+    width: calc(100vw - 16px);
   }
 }
 
@@ -1305,7 +1348,7 @@
   gap: 10px;
   padding: 10px 8px;
   border: 0;
-  border-bottom: 1px solid var(--dsw-alias-border-l);
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
   background: transparent;
   color: inherit;
   text-align: left;
@@ -1335,11 +1378,13 @@
 .spectrumProviderOptionName {
   font-size: 13px;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .spectrumProviderOptionMeta {
   color: var(--dsw-alias-label-secondary);
   font-size: 11px;
+  overflow-wrap: anywhere;
 }
 
 .spectrumProviderIcon,

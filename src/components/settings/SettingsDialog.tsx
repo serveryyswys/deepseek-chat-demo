@@ -2436,6 +2436,7 @@ const SpectrumProviderDialog = ({
 /** 提供商源：左边选源，右边管模型；配置源时展开地址、密钥与超时 */
 const SpectrumModels = () => {
   const t = useTranslate()
+  const isMobile = useIsMobile()
   const providers = useSpectrum((state) => state.providers)
   const models = useSpectrum((state) => state.models)
   const activeId = useSpectrum((state) => state.activeModelId)
@@ -2549,33 +2550,42 @@ const SpectrumModels = () => {
         </div>
         {providers.length === 0 ? (
           <p className={styles.description}>{t('settingsSpectrumEmpty')}</p>
+        ) : isMobile ? (
+          <Select
+            ariaLabel={t('settingsSpectrumSource')}
+            value={current?.id ?? ''}
+            options={providers.map((provider) => ({ value: provider.id, label: provider.name }))}
+            onChange={setSelectedId}
+          />
         ) : null}
-        <div className={styles.spectrumSourceList}>
-          {providers.map((provider) => {
-            const count = models.filter((model) => model.providerId === provider.id).length
-            return (
-              <button
-                key={provider.id}
-                type="button"
-                className={clsx(
-                  styles.spectrumSourceItem,
-                  provider.id === current?.id && styles.spectrumSourceItemActive
-                )}
-                onClick={() => setSelectedId(provider.id)}
-              >
-                <ProviderIcon presetId={provider.presetId} fallback={provider.name} />
-                <span className={styles.spectrumSourceText}>
-                  <span className={styles.spectrumSourceName}>{provider.name}</span>
-                  <span className={styles.spectrumSourceUrl}>{provider.baseUrl || '—'}</span>
-                  <span className={styles.spectrumSourceMeta}>
-                    {t(PROTOCOL_LABELS[provider.protocol])} ·{' '}
-                    {t('settingsSpectrumModelCount', { count })}
+        {isMobile ? null : (
+          <div className={styles.spectrumSourceList}>
+            {providers.map((provider) => {
+              const count = models.filter((model) => model.providerId === provider.id).length
+              return (
+                <button
+                  key={provider.id}
+                  type="button"
+                  className={clsx(
+                    styles.spectrumSourceItem,
+                    provider.id === current?.id && styles.spectrumSourceItemActive
+                  )}
+                  onClick={() => setSelectedId(provider.id)}
+                >
+                  <ProviderIcon presetId={provider.presetId} fallback={provider.name} />
+                  <span className={styles.spectrumSourceText}>
+                    <span className={styles.spectrumSourceName}>{provider.name}</span>
+                    <span className={styles.spectrumSourceUrl}>{provider.baseUrl || '—'}</span>
+                    <span className={styles.spectrumSourceMeta}>
+                      {t(PROTOCOL_LABELS[provider.protocol])} ·{' '}
+                      {t('settingsSpectrumModelCount', { count })}
+                    </span>
                   </span>
-                </span>
-              </button>
-            )
-          })}
-        </div>
+                </button>
+              )
+            })}
+          </div>
+        )}
       </aside>
       <section className={styles.spectrumMain}>
         {current ? (
