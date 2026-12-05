@@ -378,10 +378,9 @@ export const en = {
   settingsSpectrumTabAux: 'Auxiliary',
   settingsSpectrumAuxImage: 'Image',
   settingsSpectrumAuxAudio: 'Audio',
-  settingsSpectrumAuxText: 'Text',
   settingsSpectrumAux: 'Auxiliary models',
   settingsSpectrumAuxDescription:
-    'Pick a model per job: image, audio, text; unset uses the current model',
+    'Pick a model per job: image or audio; text is read by the model with tools',
   settingsSpectrumAuxNone: 'None',
   settingsSpectrumSpeech: 'TTS / ASR',
   settingsSpectrumSpeechDescription:

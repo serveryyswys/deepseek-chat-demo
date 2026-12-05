@@ -22,12 +22,12 @@ export const FALLBACK_CONTEXT = 8192
 export const DEFAULT_THINKING: ThinkingLevel = 3
 
 /** 辅助模型：按任务类型指定用哪条模型，空表示不指定 */
-export type AuxRole = 'image' | 'audio' | 'text'
+export type AuxRole = 'image' | 'audio'
 export type AuxModels = Record<AuxRole, string | null>
 
-const AUX_ROLES: readonly AuxRole[] = ['image', 'audio', 'text']
+const AUX_ROLES: readonly AuxRole[] = ['image', 'audio']
 
-const emptyAux = (): AuxModels => ({ image: null, audio: null, text: null })
+const emptyAux = (): AuxModels => ({ image: null, audio: null })
 
 type SpectrumData = {
   providers: ProviderConfig[]

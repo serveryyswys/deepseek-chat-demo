@@ -166,6 +166,7 @@ import { ApiKeyConfirm, ApiKeyField, useApiKeyEditor } from './ApiKeyField.js'
 import { closeSettings, useSettingsDialog, type SettingsSection } from './settingsDialogState.js'
 import { GallerySettings } from './GallerySettings.js'
 import styles from './Settings.module.css'
+import { PROVIDER_ICONS } from './providerIcons.js'
 
 /**
  * 设置弹窗：分「通用设置」（主题、语言、朗读音色、位置）与「数据管理」（API Key、导入、导出、删除）。
@@ -2169,6 +2170,21 @@ const SpectrumModelEditor = ({
   )
 }
 
+/** 提供商图标：内置 SVG 直接内联，未收录的用首字占位 */
+const ProviderIcon = ({ presetId, fallback }: { presetId?: string; fallback: string }) => {
+  const svg = presetId ? PROVIDER_ICONS[presetId] : undefined
+  if (!svg) {
+    return <span className={styles.spectrumProviderIconFallback}>{fallback.slice(0, 1)}</span>
+  }
+  return (
+    <span
+      className={styles.spectrumProviderIcon}
+      aria-hidden
+      dangerouslySetInnerHTML={{ __html: svg }}
+    />
+  )
+}
+
 /** 协议在界面上的叫法，普通用户不需要看到适配器类型名 */
 const PROTOCOL_LABELS: Record<ProviderConfig['protocol'], TranslationKey> = {
   anthropic: 'settingsSpectrumProtocolAnthropic',
@@ -2261,9 +2277,12 @@ const SpectrumProviderDialog = ({
                 className={styles.spectrumProviderOption}
                 onClick={() => pick(item)}
               >
-                <span className={styles.spectrumProviderOptionName}>{item.name}</span>
-                <span className={styles.spectrumProviderOptionMeta}>
-                  {t(PROTOCOL_LABELS[item.protocol])}
+                <ProviderIcon presetId={item.presetId} fallback={item.name} />
+                <span className={styles.spectrumProviderOptionText}>
+                  <span className={styles.spectrumProviderOptionName}>{item.name}</span>
+                  <span className={styles.spectrumProviderOptionMeta}>
+                    {t(PROTOCOL_LABELS[item.protocol])}
+                  </span>
                 </span>
               </button>
             ))}
@@ -2272,11 +2291,14 @@ const SpectrumProviderDialog = ({
               className={styles.spectrumProviderOption}
               onClick={() => pick('custom')}
             >
-              <span className={styles.spectrumProviderOptionName}>
-                {t('settingsSpectrumCustomProvider')}
-              </span>
-              <span className={styles.spectrumProviderOptionMeta}>
-                {t('settingsSpectrumCustomProviderHint')}
+              <span className={styles.spectrumProviderIconFallback}>+</span>
+              <span className={styles.spectrumProviderOptionText}>
+                <span className={styles.spectrumProviderOptionName}>
+                  {t('settingsSpectrumCustomProvider')}
+                </span>
+                <span className={styles.spectrumProviderOptionMeta}>
+                  {t('settingsSpectrumCustomProviderHint')}
+                </span>
               </span>
             </button>
           </div>
@@ -2458,11 +2480,14 @@ const SpectrumModels = () => {
                 )}
                 onClick={() => setSelectedId(provider.id)}
               >
-                <span className={styles.spectrumSourceName}>{provider.name}</span>
-                <span className={styles.spectrumSourceUrl}>{provider.baseUrl || '—'}</span>
-                <span className={styles.spectrumSourceMeta}>
-                  {t(PROTOCOL_LABELS[provider.protocol])} ·{' '}
-                  {t('settingsSpectrumModelCount', { count })}
+                <ProviderIcon presetId={provider.presetId} fallback={provider.name} />
+                <span className={styles.spectrumSourceText}>
+                  <span className={styles.spectrumSourceName}>{provider.name}</span>
+                  <span className={styles.spectrumSourceUrl}>{provider.baseUrl || '—'}</span>
+                  <span className={styles.spectrumSourceMeta}>
+                    {t(PROTOCOL_LABELS[provider.protocol])} ·{' '}
+                    {t('settingsSpectrumModelCount', { count })}
+                  </span>
                 </span>
               </button>
             )
@@ -2824,7 +2849,7 @@ const SpectrumSpeech = () => {
   )
 }
 
-/** 辅助模型：读图 / 听音频 / 读文本各指定一条模型 */
+/** 辅助模型：读图 / 听音频各指定一条模型；文本由模型用工具自己读 */
 const SpectrumAux = () => {
   const t = useTranslate()
   const aux = useSpectrum((state) => state.aux)
@@ -2832,7 +2857,7 @@ const SpectrumAux = () => {
   return (
     <>
       <p className={styles.description}>{t('settingsSpectrumAuxDescription')}</p>
-      {(['image', 'audio', 'text'] as const).map((role) => (
+      {(['image', 'audio'] as const).map((role) => (
         <SettingCell
           key={role}
           label={t(`settingsSpectrumAux${role[0].toUpperCase()}${role.slice(1)}` as never)}

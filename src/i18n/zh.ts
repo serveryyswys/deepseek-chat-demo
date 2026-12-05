@@ -353,9 +353,8 @@ export const zh = {
   settingsSpectrumTabAux: '辅助模型',
   settingsSpectrumAuxImage: '读图',
   settingsSpectrumAuxAudio: '听音频',
-  settingsSpectrumAuxText: '读文本',
   settingsSpectrumAux: '辅助模型',
-  settingsSpectrumAuxDescription: '按任务指定用哪条模型：读图、听音频、读文本，不指定则用当前模型',
+  settingsSpectrumAuxDescription: '按任务指定用哪条模型：读图、听音频，不指定则用当前模型；文本由模型用工具自己读',
   settingsSpectrumAuxNone: '不指定',
   settingsSpectrumSpeech: 'TTS / ASR',
   settingsSpectrumSpeechDescription:
