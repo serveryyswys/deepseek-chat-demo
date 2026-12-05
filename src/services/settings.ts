@@ -26,6 +26,13 @@ export const isEffortLevel = (value: unknown): value is EffortLevel =>
 
 export type Locale = 'zh-CN' | 'en-US'
 
+/** 附加提示词里的时间精度：只给日期 / 大致时间 / 精确到分 */
+export const TIME_MODES = ['date', 'rough', 'exact'] as const
+export type TimeMode = (typeof TIME_MODES)[number]
+
+export const isTimeMode = (value: unknown): value is TimeMode =>
+  typeof value === 'string' && (TIME_MODES as readonly string[]).includes(value)
+
 /** 扩展功能「更好的联网搜索」的四种模式：关闭 / 智能 / 标准 / 严格 */
 export const SEARCH_MODES = ['off', 'smart', 'standard', 'strict'] as const
 export type SearchMode = (typeof SEARCH_MODES)[number]
@@ -77,6 +84,8 @@ type Settings = {
   customPrompt: string
   /** 附加提示词：是否把当前时间、地区、模型名称告诉模型 */
   reminderTimeEnabled: boolean
+  /** 时间精度：只给日期 / 大致时间 / 精确到分 */
+  reminderTimeMode: TimeMode
   reminderLocationEnabled: boolean
   reminderModelEnabled: boolean
   /** 附加提示词：用户名称与生日 */
@@ -179,6 +188,7 @@ const KEYS = {
   customPromptEnabled: 'chat-demo:custom-prompt-enabled',
   customPrompt: 'chat-demo:custom-prompt',
   reminderTimeEnabled: 'chat-demo:reminder-time-enabled',
+  reminderTimeMode: 'chat-demo:reminder-time-mode',
   reminderLocationEnabled: 'chat-demo:reminder-location-enabled',
   reminderModelEnabled: 'chat-demo:reminder-model-enabled',
   reminderUserEnabled: 'chat-demo:reminder-user-enabled',
@@ -345,6 +355,9 @@ const readSettings = (): Settings => ({
   customPrompt: read(KEYS.customPrompt) ?? '',
   // 时间与地区沿用官方提醒，默认开启；用户信息默认不提供
   reminderTimeEnabled: read(KEYS.reminderTimeEnabled) !== 'false',
+  reminderTimeMode: isTimeMode(read(KEYS.reminderTimeMode))
+    ? (read(KEYS.reminderTimeMode) as TimeMode)
+    : 'date',
   reminderLocationEnabled: read(KEYS.reminderLocationEnabled) !== 'false',
   reminderModelEnabled: read(KEYS.reminderModelEnabled) !== 'false',
   reminderUserEnabled: read(KEYS.reminderUserEnabled) === 'true',
@@ -568,6 +581,12 @@ export const setCustomPrompt = (customPrompt: string) => {
 export const setReminderTimeEnabled = (reminderTimeEnabled: boolean) => {
   write(KEYS.reminderTimeEnabled, String(reminderTimeEnabled))
   useSettings.setState({ reminderTimeEnabled })
+}
+
+export const setReminderTimeMode = (reminderTimeMode: TimeMode) => {
+  const value = isTimeMode(reminderTimeMode) ? reminderTimeMode : 'date'
+  write(KEYS.reminderTimeMode, value)
+  useSettings.setState({ reminderTimeMode: value })
 }
 
 export const setReminderLocationEnabled = (reminderLocationEnabled: boolean) => {

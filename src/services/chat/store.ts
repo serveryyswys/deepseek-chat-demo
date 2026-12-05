@@ -20,7 +20,7 @@ import {
   uploadAttachment,
   useUploads,
 } from '../attachments.js'
-import { useSettings } from '../settings.js'
+import { isChatModel, useSettings } from '../settings.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
 import * as db from './db.js'
 import {
@@ -1239,6 +1239,17 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           fineReadingFailed,
           effortUnsupported,
         })
+        // 模型谱：回答记下真实模型名；内置 DeepSeek 模型同时写回 model 以便计费与续写
+        if (plan.target) {
+          const target = plan.target
+          reply = {
+            ...reply,
+            modelLabel: target.name,
+            ...(isChatModel(target.modelId) ? { model: target.modelId } : {}),
+          }
+          updateReply(sessionId, reply)
+          persist(sessionId)
+        }
         const model = plan.model
         const thinkingEnabled = plan.thinking
         const { toolMode, textAgent, searchMode, searchViaText, local } = plan

@@ -54,6 +54,7 @@ import {
   setReminderLocationEnabled,
   setReminderModelEnabled,
   setReminderTimeEnabled,
+  setReminderTimeMode,
   setReminderUserEnabled,
   setUserBirthday,
   setUserName,
@@ -959,6 +960,7 @@ const ModelParamsSettings = () => {
   const stopSequencesEnabled = useSettings((state) => state.stopSequencesEnabled)
   const stopSequences = useSettings((state) => state.stopSequences)
   const reminderTimeEnabled = useSettings((state) => state.reminderTimeEnabled)
+  const reminderTimeMode = useSettings((state) => state.reminderTimeMode)
   const reminderLocationEnabled = useSettings((state) => state.reminderLocationEnabled)
   const reminderModelEnabled = useSettings((state) => state.reminderModelEnabled)
   const reminderUserEnabled = useSettings((state) => state.reminderUserEnabled)
@@ -981,11 +983,24 @@ const ModelParamsSettings = () => {
         description={t('settingsReminderTimeDescription')}
         status={null}
         action={
-          <LimitSwitch
-            checked={reminderTimeEnabled}
-            label={t('settingsReminderTime')}
-            onChange={setReminderTimeEnabled}
-          />
+          <div className={styles.limitControl}>
+            <Select
+              ariaLabel={t('settingsReminderTimeMode')}
+              value={reminderTimeMode}
+              disabled={!reminderTimeEnabled}
+              options={[
+                { value: 'date', label: t('settingsReminderDate') },
+                { value: 'rough', label: t('settingsReminderRough') },
+                { value: 'exact', label: t('settingsReminderExact') },
+              ]}
+              onChange={(value) => setReminderTimeMode(value as typeof reminderTimeMode)}
+            />
+            <LimitSwitch
+              checked={reminderTimeEnabled}
+              label={t('settingsReminderTime')}
+              onChange={setReminderTimeEnabled}
+            />
+          </div>
         }
       />
       <SettingCell

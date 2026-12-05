@@ -61,6 +61,8 @@ export const UsagePopover = ({ message }: { message: AssistantMessage }) => {
     return null
   }
   const model = message.model ?? 'deepseek-flash'
+  // 模型谱里选的模型按真实名字展示，内置模型继续用界面名
+  const label = message.modelLabel ?? modelName(model)
   const estimate = estimateUsage(message.usage, model)
   const percent = Math.min(100, Math.round((estimate.input.tokens / CONTEXT_TOKENS) * 100))
   return (
@@ -93,7 +95,7 @@ export const UsagePopover = ({ message }: { message: AssistantMessage }) => {
                 </strong>
               </div>
               <div className={styles.mode}>
-                {t(estimate.peak ? 'usagePeak' : 'usageOffPeak')} · {modelName(model)}
+                {t(estimate.peak ? 'usagePeak' : 'usageOffPeak')} · {label}
               </div>
               <div className={styles.body}>
                 <UsageRow

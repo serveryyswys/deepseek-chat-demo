@@ -1,5 +1,5 @@
 import { getRegionName, provinces, type UserLocation } from '../location.js'
-import type { Locale } from '../settings.js'
+import type { Locale, TimeMode } from '../settings.js'
 import type { ChatModel } from '../api/types.js'
 import { formatDate } from '../../utils/format.js'
 import { translate } from '../../i18n/index.js'
@@ -22,6 +22,7 @@ export type ReminderSource = {
   locale: Locale
   location: UserLocation | null
   reminderTimeEnabled: boolean
+  reminderTimeMode: TimeMode
   reminderLocationEnabled: boolean
   reminderModelEnabled: boolean
   reminderUserEnabled: boolean
@@ -45,6 +46,17 @@ export const createLatestReminder = (
       formatDate(now) ?? '',
       new Intl.DateTimeFormat(settings.locale, { weekday: 'long' }).format(now)
     )
+    // 时间取用户本机时钟：大致时间只到小时，精确时间到分
+    if (settings.reminderTimeMode === 'rough' || settings.reminderTimeMode === 'exact') {
+      parts.push(
+        new Intl.DateTimeFormat(
+          settings.locale,
+          settings.reminderTimeMode === 'exact'
+            ? { hour: '2-digit', minute: '2-digit', hour12: false }
+            : { hour: 'numeric' }
+        ).format(now)
+      )
+    }
   }
   if (settings.reminderLocationEnabled) {
     parts.push(locationName(settings.location, settings.locale))
