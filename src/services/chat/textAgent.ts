@@ -13,6 +13,8 @@ const OPEN_TAG = /<calltool\s+name\s*=\s*["']([^"']+)["']\s*>([\s\S]*)$/i
 
 /** 当前会话可用的客户端工具：有文本附件才能读文件，子代理与光标和附件无关 */
 export type ToolProtocolOptions = {
+  /** 标准 / 严格模式：联网检索做成客户端函数工具 */
+  search: boolean
   files: boolean
   subagents: boolean
   cursor: boolean
@@ -23,6 +25,7 @@ export type ToolProtocolOptions = {
 
 /** 追加到 system 末尾的协议说明，只列出当前可用的工具 */
 export const buildToolProtocol = ({
+  search,
   files,
   subagents,
   cursor,
@@ -31,6 +34,7 @@ export const buildToolProtocol = ({
   reads,
 }: ToolProtocolOptions): string => {
   const names = [
+    search ? 'web_search' : '',
     files ? 'read_file、grep' : '',
     subagents ? 'dispatch_subagent' : '',
     cursor ? 'cursor' : '',
@@ -39,6 +43,9 @@ export const buildToolProtocol = ({
     reads ? 'read_image' : '',
   ]
   const calls: string[] = []
+  if (search) {
+    calls.push('<calltool name="web_search">{"query":"检索关键词"}</calltool>')
+  }
   if (files) {
     calls.push(
       '<calltool name="read_file">{"file":"文件名","start_line":1,"end_line":400}</calltool>',
@@ -74,6 +81,9 @@ export const buildToolProtocol = ({
     )
   }
   const capability = [
+    search
+      ? 'web_search 由客户端执行检索并返回网页标题、链接与摘要；需要外部事实、时效信息时先检索再回答，不要编造来源。'
+      : '',
     subagents
       ? '子代理可以独立完成多步任务，不局限于读文件：拆分步骤、并行调研、独立核查时都可以派遣。'
       : '',
@@ -94,6 +104,7 @@ export const buildToolProtocol = ({
     .filter(Boolean)
     .join('\n')
   const params = [
+    search ? 'web_search 支持 query（检索关键词）' : '',
     files ? 'read_file 支持 file、start_line、end_line、start_char' : '',
     files ? 'grep 支持 pattern、file、max_results' : '',
     subagents
@@ -127,6 +138,7 @@ ${
 
 export type TextToolCall = {
   name:
+    | 'web_search'
     | 'read_file'
     | 'grep'
     | 'dispatch_subagent'
@@ -139,6 +151,7 @@ export type TextToolCall = {
 }
 
 const TOOL_NAMES = new Set([
+  'web_search',
   'read_file',
   'grep',
   'dispatch_subagent',

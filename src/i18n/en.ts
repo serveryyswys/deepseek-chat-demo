@@ -333,6 +333,27 @@ export const en = {
   settingsGallery: 'Gallery',
   settingsGalleryDescription:
     'Add a Gallery page to settings for browsing, filtering, zipping and deleting local images',
+  settingsBetterSearch: 'Better web search',
+  settingsBetterSearchDescription:
+    'Split web search into off, smart, standard and strict: standard turns search into a function tool the model calls, strict requires at least one search per reply',
+  searchMode: 'Search mode',
+  searchModeDescription: 'The search button in the composer follows this mode',
+  searchModeOff: 'Off',
+  searchModeOffHint: 'No web search at all',
+  searchModeSmart: 'Smart',
+  searchModeSmartHint: 'Original semantics: the model decides whether to search',
+  searchModeStandard: 'Standard',
+  searchModeStandardHint: 'Search becomes a function tool the model calls',
+  searchModeStrict: 'Strict',
+  searchModeStrictHint: 'Each reply must search or visit at least once',
+  searchStrictReminder:
+    'No web search has happened in this reply yet. Run a search first (call the web_search tool in thinking mode, or emit the web_search calltool directive without thinking), then answer.',
+  toolWebSearch: 'Search: {query}',
+  webSearchToolIntro: 'Web search results ({count}):',
+  webSearchToolNoResult:
+    'No results found. Answer with what you already know and say that no external source was available.',
+  webSearchToolEmptyQuery: 'The search query was empty. Please provide a keyword and try again.',
+  webSearchToolFailed: 'Web search failed, please try again later.',
   galleryTitle: 'Gallery',
   galleryLoading: 'Loading…',
   galleryNoMatch: 'No images match this filter',

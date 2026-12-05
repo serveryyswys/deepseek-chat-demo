@@ -38,6 +38,7 @@ import { showToast } from '../base/toastState.js'
 import { ensureApiKey } from '../settings/settingsDialogState.js'
 import { DraftAttachments } from '../chatInput/DraftAttachments.js'
 import { ModelPicker } from '../chatInput/ModelPicker.js'
+import { SearchModeButton } from '../chatInput/SearchModeButton.js'
 import chatStyles from '../chatInput/ChatInput.module.css'
 import {
   BranchSwitcher,
@@ -76,6 +77,8 @@ export const UserMessage = memo(function UserMessage({
   const isMobile = useIsMobile()
   const thinking = useSettings((state) => state.thinking)
   const search = useSettings((state) => state.search)
+  // 扩展开启后编辑面板同样使用四种搜索模式
+  const betterSearchEnabled = useSettings((state) => state.betterSearchEnabled)
   // 与输入框一致：开启扩展后编辑时也能调整模型与思考强度，再重新生成
   const extensionsEnabled = useSettings((state) => state.extensionsEnabled)
   // 编辑时的附件走独立草稿，避免和底部输入框的内容互相覆盖
@@ -317,15 +320,19 @@ export const UserMessage = memo(function UserMessage({
                       <IconThinkOutline14 />
                       <span>{t('thinkingSwitch')}</span>
                     </button>
-                    <button
-                      type="button"
-                      className={clsx(chatStyles.toggle, search && chatStyles.selected)}
-                      aria-pressed={search}
-                      onClick={() => setSearch(!search)}
-                    >
-                      <IconGlobeLanguageOutline14 />
-                      <span>{t('search')}</span>
-                    </button>
+                    {betterSearchEnabled ? (
+                      <SearchModeButton />
+                    ) : (
+                      <button
+                        type="button"
+                        className={clsx(chatStyles.toggle, search && chatStyles.selected)}
+                        aria-pressed={search}
+                        onClick={() => setSearch(!search)}
+                      >
+                        <IconGlobeLanguageOutline14 />
+                        <span>{t('search')}</span>
+                      </button>
+                    )}
                   </div>
                   <div className={styles.sheetRight}>
                     {extensionsEnabled ? <ModelPicker /> : null}

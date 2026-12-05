@@ -53,6 +53,8 @@ import {
   setCursorEnabled,
   setForkEnabled,
   setGalleryEnabled,
+  setBetterSearchEnabled,
+  setSearchMode,
   setImageGenApiKey,
   setImageGenBaseUrl,
   setImageGenCount,
@@ -1312,6 +1314,8 @@ const ExtensionsSettings = () => {
   const forkEnabled = useSettings((state) => state.forkEnabled)
   const imageGenEnabled = useSettings((state) => state.imageGenEnabled)
   const galleryEnabled = useSettings((state) => state.galleryEnabled)
+  const betterSearchEnabled = useSettings((state) => state.betterSearchEnabled)
+  const searchMode = useSettings((state) => state.searchMode)
   const modelStatus = useModels((state) => state.status)
   const refresh = useModels((state) => state.refresh)
 
@@ -1498,6 +1502,38 @@ const ExtensionsSettings = () => {
           />
         }
       />
+      <SettingCell
+        label={t('settingsBetterSearch')}
+        description={t('settingsBetterSearchDescription')}
+        status={null}
+        action={
+          <LimitSwitch
+            checked={betterSearchEnabled}
+            label={t('settingsBetterSearch')}
+            onChange={setBetterSearchEnabled}
+          />
+        }
+      />
+      {betterSearchEnabled ? (
+        <SettingCell
+          label={t('searchMode')}
+          description={t('searchModeDescription')}
+          status={null}
+          action={
+            <Select
+              ariaLabel={t('searchMode')}
+              value={searchMode}
+              options={[
+                { value: 'off', label: t('searchModeOff') },
+                { value: 'smart', label: t('searchModeSmart') },
+                { value: 'standard', label: t('searchModeStandard') },
+                { value: 'strict', label: t('searchModeStrict') },
+              ]}
+              onChange={setSearchMode}
+            />
+          }
+        />
+      ) : null}
       <SettingCell
         label={t('settingsSync')}
         description={t('settingsSyncDescription')}

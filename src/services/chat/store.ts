@@ -21,6 +21,7 @@ import {
   useUploads,
 } from '../attachments.js'
 import { customPromptSuffix, modelParams, safetyCheckParam, useSettings } from '../settings.js'
+import type { SearchMode } from '../settings.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
 import * as db from './db.js'
 import {
@@ -54,6 +55,7 @@ import {
 } from './imageGen.js'
 import { CURSOR_TOOL_NAME, runCursorTool } from './cursor.js'
 import { pickSubagentFiles, runSubagent } from './subagent.js'
+import { searchToolResult, WEB_SEARCH_TOOL } from './webSearch.js'
 import {
   buildToolProtocol,
   deniesToolAbility,
@@ -88,9 +90,13 @@ const MAX_TOOL_ROUNDS = 20
 /** 页面在后台时提交流式内容的间隔：后台没有动画帧，逐 token 渲染会在切回时集中补算 */
 const HIDDEN_FLUSH_MS = 100
 
-/** 阅读链接始终开启，智能搜索开关控制是否另行声明搜索工具（含边想边搜）。 */
+/**
+ * 阅读链接始终开启，智能搜索开关控制是否另行声明搜索工具（含边想边搜）。
+ * webSearch 为真时额外声明客户端的 web_search 函数工具（标准 / 严格模式）。
+ */
 const serverTools = (
   search: boolean,
+  webSearch = false,
   fileTools = false,
   subagents = false,
   images = false,
@@ -98,9 +104,10 @@ const serverTools = (
   reads = false
 ): NonNullable<CreateMessageRequest['tools']> => {
   // 客户端工具只能与 deepseek_web_search 一起声明，且必须开启思考
-  if (fileTools || subagents || images || edits || reads) {
+  if (fileTools || subagents || images || edits || reads || webSearch) {
     return [
       { type: 'deepseek_web_search', name: 'deepseek_web_search' },
+      ...(webSearch ? [{ ...WEB_SEARCH_TOOL }] : []),
       ...(fileTools ? FILE_TOOLS.map((tool) => ({ ...tool })) : []),
       ...(subagents ? [{ ...SUBAGENT_TOOL }] : []),
       ...(images ? [{ ...IMAGE_TOOL }] : []),
@@ -116,6 +123,24 @@ const serverTools = (
   }
   return tools
 }
+
+/** 扩展关闭时保持原语义：输入框的智能搜索开关决定是否声明搜索工具 */
+const resolveSearchMode = (state: {
+  betterSearchEnabled: boolean
+  searchMode: SearchMode
+  search: boolean
+}): SearchMode => {
+  if (state.betterSearchEnabled) {
+    return state.searchMode
+  }
+  return state.search ? 'smart' : 'off'
+}
+
+/** 严格模式要求本轮至少检索一次，客户端据此追加要求并校验结果 */
+const SEARCH_STRICT_PROMPT =
+  '本轮必须先完成一次联网检索：调用 web_search 工具（关闭深度思考时输出 <calltool name="web_search">{"query":"关键词"}</calltool>）拿到结果，再给出回答。'
+const SEARCH_STANDARD_PROMPT =
+  '需要外部事实、时效信息或来源时，调用 web_search 工具检索后再回答，不要凭记忆编造来源。'
 
 /** 允许自动补标题的请求；手动重命名后取消本轮标题写入，包含主动清空标题的情况。 */
 const titleRequests = new Set<AbortController>()
@@ -338,9 +363,10 @@ const suggestionContext = (session: Session): string =>
     .map((item) => `${item.role}：${item.text}`)
     .join('\n\n')
 
-/** 按当前开关创建回复：深度思考对应 thinking，智能搜索控制 deepseek_web_search。 */
+/** 按当前开关创建回复：深度思考对应 thinking，搜索模式决定是否声明搜索工具。 */
 const createReply = (): AssistantMessage => {
-  const { thinking, search, model, extensionsEnabled, cursorEnabled } = useSettings.getState()
+  const settings = useSettings.getState()
+  const { thinking, model, extensionsEnabled, cursorEnabled } = settings
   // 光标只受自身开关约束；关闭模型选择器时请求模型固定为 MODEL，条件依然成立
   const cursor = cursorEnabled && model === MODEL && !thinking
   return {
@@ -350,7 +376,7 @@ const createReply = (): AssistantMessage => {
     // 扩展关闭时保持官方原设定：固定 deepseek-flash
     model: extensionsEnabled ? model : MODEL,
     thinking,
-    search,
+    search: resolveSearchMode(settings) !== 'off',
     // 本轮启用光标时正文从一开始就走光标渲染，避免指令到达后组件重建、打字机中断
     ...(cursor ? { cursor } : {}),
     prefix: true,
@@ -925,13 +951,14 @@ export const continueReply = (sessionId: string, messageId: string) => {
   ) {
     return
   }
-  const { thinking, search } = useSettings.getState()
+  const settings = useSettings.getState()
+  const { thinking } = settings
   const reply: AssistantMessage = {
     ...previous,
     // 未记录请求配置的回复，续写时使用默认模型和当前开关。
     model: previous.model ?? MODEL,
     thinking: previous.thinking ?? thinking,
-    search: previous.search ?? search,
+    search: resolveSearchMode(settings) !== 'off',
     status: 'pending',
     stopReason: undefined,
     stopDetails: undefined,
@@ -1205,6 +1232,10 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
   /** 精细阅读：已执行的工具往返累计消息与轮次 */
   const toolMessages: MessageParam[] = []
   let toolRounds = 0
+  /** 本轮生成里是否已经发生过检索 / 访问，严格模式据此判断 */
+  let searchSeen = false
+  /** 严格模式的强制提醒只补一次，避免与模型反复拉锯 */
+  let strictEnforced = false
   /** 协议模式下模型否认读取能力时，只补一次提醒重发 */
   let protocolRetried = false
   /** 服务端拒绝客户端工具时，本次回答回退为截断读取 */
@@ -1257,6 +1288,13 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         ]
         const toolFiles = collectTextFiles(attached)
         const thinkingEnabled = initial.thinking ?? false
+        // 搜索模式：扩展开启时用四态设置，关闭时沿用输入框的智能搜索开关
+        const searchMode = resolveSearchMode(settings)
+        const searchEnabled = searchMode !== 'off'
+        // 标准 / 严格：搜索做成客户端函数工具，思考模式走原生工具、关闭思考走文本协议
+        const clientSearch =
+          model === MODEL && (searchMode === 'standard' || searchMode === 'strict')
+        const searchViaText = clientSearch && !thinkingEnabled
         const fineReading =
           !fineReadingFailed &&
           settings.fineReadingEnabled &&
@@ -1275,7 +1313,8 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         const textAgent =
           model === MODEL &&
           !thinkingEnabled &&
-          (fineReading ||
+          (searchViaText ||
+            fineReading ||
             imageGen ||
             imageEdit ||
             imageRead ||
@@ -1284,6 +1323,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           fineReading ||
           subagents ||
           textAgent ||
+          (clientSearch && thinkingEnabled) ||
           ((imageGen || imageEdit || imageRead) && thinkingEnabled)
         // 文本附件过长时只发送能放下的部分，避免服务端按全文计算 token 后整条拒绝
         const excerpts = toolMode
@@ -1314,20 +1354,36 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         // 自定义提示词追加在默认提示词之后，不受模型参数总开关影响
         const customPrompt = customPromptSuffix()
         const systemPrompt = customPrompt ? `${SYSTEM_PROMPT}\n\n${customPrompt}` : SYSTEM_PROMPT
+        // 搜索工具的约束：标准 / 严格要求模型走客户端函数工具，关闭时禁止联网搜索
+        const clientToolsInThinking =
+          (fineReading && thinkingEnabled) ||
+          subagents ||
+          ((imageGen || imageEdit || imageRead) && thinkingEnabled) ||
+          (clientSearch && thinkingEnabled)
+        const searchPrompt =
+          searchMode === 'strict'
+            ? SEARCH_STRICT_PROMPT
+            : searchMode === 'standard'
+              ? SEARCH_STANDARD_PROMPT
+              : !searchEnabled && clientToolsInThinking
+                ? '本轮不要使用联网搜索工具；用户消息里的链接可以用 deepseek_read_url 阅读。'
+                : ''
+        const baseSystem = textAgent
+          ? `${systemPrompt}\n\n${buildToolProtocol({
+              search: searchViaText,
+              files: fineReading,
+              subagents: settings.subagentsEnabled && !fineReadingFailed,
+              cursor: settings.cursorEnabled && !fineReadingFailed,
+              images: imageGen,
+              edits: imageEdit,
+              reads: imageRead,
+            })}`
+          : systemPrompt
         const events = streamMessage(
           settings.apiKey ?? '',
           {
             model,
-            system: textAgent
-              ? `${systemPrompt}\n\n${buildToolProtocol({
-                  files: fineReading,
-                  subagents: settings.subagentsEnabled && !fineReadingFailed,
-                  cursor: settings.cursorEnabled && !fineReadingFailed,
-                  images: imageGen,
-                  edits: imageEdit,
-                  reads: imageRead,
-                })}`
-              : systemPrompt,
+            system: searchPrompt ? `${baseSystem}\n\n${searchPrompt}` : baseSystem,
             messages,
             thinking: { type: thinkingEnabled ? 'enabled' : 'disabled' },
             ...(effort === 'off' ? {} : { reasoning_effort: effort }),
@@ -1336,7 +1392,8 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             ...(supportsTools
               ? {
                   tools: serverTools(
-                    initial.search ?? false,
+                    searchEnabled,
+                    clientSearch && thinkingEnabled,
                     fineReading && thinkingEnabled,
                     subagents,
                     imageGen && thinkingEnabled,
@@ -1384,6 +1441,14 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           }
         }
         reply = settleReply(reply, 'done', Date.now())
+        // 判断本轮是否发生过检索 / 访问：服务端搜索块与客户端 web_search 调用都算
+        searchSeen ||= reply.blocks
+          .slice(roundStart)
+          .some(
+            (block) =>
+              block.type === 'server_tool_use' ||
+              (block.type === 'tool_use' && block.name === 'web_search')
+          )
         // 精细阅读（思考模式）：模型请求工具后本地执行，把结果回传继续生成
         const toolUses =
           toolMode && thinkingEnabled
@@ -1414,6 +1479,18 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
                   },
                 })
                 return { id: use.id, content: content || translate('subagentEmptyResult') }
+              }
+              if (use.name === 'web_search' && clientSearch && thinkingEnabled) {
+                return {
+                  id: use.id,
+                  content: await searchToolResult(use.input, {
+                    apiKey: settings.apiKey ?? '',
+                    signal: controller.signal,
+                    onUsage: (usage) => {
+                      billedTotal = sumUsage(billedTotal, usage)
+                    },
+                  }),
+                }
               }
               if (use.name === 'read_image' && imageRead) {
                 const result = await runReadImageTool(
@@ -1491,6 +1568,18 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
               calls.map(async (call, index) => {
                 if (call.name === CURSOR_TOOL_NAME) {
                   return runCursorTool(reply.blocks, records[index])
+                }
+                if (call.name === 'web_search' && searchViaText) {
+                  return await searchToolResult(
+                    { query: call.input.query ?? '' },
+                    {
+                      apiKey: settings.apiKey ?? '',
+                      signal: controller.signal,
+                      onUsage: (usage) => {
+                        billedTotal = sumUsage(billedTotal, usage)
+                      },
+                    }
+                  )
                 }
                 if (call.name === 'read_image' && imageRead) {
                   const result = await runReadImageTool(
@@ -1578,6 +1667,31 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             })
             continue
           }
+        }
+        // 严格模式：本轮没有发生检索 / 访问时，清掉正文并要求先检索一次
+        if (
+          searchMode === 'strict' &&
+          !searchSeen &&
+          !strictEnforced &&
+          !controller.signal.aborted
+        ) {
+          strictEnforced = true
+          reply = {
+            ...reply,
+            blocks: reply.blocks.map((block) => {
+              if (block.type === 'text') {
+                return { ...block, text: '' }
+              }
+              if (block.type === 'thinking') {
+                return { ...block, thinking: '' }
+              }
+              return block
+            }),
+            status: 'streaming',
+          }
+          updateReply(sessionId, reply)
+          toolMessages.push({ role: 'user', content: translate('searchStrictReminder') })
+          continue
         }
         break
       } catch (error) {

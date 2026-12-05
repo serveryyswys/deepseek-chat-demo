@@ -34,6 +34,7 @@ import { isDailyBudgetExhausted, useDailyLimitReached } from '../../services/bud
 import { InputNotice } from './BalanceBanner.js'
 import { DraftAttachments } from './DraftAttachments.js'
 import { ModelPicker } from './ModelPicker.js'
+import { SearchModeButton } from './SearchModeButton.js'
 import { useVoiceInput } from './useVoiceInput.js'
 import { VoiceButton } from './VoiceButton.js'
 import { Spectrum } from './Spectrum.js'
@@ -61,6 +62,8 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const importingHistory = useChatStore((state) => state.importingHistory)
   const isMobile = useIsMobile()
   const search = useSettings((state) => state.search)
+  // 扩展功能：更好的联网搜索，开启后搜索按钮改为四种模式
+  const betterSearchEnabled = useSettings((state) => state.betterSearchEnabled)
   // 余额不足或当日额度用完时，输入框上方显示提示条，并与输入框拼成一张卡片
   const balanceInsufficient = useBalance((state) => state.status === 'insufficient')
   const dayLimited = useDailyLimitReached()
@@ -316,18 +319,22 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
                 <span className={styles.toggleLabel}>{t('thinkingSwitch')}</span>
               </button>
             </Tooltip>
-            <Tooltip content={t('deactivatedSearchTooltip')}>
-              <button
-                type="button"
-                className={clsx(styles.toggle, search && styles.selected)}
-                aria-label={t('search')}
-                aria-pressed={search}
-                onClick={() => setSearch(!search)}
-              >
-                <IconGlobeLanguageOutline14 />
-                <span className={styles.toggleLabel}>{t('search')}</span>
-              </button>
-            </Tooltip>
+            {betterSearchEnabled ? (
+              <SearchModeButton />
+            ) : (
+              <Tooltip content={t('deactivatedSearchTooltip')}>
+                <button
+                  type="button"
+                  className={clsx(styles.toggle, search && styles.selected)}
+                  aria-label={t('search')}
+                  aria-pressed={search}
+                  onClick={() => setSearch(!search)}
+                >
+                  <IconGlobeLanguageOutline14 />
+                  <span className={styles.toggleLabel}>{t('search')}</span>
+                </button>
+              </Tooltip>
+            )}
           </div>
           <div className={styles.right}>
             <VoiceButton

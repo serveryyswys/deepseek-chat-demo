@@ -26,6 +26,13 @@ export const isEffortLevel = (value: unknown): value is EffortLevel =>
 
 export type Locale = 'zh-CN' | 'en-US'
 
+/** 扩展功能「更好的联网搜索」的四种模式：关闭 / 智能 / 标准 / 严格 */
+export const SEARCH_MODES = ['off', 'smart', 'standard', 'strict'] as const
+export type SearchMode = (typeof SEARCH_MODES)[number]
+
+export const isSearchMode = (value: unknown): value is SearchMode =>
+  typeof value === 'string' && (SEARCH_MODES as readonly string[]).includes(value)
+
 /** 主题偏好；默认跟随系统 */
 export type ThemePreference = 'light' | 'dark' | 'system'
 
@@ -114,6 +121,10 @@ type Settings = {
   imageGenEnabled: boolean
   /** 扩展功能：设置里的「图库」图片管理器 */
   galleryEnabled: boolean
+  /** 扩展功能：把联网搜索拆成关闭 / 智能 / 标准 / 严格四种模式 */
+  betterSearchEnabled: boolean
+  /** 更细的联网搜索模式；扩展关闭时该值不参与请求 */
+  searchMode: SearchMode
   /** 图片生成的服务地址，OpenAI 兼容，例如 https://api.openai.com/v1 */
   imageGenBaseUrl: string
   /** 图片生成服务的密钥；本机保存，不参与设置同步 */
@@ -187,6 +198,8 @@ const KEYS = {
   forkEnabled: 'chat-demo:fork-enabled',
   imageGenEnabled: 'chat-demo:image-gen-enabled',
   galleryEnabled: 'chat-demo:gallery-enabled',
+  betterSearchEnabled: 'chat-demo:better-search-enabled',
+  searchMode: 'chat-demo:search-mode',
   imageGenBaseUrl: 'chat-demo:image-gen-base-url',
   imageGenApiKey: 'chat-demo:image-gen-api-key',
   imageGenModel: 'chat-demo:image-gen-model',
@@ -347,6 +360,11 @@ const readSettings = (): Settings => ({
   forkEnabled: read(KEYS.forkEnabled) === 'true',
   imageGenEnabled: read(KEYS.imageGenEnabled) === 'true',
   galleryEnabled: read(KEYS.galleryEnabled) === 'true',
+  betterSearchEnabled: read(KEYS.betterSearchEnabled) === 'true',
+  searchMode: (() => {
+    const value = read(KEYS.searchMode)
+    return isSearchMode(value) ? value : 'smart'
+  })(),
   imageGenBaseUrl: read(KEYS.imageGenBaseUrl) ?? '',
   imageGenApiKey: read(KEYS.imageGenApiKey) ?? '',
   imageGenModel: read(KEYS.imageGenModel) ?? '',
@@ -630,6 +648,17 @@ export const setImageGenEnabled = (imageGenEnabled: boolean) => {
 export const setGalleryEnabled = (galleryEnabled: boolean) => {
   write(KEYS.galleryEnabled, String(galleryEnabled))
   useSettings.setState({ galleryEnabled })
+}
+
+export const setBetterSearchEnabled = (betterSearchEnabled: boolean) => {
+  write(KEYS.betterSearchEnabled, String(betterSearchEnabled))
+  useSettings.setState({ betterSearchEnabled })
+}
+
+export const setSearchMode = (searchMode: SearchMode) => {
+  const value = isSearchMode(searchMode) ? searchMode : 'smart'
+  write(KEYS.searchMode, value)
+  useSettings.setState({ searchMode: value })
 }
 
 const setImageGenText = (

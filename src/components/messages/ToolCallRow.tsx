@@ -66,15 +66,17 @@ export const ToolCallRow = ({
           ? t('toolImageEdit', { prompt: clip(prompt) || '…' })
           : name === 'dispatch_subagent'
             ? t('toolSubagent', { task: String(input.task ?? '…') })
-            : name === 'grep'
-              ? t('toolGrep', { pattern: pattern || '…' })
-              : t('toolReadFile', { name: file || '…' })
+            : name === 'web_search'
+              ? t('toolWebSearch', { query: clip(String(input.query ?? '')) || '…' })
+              : name === 'grep'
+                ? t('toolGrep', { pattern: pattern || '…' })
+                : t('toolReadFile', { name: file || '…' })
   const icon =
     name === 'generate_image' || name === 'edit_image' || name === 'read_image' ? (
       <IconImageOutline16 />
     ) : name === 'dispatch_subagent' ? (
       <IconSubagentOutline16 />
-    ) : name === 'grep' ? (
+    ) : name === 'grep' || name === 'web_search' ? (
       <IconSearchOutline16 />
     ) : (
       <IconFileTextOutline16 />
