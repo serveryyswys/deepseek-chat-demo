@@ -356,6 +356,8 @@ async function* streamResponses(target: Target, body: CreateMessageRequest, sign
     ...(body.max_tokens === undefined ? {} : { max_output_tokens: body.max_tokens }),
     ...(body.temperature === undefined ? {} : { temperature: body.temperature }),
     ...(body.top_p === undefined ? {} : { top_p: body.top_p }),
+    // Responses 接口的推理强度走 reasoning.effort
+    ...(body.reasoning_effort ? { reasoning: { effort: body.reasoning_effort } } : {}),
     ...(tools.length > 0 ? { tools } : {}),
     ...(target.params ?? {}),
   }
@@ -494,6 +496,19 @@ async function* streamGemini(target: Target, body: CreateMessageRequest, signal:
     contents: toGeminiContents(body),
     ...(body.system ? { systemInstruction: { parts: [{ text: body.system }] } } : {}),
     generationConfig: {
+      // 思考预算：low / high / max 对应三档 token 预算，off 不启用
+      ...(body.reasoning_effort
+        ? {
+            thinkingConfig: {
+              thinkingBudget:
+                body.reasoning_effort === 'low'
+                  ? 1024
+                  : body.reasoning_effort === 'high'
+                    ? 8192
+                    : 24576,
+            },
+          }
+        : {}),
       ...(body.max_tokens === undefined ? {} : { maxOutputTokens: body.max_tokens }),
       ...(body.temperature === undefined ? {} : { temperature: body.temperature }),
       ...(body.top_p === undefined ? {} : { topP: body.top_p }),

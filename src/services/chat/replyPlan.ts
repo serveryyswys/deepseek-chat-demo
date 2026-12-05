@@ -177,10 +177,12 @@ export const planReply = ({
   const native =
     !target || (target.protocol === 'anthropic' && target.provider.presetId === 'deepseek')
   const thinking = native ? (initial.thinking ?? false) : false
-  const effort: EffortLevel =
-    native && settings.extensionsEnabled && initial.thinking && !effortUnsupported
-      ? settings.effort
-      : 'off'
+  // 思考等级按各模型声明的最高等级截断：0 表示该模型不带思考参数
+  const levels: EffortLevel[] = ['off', 'low', 'high', 'max']
+  const cap = target ? target.maxThinking : 3
+  const wanted: EffortLevel =
+    settings.extensionsEnabled && initial.thinking && !effortUnsupported ? settings.effort : 'off'
+  const effort: EffortLevel = native ? wanted : levels[Math.min(levels.indexOf(wanted), cap)]
   const supportsTools = native
   const searchMode = resolveSearchMode(settings)
   const searchEnabled = searchMode !== 'off'
