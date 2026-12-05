@@ -8,7 +8,15 @@ import { onSettingsApplied } from '../settings.js'
 import { noteSettingsChange } from '../sync/settingsSync.js'
 
 /** 搜索源：一个来源只允许添加一次，添加后用它执行检索与读取 */
-export const SEARCH_PROVIDERS = ['local', 'deepseek', 'tavily', 'exa', 'brave', 'searxng'] as const
+export const SEARCH_PROVIDERS = [
+  'local',
+  'deepseek',
+  'zhipu',
+  'tavily',
+  'exa',
+  'brave',
+  'searxng',
+] as const
 export type SearchProvider = (typeof SEARCH_PROVIDERS)[number]
 
 export type SearchPreset = {
@@ -37,6 +45,14 @@ export const SEARCH_PRESETS: SearchPreset[] = [
     nameKey: 'settingsSearchDeepSeek',
     hintKey: 'settingsSearchDeepSeekHint',
     baseUrl: '',
+    needsKey: true,
+    keyword: true,
+  },
+  {
+    id: 'zhipu',
+    nameKey: 'settingsSearchZhipu',
+    hintKey: 'settingsSearchZhipuHint',
+    baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
     needsKey: true,
     keyword: true,
   },
@@ -83,6 +99,8 @@ export type SearchEntry = {
   provider: SearchProvider
   name: string
   baseUrl: string
+  /** 智谱的搜索引擎编码：search_std / search_pro / search_pro_sogou / search_pro_quark */
+  engine?: string
 }
 
 const STORE_KEY = 'chat-demo:spectrum-search'
@@ -130,6 +148,7 @@ const parseEntry = (value: unknown): SearchEntry | null => {
     name:
       typeof value.name === 'string' && value.name ? value.name : (preset?.id ?? value.provider),
     baseUrl: typeof value.baseUrl === 'string' ? value.baseUrl : (preset?.baseUrl ?? ''),
+    ...(typeof value.engine === 'string' ? { engine: value.engine } : {}),
   }
 }
 
@@ -208,6 +227,7 @@ export const addSearchProvider = (provider: SearchProvider, apiKey: string): str
     provider,
     name: translate(preset.nameKey),
     baseUrl: preset.baseUrl,
+    ...(provider === 'zhipu' ? { engine: 'search_pro' } : {}),
   }
   useSearch.setState((state) => ({
     entries: [...state.entries, entry],
@@ -271,14 +291,18 @@ const formatHits = (hits: SearchHit[]): string =>
 const hitsOf = (value: unknown): SearchHit[] => {
   const list = isRecord(value) && Array.isArray(value.results) ? value.results : []
   return list.flatMap((item) => {
-    if (!isRecord(item) || typeof item.url !== 'string') {
+    if (!isRecord(item)) {
+      return []
+    }
+    const url = typeof item.url === 'string' ? item.url : item.link
+    if (typeof url !== 'string' || !url) {
       return []
     }
     const snippet = item.content ?? item.text ?? item.description ?? item.snippet ?? ''
     return [
       {
-        title: typeof item.title === 'string' && item.title ? item.title : item.url,
-        url: item.url,
+        title: typeof item.title === 'string' && item.title ? item.title : url,
+        url,
         snippet: typeof snippet === 'string' ? snippet : '',
       },
     ]
@@ -300,6 +324,26 @@ const providerSearch = async (
     return translate('webSearchToolEmptyQuery')
   }
   const base = trimBase(entry.baseUrl)
+  if (provider === 'zhipu') {
+    const response = await request(`${base}/web_search`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        search_query: keyword.slice(0, 70),
+        search_engine: entry.engine || 'search_pro',
+        search_intent: false,
+        count: MAX_RESULTS,
+        content_size: 'medium',
+      }),
+      signal,
+    })
+    const body = (await response.json()) as unknown
+    const list = isRecord(body) && Array.isArray(body.search_result) ? body.search_result : []
+    return formatHits(hitsOf({ results: list }))
+  }
   if (provider === 'tavily') {
     const response = await request(`${base}/search`, {
       method: 'POST',

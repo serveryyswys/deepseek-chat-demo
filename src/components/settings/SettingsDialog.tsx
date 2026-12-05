@@ -2925,6 +2925,22 @@ const SpectrumSearch = () => {
                 onCommit={(value) => updateSearch(entry.id, { baseUrl: value })}
               />
             ) : null}
+            {entry.provider === 'zhipu' ? (
+              <label className={styles.spectrumFormRow}>
+                <span className={styles.spectrumStackLabel}>{t('settingsSearchEngine')}</span>
+                <Select
+                  ariaLabel={t('settingsSearchEngine')}
+                  value={entry.engine || 'search_pro'}
+                  options={[
+                    { value: 'search_pro', label: t('settingsSearchEnginePro') },
+                    { value: 'search_std', label: t('settingsSearchEngineStd') },
+                    { value: 'search_pro_sogou', label: t('settingsSearchEngineSogou') },
+                    { value: 'search_pro_quark', label: t('settingsSearchEngineQuark') },
+                  ]}
+                  onChange={(value) => updateSearch(entry.id, { engine: value })}
+                />
+              </label>
+            ) : null}
           </div>
         )
       })}
