@@ -277,6 +277,7 @@ export const en = {
   settingsReminderBirthday: 'Send birthday',
   settingsReminderBirthdayDescription:
     'Tell the model your birthday for age- or date-aware replies',
+  systemExactTime: 'Current time: {time}.',
   settingsTemperature: 'Temperature',
   settingsTemperatureDescription:
     'Lower is steadier, higher is more random; no effect in thinking mode',

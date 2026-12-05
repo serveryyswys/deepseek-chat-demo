@@ -31,6 +31,14 @@ export type ReminderSource = {
   userBirthday: string
 }
 
+/** 精确时间：官方提醒格式放不下，改由系统提示词单独说明 */
+export const formatClock = (locale: Locale, now = new Date()): string =>
+  new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(now)
+
 /**
  * 提醒内容：
  * - DeepSeek 接口只认 <date>,<weekday>,<location>,<platform>,<language> 五个字段，

@@ -1,4 +1,5 @@
 import type { ChatModel, CreateMessageRequest, EffortLevel, MessageParam } from '../api/types.js'
+import { translate } from '../../i18n/index.js'
 import {
   customPromptSuffix,
   modelParams,
@@ -12,6 +13,7 @@ import type { ModelPricing, Protocol, ProviderConfig } from '../spectrum/types.j
 import { FILE_TOOLS, subagentTool } from './fileTools.js'
 import { EDIT_TOOL, IMAGE_TOOL, READ_TOOL, imageGenReady } from './imageGen.js'
 import { buildToolProtocol } from './textAgent.js'
+import { formatClock } from './latestReminder.js'
 import type { AssistantMessage, FileAttachment } from './types.js'
 import { WEB_SEARCH_TOOL } from './webSearch.js'
 
@@ -276,6 +278,11 @@ export const planReply = ({
   // 自定义提示词追加在默认提示词之后，不受模型参数总开关影响
   const customPrompt = customPromptSuffix()
   const baseSystem = customPrompt ? `${SYSTEM_PROMPT}\n\n${customPrompt}` : SYSTEM_PROMPT
+  // DeepSeek 的提醒格式放不下具体时刻，精确时间改由系统提示词补一句
+  const timePrompt =
+    native && settings.reminderTimeEnabled && settings.reminderTimeMode === 'exact'
+      ? translate('systemExactTime', { time: formatClock(settings.locale) })
+      : ''
   const protocol = textAgent
     ? buildToolProtocol({
         search: searchViaText,
@@ -288,7 +295,7 @@ export const planReply = ({
         reads,
       })
     : ''
-  const system = [baseSystem, protocol, searchPrompt].filter(Boolean).join('\n\n')
+  const system = [baseSystem, timePrompt, protocol, searchPrompt].filter(Boolean).join('\n\n')
   const tools = supportsTools
     ? declaredTools(
         serverSearch,

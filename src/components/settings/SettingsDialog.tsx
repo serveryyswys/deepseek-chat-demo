@@ -111,21 +111,12 @@ import {
   setExtensionsEnabled,
   setFineReadingEnabled,
   setMaxSubagentDepth,
-  setMaxTokens,
-  setMaxTokensEnabled,
   setModelParamsEnabled,
-  setModelParamsMaster,
-  setStopSequences,
-  setStopSequencesEnabled,
   setSubagentLifeMinutes,
   setSubagentLifeMode,
   setSubagentModelId,
   setSubagentModelMode,
   setSubagentsEnabled,
-  setTemperature,
-  setTemperatureEnabled,
-  setTopP,
-  setTopPEnabled,
   setCursorEnabled,
   setForkEnabled,
   setGalleryEnabled,
@@ -290,8 +281,8 @@ const SettingsContent = ({
   const showSpectrum = spectrumEnabled
   // 模型谱接管子代理后，「子代理」设置集才出现
   const showSubagent = spectrumEnabled && subagentsEnabled
-  // 模型谱接管后采样参数按模型配置，单独的「模型参数」页不再出现
-  const showParams = modelParamsEnabled && !spectrumEnabled
+  // 模型谱接管采样参数，但提示词与提醒开关仍在这个页里，所以开启模型谱后不再隐藏
+  const showParams = modelParamsEnabled
   const showSync = syncEnabled
   const showImage = imageGenEnabled
   const showGallery = galleryEnabled
@@ -364,8 +355,8 @@ const SettingsContent = ({
               <RegenerateLimitSetting />
               <RateLimitSetting />
               <DailyBudgetSetting />
-              {/* 未启用模型参数页时，内容安全审核留在通用设置；模型谱自己管审核 */}
-              {showParams || showSpectrum ? null : <SafetyCheckSetting />}
+              {/* 模型谱里每个模型自己带审核开关，开启后不再显示通用设置 */}
+              {showSpectrum ? null : <SafetyCheckSetting />}
             </>
           ) : activeSection === 'params' ? (
             <ModelParamsSettings />
@@ -972,72 +963,13 @@ const ParamsTextCell = ({
   </div>
 )
 
-/** 数值参数：开关 + 数值，单项或总开关关闭时不可编辑 */
-const ParamsNumberCell = ({
-  label,
-  description,
-  enabled,
-  disabled,
-  value,
-  min,
-  max,
-  unit,
-  wide,
-  onToggle,
-  onChange,
-}: {
-  label: string
-  description: string
-  enabled: boolean
-  disabled: boolean
-  value: number
-  min: number
-  max: number
-  unit: string
-  wide?: boolean
-  onToggle: (enabled: boolean) => void
-  onChange: (value: number) => void
-}) => (
-  <SettingCell
-    label={label}
-    description={description}
-    status={null}
-    action={
-      <div className={styles.limitControl}>
-        <LimitSwitch checked={enabled} label={label} disabled={disabled} onChange={onToggle} />
-        <LimitNumberInput
-          value={value}
-          min={min}
-          max={max}
-          unit={unit}
-          label={label}
-          disabled={disabled || !enabled}
-          fractionDigits={wide ? 0 : 2}
-          wide={wide}
-          onChange={onChange}
-        />
-      </div>
-    }
-  />
-)
-
 /**
- * 模型参数：自定义提示词与内容安全审核在前，不受总开关影响；
- * 采样与输出参数由总开关统一启停，关闭时按服务端默认（不携带字段）。
+ * 模型参数：采样参数已由模型谱接管，这里只留自定义提示词与提醒开关
  */
 const ModelParamsSettings = () => {
   const t = useTranslate()
-  const master = useSettings((state) => state.modelParamsMaster)
   const customPromptEnabled = useSettings((state) => state.customPromptEnabled)
   const customPrompt = useSettings((state) => state.customPrompt)
-  const temperatureEnabled = useSettings((state) => state.temperatureEnabled)
-  const temperature = useSettings((state) => state.temperature)
-  const topPEnabled = useSettings((state) => state.topPEnabled)
-  const topP = useSettings((state) => state.topP)
-  const maxTokensEnabled = useSettings((state) => state.maxTokensEnabled)
-  const maxTokens = useSettings((state) => state.maxTokens)
-  const stopSequencesEnabled = useSettings((state) => state.stopSequencesEnabled)
-  const stopSequences = useSettings((state) => state.stopSequences)
   const reminderTimeEnabled = useSettings((state) => state.reminderTimeEnabled)
   const reminderTimeMode = useSettings((state) => state.reminderTimeMode)
   const reminderLocationEnabled = useSettings((state) => state.reminderLocationEnabled)
@@ -1136,66 +1068,6 @@ const ModelParamsSettings = () => {
             />
           </div>
         }
-      />
-      <SafetyCheckSetting />
-      <SettingCell
-        label={t('settingsModelParamsMaster')}
-        description={t('settingsModelParamsMasterDescription')}
-        status={null}
-        action={
-          <LimitSwitch
-            checked={master}
-            label={t('settingsModelParamsMaster')}
-            onChange={setModelParamsMaster}
-          />
-        }
-      />
-      <ParamsNumberCell
-        label={t('settingsTemperature')}
-        description={t('settingsTemperatureDescription')}
-        enabled={temperatureEnabled}
-        disabled={!master}
-        value={temperature}
-        min={0}
-        max={2}
-        unit=""
-        onToggle={setTemperatureEnabled}
-        onChange={setTemperature}
-      />
-      <ParamsNumberCell
-        label={t('settingsTopP')}
-        description={t('settingsTopPDescription')}
-        enabled={topPEnabled}
-        disabled={!master}
-        value={topP}
-        min={0}
-        max={1}
-        unit=""
-        onToggle={setTopPEnabled}
-        onChange={setTopP}
-      />
-      <ParamsNumberCell
-        label={t('settingsMaxTokens')}
-        description={t('settingsMaxTokensDescription')}
-        enabled={maxTokensEnabled}
-        disabled={!master}
-        value={maxTokens}
-        min={1}
-        max={393216}
-        unit={t('settingsTokenUnit')}
-        wide
-        onToggle={setMaxTokensEnabled}
-        onChange={setMaxTokens}
-      />
-      <ParamsTextCell
-        label={t('settingsStopSequences')}
-        description={t('settingsStopSequencesDescription')}
-        placeholder={t('settingsStopSequencesPlaceholder')}
-        checked={stopSequencesEnabled}
-        disabled={!master}
-        value={stopSequences}
-        onToggle={setStopSequencesEnabled}
-        onChange={setStopSequences}
       />
     </>
   )

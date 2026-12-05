@@ -259,6 +259,7 @@ export const zh = {
   settingsReminderUserNamePlaceholder: '例如：小林',
   settingsReminderBirthday: '提供生日',
   settingsReminderBirthdayDescription: '告诉模型你的生日，便于按年龄或日期回应',
+  systemExactTime: '当前时间：{time}。',
   settingsTemperature: '温度',
   settingsTemperatureDescription: '数值越低越稳定，越高越随机；思考模式下不生效',
   settingsTopP: '核采样',
