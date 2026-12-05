@@ -1310,6 +1310,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           images: imageGen,
           edits: imageEdit,
           reads: imageRead,
+          fetch: webFetch,
         } = local
         const clientSearch = local.search
         // 文本附件过长时只发送能放下的部分，避免服务端按全文计算 token 后整条拒绝
@@ -1414,6 +1415,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
               edits: imageEdit,
               reads: imageRead,
               search: clientSearch,
+              fetch: webFetch,
             },
           }
           const results = await Promise.all(
@@ -1492,6 +1494,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
                 edits: imageEdit,
                 reads: imageRead,
                 search: searchViaText,
+                fetch: webFetch,
               },
             }
             const results = await Promise.all(
@@ -1554,8 +1557,9 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             continue
           }
         }
-        // 严格模式：本轮没有发生检索 / 访问时，清掉正文并要求先检索一次
+        // 严格模式：本轮没有发生检索时，清掉正文并要求先检索一次；非原生模型没有检索接口，不做这一步
         if (
+          clientSearch &&
           searchMode === 'strict' &&
           !searchSeen &&
           !strictEnforced &&

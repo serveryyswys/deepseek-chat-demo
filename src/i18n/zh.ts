@@ -431,6 +431,9 @@ export const zh = {
   settingsSpectrumAdvancedHide: '收起高级设置',
   settingsSpectrumMaxOutputBadge: '输出 {tokens}',
   settingsSpectrumDefaultsHint: '未收录的模型默认按 8K 上下文、不启用思考，可按需修改',
+  settingsSpectrumModelParams: '模型参数',
+  settingsSpectrumParamDefault: '默认',
+  settingsSpectrumExtraParams: '额外参数（JSON）',
   settingsExtensions: '模型与推理等级',
   settingsExtensionsDescription: '在输入框切换模型与推理强度',
   settingsCotTranslation: '思考过程翻译',
@@ -479,6 +482,7 @@ export const zh = {
   searchStrictReminder:
     '本轮还没有联网检索。请先完成一次检索（思考模式调用 web_search 工具，非思考模式输出 web_search 的 calltool 指令），再给出回答。',
   toolWebSearch: '检索：{query}',
+  toolWebFetch: '读取网页：{url}',
   webSearchToolIntro: '联网检索结果（{count} 条）：',
   webSearchToolNoResult: '没有检索到可用结果。请基于已有信息作答，并说明未能获取外部来源。',
   webSearchToolEmptyQuery: '检索关键词为空，请补充关键词后重试。',

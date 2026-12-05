@@ -15,6 +15,8 @@ const OPEN_TAG = /<calltool\s+name\s*=\s*["']([^"']+)["']\s*>([\s\S]*)$/i
 export type ToolProtocolOptions = {
   /** 标准 / 严格模式：联网检索做成客户端函数工具 */
   search: boolean
+  /** 没有检索接口的模型：改为读取已知链接 */
+  fetch: boolean
   files: boolean
   subagents: boolean
   cursor: boolean
@@ -26,6 +28,7 @@ export type ToolProtocolOptions = {
 /** 追加到 system 末尾的协议说明，只列出当前可用的工具 */
 export const buildToolProtocol = ({
   search,
+  fetch,
   files,
   subagents,
   cursor,
@@ -35,6 +38,7 @@ export const buildToolProtocol = ({
 }: ToolProtocolOptions): string => {
   const names = [
     search ? 'web_search' : '',
+    fetch ? 'webfetch' : '',
     files ? 'read_file、grep' : '',
     subagents ? 'dispatch_subagent' : '',
     cursor ? 'cursor' : '',
@@ -45,6 +49,9 @@ export const buildToolProtocol = ({
   const calls: string[] = []
   if (search) {
     calls.push('<calltool name="web_search">{"query":"检索关键词"}</calltool>')
+  }
+  if (fetch) {
+    calls.push('<calltool name="webfetch">{"url":"https://example.com/page"}</calltool>')
   }
   if (files) {
     calls.push(
@@ -84,6 +91,9 @@ export const buildToolProtocol = ({
     search
       ? 'web_search 由客户端执行检索并返回网页标题、链接与摘要；需要外部事实、时效信息时先检索再回答，不要编造来源。'
       : '',
+    fetch
+      ? 'webfetch 由客户端打开一个已知网址并返回正文；没有关键词检索能力，只能读用户给出的链接，不要假装检索。'
+      : '',
     subagents
       ? '子代理可以独立完成多步任务，不局限于读文件：拆分步骤、并行调研、独立核查时都可以派遣。'
       : '',
@@ -105,6 +115,7 @@ export const buildToolProtocol = ({
     .join('\n')
   const params = [
     search ? 'web_search 支持 query（检索关键词）' : '',
+    fetch ? 'webfetch 支持 url（完整网址，必须带 http:// 或 https://）' : '',
     files ? 'read_file 支持 file、start_line、end_line、start_char' : '',
     files ? 'grep 支持 pattern、file、max_results' : '',
     subagents
@@ -139,6 +150,7 @@ ${
 export type TextToolCall = {
   name:
     | 'web_search'
+    | 'webfetch'
     | 'read_file'
     | 'grep'
     | 'dispatch_subagent'
@@ -153,6 +165,7 @@ export type TextToolCall = {
 
 const TOOL_NAMES = new Set([
   'web_search',
+  'webfetch',
   'read_file',
   'grep',
   'dispatch_subagent',

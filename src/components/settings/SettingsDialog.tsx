@@ -168,6 +168,7 @@ import { closeSettings, useSettingsDialog, type SettingsSection } from './settin
 import { GallerySettings } from './GallerySettings.js'
 import styles from './Settings.module.css'
 import { PROVIDER_ICONS } from './providerIcons.js'
+import { PARAM_KEYS, paramFields } from '../../services/spectrum/params.js'
 
 /**
  * 设置弹窗：分「通用设置」（主题、语言、朗读音色、位置）与「数据管理」（API Key、导入、导出、删除）。
@@ -1751,7 +1752,8 @@ type ModelDraft = {
   maxThinking: ThinkingLevel
   contextSize: number
   maxOutput: number
-  paramsText: string
+  params: Record<string, ParamValue>
+  extraText: string
   native: boolean
   safety: boolean
   pricing: ModelPricing
@@ -1764,7 +1766,13 @@ const draftOf = (model: ModelConfig): ModelDraft => ({
   maxThinking: model.maxThinking,
   contextSize: model.contextSize,
   maxOutput: model.maxOutput,
-  paramsText: Object.keys(model.params).length > 0 ? JSON.stringify(model.params, null, 2) : '',
+  params: Object.fromEntries(Object.entries(model.params).filter(([key]) => PARAM_KEYS.has(key))),
+  extraText: (() => {
+    const extra = Object.fromEntries(
+      Object.entries(model.params).filter(([key]) => !PARAM_KEYS.has(key))
+    )
+    return Object.keys(extra).length > 0 ? JSON.stringify(extra, null, 2) : ''
+  })(),
   native: model.native,
   safety: model.safety,
   pricing: model.pricing,
@@ -1846,7 +1854,8 @@ const SpectrumModelEditor = ({
           maxThinking: DEFAULT_THINKING,
           contextSize: FALLBACK_CONTEXT,
           maxOutput: 0,
-          paramsText: '',
+          params: {},
+          extraText: '',
           native: provider.presetId === 'deepseek' && provider.protocol === 'anthropic',
           safety: false,
           pricing: emptyPricing(),
@@ -1872,20 +1881,21 @@ const SpectrumModelEditor = ({
       setError(t('settingsSpectrumModelIdRequired'))
       return
     }
-    let params: Record<string, ParamValue> = {}
-    const paramsText = draft.paramsText.trim()
-    if (paramsText) {
+    let extra: Record<string, ParamValue> = {}
+    const extraText = draft.extraText.trim()
+    if (extraText) {
       try {
-        const parsed: unknown = JSON.parse(paramsText)
+        const parsed: unknown = JSON.parse(extraText)
         if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
           throw new Error('not an object')
         }
-        params = parsed as Record<string, ParamValue>
+        extra = parsed as Record<string, ParamValue>
       } catch {
         setError(t('settingsSpectrumParamsInvalid'))
         return
       }
     }
+    const params = { ...draft.params, ...extra }
     const id = model?.id ?? addModel(provider.id, modelId, draft.name)
     updateModel(id, {
       name: draft.name.trim() || modelId,
@@ -1995,6 +2005,62 @@ const SpectrumModelEditor = ({
         </label>
       </div>
       <p className={styles.spectrumHint}>{t('settingsSpectrumDefaultsHint')}</p>
+      <div className={styles.spectrumSectionLabel}>{t('settingsSpectrumModelParams')}</div>
+      <div className={styles.spectrumFormGrid}>
+        {paramFields(provider.protocol, draft.maxThinking > 0).map((field) =>
+          field.kind === 'select' ? (
+            <label key={field.key} className={styles.spectrumFormRow}>
+              <span className={styles.spectrumStackLabel}>{field.label}</span>
+              <Select
+                ariaLabel={field.label}
+                value={String(draft.params[field.key] ?? '')}
+                options={[
+                  { value: '', label: t('settingsSpectrumParamDefault') },
+                  ...(field.options ?? []),
+                ]}
+                onChange={(value) =>
+                  patch({
+                    params: Object.fromEntries(
+                      Object.entries({ ...draft.params, [field.key]: value }).filter(
+                        ([key, item]) => key !== field.key || item !== ''
+                      )
+                    ) as Record<string, ParamValue>,
+                  })
+                }
+              />
+            </label>
+          ) : (
+            <label key={field.key} className={styles.spectrumFormRow}>
+              <span className={styles.spectrumStackLabel}>{field.label}</span>
+              <input
+                className={styles.spectrumField}
+                type="number"
+                min={field.min}
+                max={field.max}
+                step={field.step}
+                value={
+                  typeof draft.params[field.key] === 'number'
+                    ? (draft.params[field.key] as number)
+                    : ''
+                }
+                placeholder={t('settingsSpectrumParamDefault')}
+                onChange={(event) => {
+                  const raw = event.target.value
+                  if (raw === '') {
+                    patch({
+                      params: Object.fromEntries(
+                        Object.entries(draft.params).filter(([key]) => key !== field.key)
+                      ) as Record<string, ParamValue>,
+                    })
+                  } else {
+                    patch({ params: { ...draft.params, [field.key]: Number(raw) } })
+                  }
+                }}
+              />
+            </label>
+          )
+        )}
+      </div>
       <Button
         variant="outlined"
         size="m"
@@ -2006,14 +2072,14 @@ const SpectrumModelEditor = ({
       {advanced ? (
         <>
           <label className={styles.spectrumFormRow}>
-            <span className={styles.spectrumStackLabel}>{t('settingsSpectrumParams')}</span>
+            <span className={styles.spectrumStackLabel}>{t('settingsSpectrumExtraParams')}</span>
             <textarea
               className={styles.spectrumTextarea}
-              value={draft.paramsText}
-              placeholder={'{\n  "temperature": 0.6\n}'}
+              value={draft.extraText}
+              placeholder={'{\n  "top_k": 40\n}'}
               spellCheck={false}
-              rows={4}
-              onChange={(event) => patch({ paramsText: event.target.value })}
+              rows={3}
+              onChange={(event) => patch({ extraText: event.target.value })}
             />
             <span className={styles.spectrumHint}>{t('settingsSpectrumParamsDescription')}</span>
           </label>

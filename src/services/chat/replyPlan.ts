@@ -29,6 +29,11 @@ const SEARCH_STANDARD_PROMPT =
 /** 客户端工具存在时服务端一定会带回搜索工具，关闭搜索模式时用提示压住它 */
 const SEARCH_SUPPRESSED_PROMPT =
   '本轮不要使用联网搜索工具；用户消息里的链接可以用 deepseek_read_url 阅读。'
+/** 非原生协议没有检索接口：开启搜索时只保留读取已知链接 */
+const FETCH_PROMPT =
+  '当前模型没有联网检索接口：需要外部信息时，用户消息里给出了链接就用 webfetch 读取正文；没有链接时直接说明无法检索，不要编造来源。'
+const FETCH_STRICT_PROMPT =
+  '当前模型没有联网检索接口：本轮若用户消息里给出了链接，必须先读取链接正文再回答；没有链接时直接说明无法检索。'
 
 /**
  * 本轮可以在客户端执行的本地工具。
@@ -46,6 +51,8 @@ export type LocalTools = {
   reads: boolean
   /** 思考模式下的 web_search 函数工具 */
   search: boolean
+  /** 非原生模型：读取已知链接的正文，替代检索 */
+  fetch: boolean
 }
 
 /** 模型谱选中的提供商：非空时这一轮按它的协议发请求 */
@@ -194,11 +201,11 @@ export const planReply = ({
   const supportsTools = native
   const searchMode = resolveSearchMode(settings)
   const searchEnabled = searchMode !== 'off'
+  // 检索接口只对 DeepSeek 原生模型可用；其他协议降级为读取已知链接
+  const webFetch = !native && searchEnabled
   // 标准 / 严格：搜索做成客户端函数工具，思考模式走原生工具、关闭思考走文本协议
-  const clientSearch = native
-    ? searchMode === 'standard' || searchMode === 'strict'
-    : searchMode !== 'off'
-  const searchViaText = clientSearch && (!native || !thinking)
+  const clientSearch = native ? searchMode === 'standard' || searchMode === 'strict' : false
+  const searchViaText = clientSearch && !thinking
 
   // 文本附件用 read_file / grep 读取，任何协议都成立
   const files = !fineReadingFailed && settings.fineReadingEnabled && toolFiles.length > 0
@@ -218,7 +225,7 @@ export const planReply = ({
         edits ||
         reads ||
         ((settings.subagentsEnabled || settings.cursorEnabled) && !fineReadingFailed))
-    : searchViaText || files
+    : searchViaText || files || webFetch
   const toolMode =
     files ||
     subagents ||
@@ -226,7 +233,15 @@ export const planReply = ({
     (clientSearch && thinking) ||
     ((images || edits || reads) && thinking)
 
-  const local: LocalTools = { files, subagents, images, edits, reads, search: clientSearch }
+  const local: LocalTools = {
+    files,
+    subagents,
+    images,
+    edits,
+    reads,
+    search: clientSearch,
+    fetch: webFetch,
+  }
 
   // 搜索工具的约束：标准 / 严格要求模型走客户端函数工具，关闭时禁止联网搜索
   const clientToolsInThinking =
@@ -234,8 +249,13 @@ export const planReply = ({
     subagents ||
     ((images || edits || reads) && thinking) ||
     (clientSearch && thinking)
-  const searchPrompt =
-    searchMode === 'strict'
+  const searchPrompt = !native
+    ? searchMode === 'strict'
+      ? FETCH_STRICT_PROMPT
+      : searchEnabled
+        ? FETCH_PROMPT
+        : ''
+    : searchMode === 'strict'
       ? SEARCH_STRICT_PROMPT
       : searchMode === 'standard'
         ? SEARCH_STANDARD_PROMPT
@@ -248,6 +268,7 @@ export const planReply = ({
   const protocol = textAgent
     ? buildToolProtocol({
         search: searchViaText,
+        fetch: webFetch,
         files,
         subagents: native && settings.subagentsEnabled && !fineReadingFailed,
         cursor: settings.cursorEnabled && !fineReadingFailed,

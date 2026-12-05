@@ -10,6 +10,7 @@ import type {
   StopReason,
 } from '../api/types.js'
 import type { ProviderConfig } from './types.js'
+import { protocolParams } from './params.js'
 
 /** 一轮对话实际要打的地址与凭据 */
 export type Target = {
@@ -234,7 +235,7 @@ async function* streamChat(target: Target, body: CreateMessageRequest, signal: A
     ...(body.stop_sequences?.length ? { stop: body.stop_sequences } : {}),
     ...(body.reasoning_effort ? { reasoning_effort: body.reasoning_effort } : {}),
     ...(tools.length > 0 ? { tools } : {}),
-    ...(target.params ?? {}),
+    ...protocolParams('openai-chat', target.params ?? {}),
   }
   const response = await request(url, {
     method: 'POST',
@@ -359,7 +360,7 @@ async function* streamResponses(target: Target, body: CreateMessageRequest, sign
     // Responses 接口的推理强度走 reasoning.effort
     ...(body.reasoning_effort ? { reasoning: { effort: body.reasoning_effort } } : {}),
     ...(tools.length > 0 ? { tools } : {}),
-    ...(target.params ?? {}),
+    ...protocolParams('openai-responses', target.params ?? {}),
   }
   const response = await request(url, {
     method: 'POST',
@@ -492,6 +493,11 @@ async function* streamGemini(target: Target, body: CreateMessageRequest, signal:
         ]
       : []
   )
+  const geminiExtra = protocolParams('gemini', target.params ?? {})
+  const geminiConfig = (geminiExtra.generationConfig ?? {}) as Record<string, unknown>
+  const geminiTop = Object.fromEntries(
+    Object.entries(geminiExtra).filter(([key]) => key !== 'generationConfig')
+  )
   const payload = {
     contents: toGeminiContents(body),
     ...(body.system ? { systemInstruction: { parts: [{ text: body.system }] } } : {}),
@@ -513,8 +519,9 @@ async function* streamGemini(target: Target, body: CreateMessageRequest, signal:
       ...(body.temperature === undefined ? {} : { temperature: body.temperature }),
       ...(body.top_p === undefined ? {} : { topP: body.top_p }),
       ...(declarations.length > 0 ? { tools: [{ functionDeclarations: declarations }] } : {}),
+      ...geminiConfig,
     },
-    ...(target.params ?? {}),
+    ...geminiTop,
   }
   const response = await request(url, {
     method: 'POST',
@@ -603,7 +610,7 @@ async function* streamAnthropic(target: Target, body: CreateMessageRequest, sign
           reasoning_effort: body.reasoning_effort,
         }
       : {}),
-    ...(target.params ?? {}),
+    ...protocolParams('anthropic', target.params ?? {}),
   }
   const response = await request(`${base}/messages`, {
     method: 'POST',

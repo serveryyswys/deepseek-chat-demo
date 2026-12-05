@@ -461,6 +461,9 @@ export const en = {
   settingsSpectrumMaxOutputBadge: 'Output {tokens}',
   settingsSpectrumDefaultsHint:
     'Unknown models default to an 8K context and no thinking; adjust as needed',
+  settingsSpectrumModelParams: 'Model parameters',
+  settingsSpectrumParamDefault: 'Default',
+  settingsSpectrumExtraParams: 'Extra parameters (JSON)',
   settingsExtensions: 'Model & reasoning level',
   settingsExtensionsDescription: 'Switch models and reasoning effort in the input box',
   settingsCotTranslation: 'Reasoning translation',
@@ -509,6 +512,7 @@ export const en = {
   searchStrictReminder:
     'No web search has happened in this reply yet. Run a search first (call the web_search tool in thinking mode, or emit the web_search calltool directive without thinking), then answer.',
   toolWebSearch: 'Search: {query}',
+  toolWebFetch: 'Reading page: {url}',
   webSearchToolIntro: 'Web search results ({count}):',
   webSearchToolNoResult:
     'No results found. Answer with what you already know and say that no external source was available.',
