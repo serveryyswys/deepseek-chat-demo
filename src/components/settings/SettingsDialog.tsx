@@ -1448,58 +1448,66 @@ const PriceInput = ({
   />
 )
 
-/** 单个提供商的「添加模型」输入：模型 ID 交给模型谱去查内置能力 */
-const SpectrumModelAdder = ({ providerId }: { providerId: string }) => {
-  const t = useTranslate()
-  const [value, setValue] = useState('')
-  const add = () => {
-    const modelId = value.trim()
-    if (!modelId) {
-      return
+/** 整行输入：标签在上、输入框占满宽度，长地址不会把标签挤成竖排 */
+const SpectrumField = ({
+  label,
+  value,
+  placeholder,
+  secret = false,
+  onCommit,
+}: {
+  label: string
+  value: string
+  placeholder?: string
+  secret?: boolean
+  onCommit: (value: string) => void
+}) => {
+  const [text, setText] = useState(value)
+  useEffect(() => setText(value), [value])
+  const commit = () => {
+    const next = text.trim()
+    if (next !== value) {
+      onCommit(next)
     }
-    addModel(providerId, modelId)
-    setValue('')
   }
   return (
-    <SettingCell
-      label={t('settingsSpectrumAddModel')}
-      description={t('settingsSpectrumAddModelDescription')}
-      status={null}
-      action={
-        <div className={styles.limitControl}>
-          <input
-            className={styles.syncInput}
-            aria-label={t('settingsSpectrumModelId')}
-            placeholder="gpt-5.1"
-            value={value}
-            spellCheck={false}
-            onChange={(event) => setValue(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
-                event.preventDefault()
-                add()
-              }
-            }}
-          />
-          <Button variant="outlined" size="m" className={styles.cellButton} onClick={add}>
-            {t('settingsSpectrumAdd')}
-          </Button>
-        </div>
-      }
-    />
+    <div className={styles.spectrumStack}>
+      <span className={styles.spectrumStackLabel}>{label}</span>
+      <input
+        className={styles.spectrumField}
+        aria-label={label}
+        type={secret ? 'password' : 'text'}
+        value={text}
+        placeholder={placeholder}
+        spellCheck={false}
+        autoComplete="off"
+        onChange={(event) => setText(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+            event.preventDefault()
+            commit()
+            event.currentTarget.blur()
+          }
+        }}
+      />
+    </div>
   )
 }
 
+const SPECTRUM_TABS = ['providers', 'models', 'speech', 'aux'] as const
+type SpectrumTab = (typeof SPECTRUM_TABS)[number]
+
 /**
- * 模型谱：提供商是「协议 + 地址 + 密钥」，模型按提供商可启停、可改上下文与最高思考等级。
- * 当前模型决定输入框右下角选中的是哪一条。
+ * 模型谱：提供商 / 模型 / 语音 / 辅助模型四个二级 tab。
+ * 设置页只展示选择结果与入口，编辑都在各自的 tab 里完成，避免一屏塞满所有输入框。
  */
 const SpectrumSettings = () => {
   const t = useTranslate()
+  const [tab, setTab] = useState<SpectrumTab>('providers')
   const [presetId, setPresetId] = useState(PROVIDER_PRESETS[0].presetId)
-  useEffect(() => {
-    seedSpectrum()
-  }, [])
+  const [providerId, setProviderId] = useState('')
+  const [modelId, setModelId] = useState('')
   const providers = useSpectrum((state) => state.providers)
   const models = useSpectrum((state) => state.models)
   const activeId = useSpectrum((state) => state.activeModelId)
@@ -1507,349 +1515,358 @@ const SpectrumSettings = () => {
   const speechEntries = useSpeech((state) => state.entries)
   const activeTtsId = useSpeech((state) => state.activeTtsId)
   const activeAsrId = useSpeech((state) => state.activeAsrId)
-  const preset = PROVIDER_PRESETS.find((item) => item.presetId === presetId)
+  // 当前选中的提供商：默认第一条，切 tab 时不丢选择
+  const current = providers.find((item) => item.id === providerId) ?? providers[0]
+  const labels: Record<SpectrumTab, string> = {
+    providers: t('settingsSpectrumTabProviders'),
+    models: t('settingsSpectrumTabModels'),
+    speech: t('settingsSpectrumTabSpeech'),
+    aux: t('settingsSpectrumTabAux'),
+  }
+
+  useEffect(() => {
+    seedSpectrum()
+  }, [])
+
   return (
     <>
-      <SettingCell
-        label={t('settingsSpectrumAddProvider')}
-        description={t('settingsSpectrumAddProviderDescription')}
-        status={null}
-        action={
-          <div className={styles.limitControl}>
-            <Select
-              ariaLabel={t('settingsSpectrumAddProvider')}
-              value={presetId}
-              options={PROVIDER_PRESETS.map((item) => ({
-                value: item.presetId,
-                label: item.name,
-              }))}
-              onChange={setPresetId}
-            />
-            <Button
-              variant="outlined"
-              size="m"
-              className={styles.cellButton}
-              onClick={() => addProvider({ presetId })}
-            >
-              {t('settingsSpectrumAdd')}
-            </Button>
-          </div>
-        }
-      />
-      {providers.length === 0 ? (
-        <p className={styles.description}>{t('settingsSpectrumEmpty')}</p>
-      ) : null}
-      {providers.map((provider) => (
-        <div key={provider.id}>
-          <SyncTextSetting
-            label={`${t('settingsSpectrumProviderName')} · ${provider.protocol}`}
-            value={provider.name}
-            onCommit={(value) => updateProvider(provider.id, { name: value || provider.name })}
-          />
-          <SyncTextSetting
-            label={t('settingsSpectrumBaseUrl')}
-            value={provider.baseUrl}
-            placeholder={preset?.baseUrl}
-            onCommit={(value) => updateProvider(provider.id, { baseUrl: value })}
-          />
-          <SyncTextSetting
-            label={t('settingsSpectrumApiKey')}
-            value={readProviderKey(provider.id)}
-            secret
-            onCommit={(value) => writeProviderKey(provider.id, value)}
-          />
+      <div className={styles.spectrumTabs} role="tablist">
+        {SPECTRUM_TABS.map((item) => (
+          <button
+            key={item}
+            type="button"
+            role="tab"
+            aria-selected={tab === item}
+            className={clsx(styles.spectrumTab, tab === item && styles.spectrumTabActive)}
+            onClick={() => setTab(item)}
+          >
+            {labels[item]}
+          </button>
+        ))}
+      </div>
+      {tab === 'providers' ? (
+        <>
           <SettingCell
-            label={t('settingsSpectrumProtocol')}
-            description={provider.baseUrl}
+            label={t('settingsSpectrumAddProvider')}
+            description={t('settingsSpectrumAddProviderDescription')}
             status={null}
             action={
-              <Button
-                variant="dangerOutlined"
-                size="m"
-                className={styles.cellButton}
-                onClick={() => removeProvider(provider.id)}
-              >
-                {t('settingsSpectrumRemove')}
-              </Button>
+              <div className={styles.limitControl}>
+                <Select
+                  ariaLabel={t('settingsSpectrumAddProvider')}
+                  value={presetId}
+                  options={PROVIDER_PRESETS.map((item) => ({
+                    value: item.presetId,
+                    label: item.name,
+                  }))}
+                  onChange={setPresetId}
+                />
+                <Button
+                  variant="outlined"
+                  size="m"
+                  className={styles.cellButton}
+                  onClick={() => addProvider({ presetId })}
+                >
+                  {t('settingsSpectrumAdd')}
+                </Button>
+              </div>
             }
           />
-          {models
-            .filter((model) => model.providerId === provider.id)
-            .map((model) => (
-              <div key={model.id}>
-                <SettingCell
-                  label={model.name}
-                  description={`${model.modelId} · ${t('settingsSpectrumContext')} ${
-                    model.contextSize > 0 ? model.contextSize : 8192
-                  } · ${t('settingsSpectrumThinking')} ${model.maxThinking}`}
-                  status={null}
-                  action={
-                    <div className={styles.limitControl}>
-                      <input
-                        className={styles.syncInput}
-                        aria-label={t('settingsSpectrumContext')}
-                        type="number"
-                        min={0}
-                        value={model.contextSize}
-                        onChange={(event) =>
-                          updateModel(model.id, { contextSize: Number(event.target.value) || 0 })
-                        }
-                      />
-                      <input
-                        className={styles.syncInput}
-                        aria-label={t('settingsSpectrumThinking')}
-                        type="number"
-                        min={0}
-                        max={3}
-                        value={model.maxThinking}
-                        onChange={(event) =>
-                          updateModel(model.id, {
-                            maxThinking: Math.min(
-                              3,
-                              Math.max(0, Number(event.target.value) || 0)
-                            ) as 0 | 1 | 2 | 3,
-                          })
-                        }
-                      />
-                      <Button
-                        variant="outlined"
-                        size="m"
-                        className={styles.cellButton}
-                        disabled={model.id === activeId}
-                        onClick={() => setActiveModel(model.id)}
-                      >
-                        {model.id === activeId
-                          ? t('settingsSpectrumActive')
-                          : t('settingsSpectrumSetActive')}
-                      </Button>
-                      <LimitSwitch
-                        checked={model.enabled}
-                        label={model.name}
-                        onChange={(next) => updateModel(model.id, { enabled: next })}
-                      />
-                      <Button
-                        variant="dangerOutlined"
-                        size="m"
-                        className={styles.cellButton}
-                        onClick={() => removeModel(model.id)}
-                      >
-                        {t('settingsSpectrumRemoveModel')}
-                      </Button>
-                    </div>
-                  }
-                />
-                <SettingCell
-                  label={`${t('settingsSpectrumPricing')} · ${model.name}`}
-                  description={t('settingsSpectrumPricingDescription')}
-                  status={null}
-                  action={
-                    <LimitSwitch
-                      checked={model.pricing.enabled}
-                      label={t('settingsSpectrumPricing')}
-                      onChange={(next) =>
-                        updateModel(model.id, { pricing: { ...model.pricing, enabled: next } })
+          {providers.length === 0 ? (
+            <p className={styles.description}>{t('settingsSpectrumEmpty')}</p>
+          ) : null}
+          {providers.map((provider) => (
+            <div key={provider.id} className={styles.spectrumCard}>
+              <SpectrumField
+                label={t('settingsSpectrumProviderName')}
+                value={provider.name}
+                onCommit={(value) => updateProvider(provider.id, { name: value || provider.name })}
+              />
+              <SpectrumField
+                label={`${t('settingsSpectrumBaseUrl')}（${provider.protocol}）`}
+                value={provider.baseUrl}
+                placeholder="https://api.openai.com/v1"
+                onCommit={(value) => updateProvider(provider.id, { baseUrl: value })}
+              />
+              <SpectrumField
+                label={t('settingsSpectrumApiKey')}
+                value={readProviderKey(provider.id)}
+                secret
+                onCommit={(value) => writeProviderKey(provider.id, value)}
+              />
+              <div className={styles.limitControl}>
+                <Button
+                  variant="dangerOutlined"
+                  size="m"
+                  className={styles.cellButton}
+                  onClick={() => removeProvider(provider.id)}
+                >
+                  {t('settingsSpectrumRemove')}
+                </Button>
+              </div>
+            </div>
+          ))}
+        </>
+      ) : tab === 'models' ? (
+        <>
+          {providers.length === 0 ? (
+            <p className={styles.description}>{t('settingsSpectrumEmpty')}</p>
+          ) : (
+            <>
+              <SettingCell
+                label={t('settingsSpectrumProviderName')}
+                description={current?.baseUrl}
+                status={null}
+                action={
+                  <Select
+                    ariaLabel={t('settingsSpectrumProviderName')}
+                    value={current?.id ?? ''}
+                    options={providers.map((item) => ({ value: item.id, label: item.name }))}
+                    onChange={setProviderId}
+                  />
+                }
+              />
+              {models
+                .filter((model) => model.providerId === current?.id)
+                .map((model) => (
+                  <div key={model.id}>
+                    <SettingCell
+                      label={model.name}
+                      description={`${model.modelId} · ${t('settingsSpectrumContext')} ${
+                        model.contextSize > 0 ? model.contextSize : 8192
+                      } · ${t('settingsSpectrumThinking')} ${model.maxThinking}`}
+                      status={null}
+                      action={
+                        <div className={styles.limitControl}>
+                          <input
+                            className={styles.syncInput}
+                            aria-label={t('settingsSpectrumContext')}
+                            type="number"
+                            min={0}
+                            value={model.contextSize}
+                            onChange={(event) =>
+                              updateModel(model.id, {
+                                contextSize: Number(event.target.value) || 0,
+                              })
+                            }
+                          />
+                          <input
+                            className={styles.syncInput}
+                            aria-label={t('settingsSpectrumThinking')}
+                            type="number"
+                            min={0}
+                            max={3}
+                            value={model.maxThinking}
+                            onChange={(event) =>
+                              updateModel(model.id, {
+                                maxThinking: Math.min(
+                                  3,
+                                  Math.max(0, Number(event.target.value) || 0)
+                                ) as 0 | 1 | 2 | 3,
+                              })
+                            }
+                          />
+                          <Button
+                            variant="outlined"
+                            size="m"
+                            className={styles.cellButton}
+                            disabled={model.id === activeId}
+                            onClick={() => setActiveModel(model.id)}
+                          >
+                            {model.id === activeId
+                              ? t('settingsSpectrumActive')
+                              : t('settingsSpectrumSetActive')}
+                          </Button>
+                          <LimitSwitch
+                            checked={model.enabled}
+                            label={model.name}
+                            onChange={(next) => updateModel(model.id, { enabled: next })}
+                          />
+                          <Button
+                            variant="dangerOutlined"
+                            size="m"
+                            className={styles.cellButton}
+                            onClick={() => removeModel(model.id)}
+                          >
+                            {t('settingsSpectrumRemoveModel')}
+                          </Button>
+                        </div>
                       }
                     />
-                  }
-                />
-                {model.pricing.enabled ? (
-                  <>
                     <SettingCell
-                      label={t('settingsSpectrumPriceCache')}
-                      description={t('settingsSpectrumPriceCacheDescription')}
+                      label={t('settingsSpectrumPricing')}
+                      description={t('settingsSpectrumPricingDescription')}
                       status={null}
                       action={
                         <LimitSwitch
-                          checked={model.pricing.cache}
-                          label={t('settingsSpectrumPriceCache')}
+                          checked={model.pricing.enabled}
+                          label={t('settingsSpectrumPricing')}
                           onChange={(next) =>
-                            updateModel(model.id, { pricing: { ...model.pricing, cache: next } })
+                            updateModel(model.id, { pricing: { ...model.pricing, enabled: next } })
                           }
                         />
                       }
                     />
-                    <SettingCell
-                      label={`${t('settingsSpectrumPriceInput')} / ${t('settingsSpectrumPriceOutput')}`}
-                      description={t('settingsSpectrumPriceDescription')}
-                      status={null}
-                      action={
-                        <div className={styles.limitControl}>
-                          <PriceInput
-                            label={t('settingsSpectrumPriceInput')}
-                            value={model.pricing.input}
-                            onChange={(input) =>
-                              updateModel(model.id, { pricing: { ...model.pricing, input } })
-                            }
-                          />
-                          <PriceInput
-                            label={t('settingsSpectrumPriceOutput')}
-                            value={model.pricing.output}
-                            onChange={(output) =>
-                              updateModel(model.id, { pricing: { ...model.pricing, output } })
-                            }
-                          />
-                        </div>
-                      }
-                    />
-                    {model.pricing.cache ? (
-                      <SettingCell
-                        label={`${t('settingsSpectrumPriceCacheInput')} / ${t('settingsSpectrumPriceCacheOutput')}`}
-                        description={t('settingsSpectrumPriceDescription')}
-                        status={null}
-                        action={
-                          <div className={styles.limitControl}>
-                            <PriceInput
-                              label={t('settingsSpectrumPriceCacheInput')}
-                              value={model.pricing.cacheInput}
-                              onChange={(cacheInput) =>
-                                updateModel(model.id, { pricing: { ...model.pricing, cacheInput } })
-                              }
-                            />
-                            <PriceInput
-                              label={t('settingsSpectrumPriceCacheOutput')}
-                              value={model.pricing.cacheOutput}
-                              onChange={(cacheOutput) =>
+                    {model.pricing.enabled ? (
+                      <>
+                        <SettingCell
+                          label={t('settingsSpectrumPriceCache')}
+                          description={t('settingsSpectrumPriceCacheDescription')}
+                          status={null}
+                          action={
+                            <LimitSwitch
+                              checked={model.pricing.cache}
+                              label={t('settingsSpectrumPriceCache')}
+                              onChange={(next) =>
                                 updateModel(model.id, {
-                                  pricing: { ...model.pricing, cacheOutput },
+                                  pricing: { ...model.pricing, cache: next },
                                 })
                               }
                             />
-                          </div>
-                        }
-                      />
+                          }
+                        />
+                        <SettingCell
+                          label={`${t('settingsSpectrumPriceInput')} / ${t('settingsSpectrumPriceOutput')}`}
+                          description={t('settingsSpectrumPriceDescription')}
+                          status={null}
+                          action={
+                            <div className={styles.limitControl}>
+                              <PriceInput
+                                label={t('settingsSpectrumPriceInput')}
+                                value={model.pricing.input}
+                                onChange={(input) =>
+                                  updateModel(model.id, { pricing: { ...model.pricing, input } })
+                                }
+                              />
+                              <PriceInput
+                                label={t('settingsSpectrumPriceOutput')}
+                                value={model.pricing.output}
+                                onChange={(output) =>
+                                  updateModel(model.id, { pricing: { ...model.pricing, output } })
+                                }
+                              />
+                            </div>
+                          }
+                        />
+                        {model.pricing.cache ? (
+                          <SettingCell
+                            label={`${t('settingsSpectrumPriceCacheInput')} / ${t('settingsSpectrumPriceCacheOutput')}`}
+                            description={t('settingsSpectrumPriceDescription')}
+                            status={null}
+                            action={
+                              <div className={styles.limitControl}>
+                                <PriceInput
+                                  label={t('settingsSpectrumPriceCacheInput')}
+                                  value={model.pricing.cacheInput}
+                                  onChange={(cacheInput) =>
+                                    updateModel(model.id, {
+                                      pricing: { ...model.pricing, cacheInput },
+                                    })
+                                  }
+                                />
+                                <PriceInput
+                                  label={t('settingsSpectrumPriceCacheOutput')}
+                                  value={model.pricing.cacheOutput}
+                                  onChange={(cacheOutput) =>
+                                    updateModel(model.id, {
+                                      pricing: { ...model.pricing, cacheOutput },
+                                    })
+                                  }
+                                />
+                              </div>
+                            }
+                          />
+                        ) : null}
+                        <SettingCell
+                          label={t('settingsSpectrumPriceUnit')}
+                          description={t('settingsSpectrumPriceUnitDescription')}
+                          status={null}
+                          action={
+                            <div className={styles.limitControl}>
+                              <Select
+                                ariaLabel={t('settingsSpectrumPriceUnit')}
+                                value={model.pricing.unit}
+                                options={[
+                                  { value: 'per-1m', label: t('settingsSpectrumPriceUnitMillion') },
+                                  {
+                                    value: 'per-1k',
+                                    label: t('settingsSpectrumPriceUnitThousand'),
+                                  },
+                                ]}
+                                onChange={(value) =>
+                                  updateModel(model.id, {
+                                    pricing: {
+                                      ...model.pricing,
+                                      unit: value === 'per-1k' ? 'per-1k' : 'per-1m',
+                                    },
+                                  })
+                                }
+                              />
+                              <Select
+                                ariaLabel={t('settingsSpectrumPriceCurrency')}
+                                value={model.pricing.currency}
+                                options={[
+                                  { value: 'CNY', label: 'CNY' },
+                                  { value: 'USD', label: 'USD' },
+                                ]}
+                                onChange={(value) =>
+                                  updateModel(model.id, {
+                                    pricing: {
+                                      ...model.pricing,
+                                      currency: value === 'USD' ? 'USD' : 'CNY',
+                                    },
+                                  })
+                                }
+                              />
+                            </div>
+                          }
+                        />
+                      </>
                     ) : null}
-                    <SettingCell
-                      label={t('settingsSpectrumPriceUnit')}
-                      description={t('settingsSpectrumPriceUnitDescription')}
-                      status={null}
-                      action={
-                        <div className={styles.limitControl}>
-                          <Select
-                            ariaLabel={t('settingsSpectrumPriceUnit')}
-                            value={model.pricing.unit}
-                            options={[
-                              { value: 'per-1m', label: t('settingsSpectrumPriceUnitMillion') },
-                              { value: 'per-1k', label: t('settingsSpectrumPriceUnitThousand') },
-                            ]}
-                            onChange={(value) =>
-                              updateModel(model.id, {
-                                pricing: {
-                                  ...model.pricing,
-                                  unit: value === 'per-1k' ? 'per-1k' : 'per-1m',
-                                },
-                              })
-                            }
-                          />
-                          <Select
-                            ariaLabel={t('settingsSpectrumPriceCurrency')}
-                            value={model.pricing.currency}
-                            options={[
-                              { value: 'CNY', label: 'CNY' },
-                              { value: 'USD', label: 'USD' },
-                            ]}
-                            onChange={(value) =>
-                              updateModel(model.id, {
-                                pricing: {
-                                  ...model.pricing,
-                                  currency: value === 'USD' ? 'USD' : 'CNY',
-                                },
-                              })
-                            }
-                          />
-                        </div>
+                  </div>
+                ))}
+              <div className={styles.spectrumCard}>
+                <div className={styles.limitControl}>
+                  <input
+                    className={styles.syncInput}
+                    aria-label={t('settingsSpectrumModelId')}
+                    placeholder={t('settingsSpectrumModelId')}
+                    value={modelId}
+                    spellCheck={false}
+                    onChange={(event) => setModelId(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && !event.nativeEvent.isComposing && current) {
+                        event.preventDefault()
+                        if (modelId.trim()) {
+                          addModel(current.id, modelId.trim())
+                          setModelId('')
+                        }
                       }
-                    />
-                  </>
-                ) : null}
+                    }}
+                  />
+                  <Button
+                    variant="outlined"
+                    size="m"
+                    className={styles.cellButton}
+                    onClick={() => {
+                      if (current && modelId.trim()) {
+                        addModel(current.id, modelId.trim())
+                        setModelId('')
+                      }
+                    }}
+                  >
+                    {t('settingsSpectrumAddModel')}
+                  </Button>
+                </div>
               </div>
-            ))}
-          <SpectrumModelAdder providerId={provider.id} />
-        </div>
-      ))}
-      {models.length > 0 ? (
-        <SettingCell
-          label={t('settingsSpectrumAux')}
-          description={t('settingsSpectrumAuxDescription')}
-          status={null}
-          action={
-            <div className={styles.limitControl}>
-              {(['image', 'video', 'audio', 'text'] as const).map((role) => (
-                <Select
-                  key={role}
-                  ariaLabel={`${t('settingsSpectrumAux')} · ${role}`}
-                  value={aux[role] ?? ''}
-                  options={[
-                    { value: '', label: t(`settingsSpectrumAuxNone`) },
-                    ...models.map((model) => ({ value: model.id, label: model.name })),
-                  ]}
-                  onChange={(value) => setAuxModel(role, value || null)}
-                />
-              ))}
-            </div>
-          }
-        />
-      ) : null}
-      <SettingCell
-        label={t('settingsSpectrumSpeech')}
-        description={t('settingsSpectrumSpeechDescription')}
-        status={null}
-        action={
-          <div className={styles.limitControl}>
-            <Button
-              variant="outlined"
-              size="m"
-              className={styles.cellButton}
-              onClick={() => addSpeech({ kind: 'tts' })}
-            >
-              {t('settingsSpectrumAddTts')}
-            </Button>
-            <Button
-              variant="outlined"
-              size="m"
-              className={styles.cellButton}
-              onClick={() => addSpeech({ kind: 'asr' })}
-            >
-              {t('settingsSpectrumAddAsr')}
-            </Button>
-          </div>
-        }
-      />
-      {speechEntries.map((entry) => (
-        <div key={entry.id}>
-          <SyncTextSetting
-            label={`${entry.name} · ${entry.kind === 'tts' ? 'TTS' : 'ASR'} · ${entry.protocol}`}
-            value={entry.name}
-            onCommit={(value) => updateSpeech(entry.id, { name: value || entry.name })}
-          />
-          <SyncTextSetting
-            label={t('settingsSpectrumSpeechBaseUrl')}
-            value={entry.baseUrl}
-            placeholder="https://api.openai.com/v1"
-            onCommit={(value) => updateSpeech(entry.id, { baseUrl: value })}
-          />
-          <SyncTextSetting
-            label={t('settingsSpectrumSpeechModel')}
-            value={entry.model}
-            placeholder={entry.kind === 'tts' ? 'tts-1' : 'whisper-1'}
-            onCommit={(value) => updateSpeech(entry.id, { model: value })}
-          />
-          {entry.kind === 'tts' ? (
-            <SyncTextSetting
-              label={t('settingsSpectrumSpeechVoice')}
-              value={entry.voice}
-              placeholder="alloy"
-              onCommit={(value) => updateSpeech(entry.id, { voice: value })}
-            />
-          ) : null}
-          <SyncTextSetting
-            label={t('settingsSpectrumSpeechKey')}
-            value={readSpeechKey(entry.id)}
-            secret
-            onCommit={(value) => writeSpeechKey(entry.id, value)}
-          />
+            </>
+          )}
+        </>
+      ) : tab === 'speech' ? (
+        <>
           <SettingCell
-            label={t('settingsSpectrumSpeechUse')}
-            description={entry.protocol}
+            label={t('settingsSpectrumSpeech')}
+            description={t('settingsSpectrumSpeechDescription')}
             status={null}
             action={
               <div className={styles.limitControl}>
@@ -1857,32 +1874,106 @@ const SpectrumSettings = () => {
                   variant="outlined"
                   size="m"
                   className={styles.cellButton}
-                  disabled={
-                    entry.kind === 'tts' ? activeTtsId === entry.id : activeAsrId === entry.id
-                  }
-                  onClick={() => setActiveSpeech(entry.id)}
+                  onClick={() => addSpeech({ kind: 'tts' })}
                 >
-                  {entry.kind === 'tts'
-                    ? activeTtsId === entry.id
-                      ? t('settingsSpectrumActive')
-                      : t('settingsSpectrumSetActive')
-                    : activeAsrId === entry.id
-                      ? t('settingsSpectrumActive')
-                      : t('settingsSpectrumSetActive')}
+                  {t('settingsSpectrumAddTts')}
                 </Button>
                 <Button
-                  variant="dangerOutlined"
+                  variant="outlined"
                   size="m"
                   className={styles.cellButton}
-                  onClick={() => removeSpeech(entry.id)}
+                  onClick={() => addSpeech({ kind: 'asr' })}
                 >
-                  {t('settingsSpectrumSpeechRemove')}
+                  {t('settingsSpectrumAddAsr')}
                 </Button>
               </div>
             }
           />
-        </div>
-      ))}
+          {speechEntries.map((entry) => (
+            <div key={entry.id} className={styles.spectrumCard}>
+              <SettingCell
+                label={entry.name}
+                description={`${entry.kind === 'tts' ? 'TTS' : 'ASR'} · ${entry.protocol}`}
+                status={null}
+                action={
+                  <div className={styles.limitControl}>
+                    <Button
+                      variant="outlined"
+                      size="m"
+                      className={styles.cellButton}
+                      disabled={
+                        entry.kind === 'tts' ? activeTtsId === entry.id : activeAsrId === entry.id
+                      }
+                      onClick={() => setActiveSpeech(entry.id)}
+                    >
+                      {(entry.kind === 'tts' ? activeTtsId : activeAsrId) === entry.id
+                        ? t('settingsSpectrumActive')
+                        : t('settingsSpectrumSetActive')}
+                    </Button>
+                    <Button
+                      variant="dangerOutlined"
+                      size="m"
+                      className={styles.cellButton}
+                      onClick={() => removeSpeech(entry.id)}
+                    >
+                      {t('settingsSpectrumSpeechRemove')}
+                    </Button>
+                  </div>
+                }
+              />
+              <SpectrumField
+                label={t('settingsSpectrumSpeechBaseUrl')}
+                value={entry.baseUrl}
+                placeholder="https://api.openai.com/v1"
+                onCommit={(value) => updateSpeech(entry.id, { baseUrl: value })}
+              />
+              <SpectrumField
+                label={t('settingsSpectrumSpeechModel')}
+                value={entry.model}
+                placeholder={entry.kind === 'tts' ? 'tts-1' : 'whisper-1'}
+                onCommit={(value) => updateSpeech(entry.id, { model: value })}
+              />
+              {entry.kind === 'tts' ? (
+                <SpectrumField
+                  label={t('settingsSpectrumSpeechVoice')}
+                  value={entry.voice}
+                  placeholder="alloy"
+                  onCommit={(value) => updateSpeech(entry.id, { voice: value })}
+                />
+              ) : null}
+              <SpectrumField
+                label={t('settingsSpectrumSpeechKey')}
+                value={readSpeechKey(entry.id)}
+                secret
+                onCommit={(value) => writeSpeechKey(entry.id, value)}
+              />
+            </div>
+          ))}
+        </>
+      ) : (
+        <>
+          <p className={styles.description}>{t('settingsSpectrumAuxDescription')}</p>
+          {(['image', 'video', 'audio', 'text'] as const).map((role) => (
+            <SettingCell
+              key={role}
+              label={t(`settingsSpectrumAux${role[0].toUpperCase()}${role.slice(1)}` as never)}
+              description={t('settingsSpectrumAuxNone')}
+              status={null}
+              action={
+                <Select
+                  ariaLabel={role}
+                  value={aux[role] ?? ''}
+                  options={[
+                    { value: '', label: t('settingsSpectrumAuxNone') },
+                    ...models.map((model) => ({ value: model.id, label: model.name })),
+                  ]}
+                  onChange={(value) => setAuxModel(role, value || null)}
+                />
+              }
+            />
+          ))}
+        </>
+      )}
     </>
   )
 }

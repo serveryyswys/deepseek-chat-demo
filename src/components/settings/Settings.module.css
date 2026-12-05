@@ -835,3 +835,66 @@
 .inlineLink:hover {
   text-decoration: underline;
 }
+
+/* 模型谱：二级 tab 与整行输入框 */
+.spectrumTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px 0 10px;
+}
+
+.spectrumTab {
+  padding: 6px 12px;
+  border: 1px solid var(--dsw-alias-border-l);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  cursor: pointer;
+
+  &:hover {
+    background-color: var(--dsw-specific-sidebar-nav-item-hover);
+  }
+}
+
+.spectrumTabActive {
+  border-color: transparent;
+  background-color: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+}
+
+.spectrumField {
+  box-sizing: border-box;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  outline: none;
+  background-color: var(--dsw-specific-login-input);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+
+  &:focus-visible {
+    border-color: var(--dsw-alias-brand-primary);
+  }
+}
+
+.spectrumStack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0 14px;
+}
+
+.spectrumStackLabel {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+
+.spectrumCard {
+  padding: 12px 0;
+  border-top: 1px solid var(--dsw-alias-border-l);
+}

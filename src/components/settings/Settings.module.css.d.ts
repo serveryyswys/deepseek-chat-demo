@@ -36,6 +36,13 @@ declare const styles: {
   readonly "importConfirmText": string;
   readonly "deleteConfirm": string;
   readonly "deleteActions": string;
+  readonly "spectrumTabs": string;
+  readonly "spectrumTab": string;
+  readonly "spectrumTabActive": string;
+  readonly "spectrumField": string;
+  readonly "spectrumStack": string;
+  readonly "spectrumStackLabel": string;
+  readonly "spectrumCard": string;
 };
 export = styles;
 
