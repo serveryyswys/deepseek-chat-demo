@@ -282,7 +282,7 @@ const SettingsContent = ({
   // 模型谱接管子代理后，「子代理」设置集才出现
   const showSubagent = spectrumEnabled && subagentsEnabled
   // 模型谱接管采样参数，但提示词与提醒开关仍在这个页里，所以开启模型谱后不再隐藏
-  const showParams = modelParamsEnabled
+  const showParams = modelParamsEnabled || spectrumEnabled
   const showSync = syncEnabled
   const showImage = imageGenEnabled
   const showGallery = galleryEnabled
@@ -350,7 +350,8 @@ const SettingsContent = ({
               <ThemeSetting />
               <LocaleSetting />
               <OutputSpeedSetting />
-              <TtsVoiceSetting />
+              {/* 模型谱里每条语音自己选音色，通用设置不再重复提供 */}
+              {showSpectrum ? null : <TtsVoiceSetting />}
               <LocationSetting />
               <RegenerateLimitSetting />
               <RateLimitSetting />
@@ -3152,8 +3153,9 @@ const ExtensionsSettings = () => {
             onChange={(next) => {
               setSpectrumEnabled(next)
               if (next) {
-                // 模型与推理等级是模型谱的必选项：只跟着开，关掉模型谱时不自动关
+                // 模型与推理等级、调整模型参数都是模型谱的必选项：只跟着开，关掉模型谱时不自动关
                 setExtensionsEnabled(true)
+                setModelParamsEnabled(true)
                 seedSpectrum()
               }
             }}
@@ -3175,15 +3177,11 @@ const ExtensionsSettings = () => {
       />
       <SettingCell
         label={t('settingsModelParams')}
-        description={
-          spectrumEnabled
-            ? t('settingsModelParamsSpectrumConflict')
-            : t('settingsModelParamsDescription')
-        }
+        description={t('settingsModelParamsDescription')}
         status={null}
         action={
           <LimitSwitch
-            checked={modelParamsEnabled && !spectrumEnabled}
+            checked={modelParamsEnabled || spectrumEnabled}
             label={t('settingsModelParams')}
             disabled={spectrumEnabled}
             onChange={setModelParamsEnabled}
