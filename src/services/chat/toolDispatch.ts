@@ -4,6 +4,7 @@ import { runFileTool } from './fileTools.js'
 import { loadFile } from './db.js'
 import { runImageTool, runReadImageTool } from './imageGen.js'
 import { transcribeAudio } from '../spectrum/speech.js'
+import { isChatModel, useSettings } from '../settings.js'
 import { pickSubagentFiles, runSubagent } from './subagent.js'
 import type { FileAttachment } from './types.js'
 import { searchToolResult } from './webSearch.js'
@@ -52,6 +53,21 @@ const isAudio = (file: FileAttachment, blob: Blob): boolean =>
   AUDIO_EXT.test(file.name) || (file.mimeType || blob.type).startsWith('audio/')
 
 const isVideo = (file: FileAttachment): boolean => VIDEO_EXT.test(file.name)
+
+/** 固定存活时间：到点中止子代理；由 AI 决策时不限时 */
+const withLifetime = (signal: AbortSignal): AbortSignal => {
+  const settings = useSettings.getState()
+  if (settings.subagentLifeMode !== 'fixed') {
+    return signal
+  }
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), settings.subagentLifeMinutes * 60_000)
+  signal.addEventListener('abort', () => {
+    clearTimeout(timer)
+    controller.abort()
+  })
+  return AbortSignal.any ? AbortSignal.any([signal, controller.signal]) : signal
+}
 
 /** 文本协议里的 files 是逗号分隔的字符串，统一成数组 */
 const normalizeFiles = (input: Record<string, unknown>): Record<string, unknown> => {
@@ -132,14 +148,16 @@ export const runToolCall = async (
     return { content: result.content, files: result.files }
   }
   if (name === 'dispatch_subagent' && allow.subagents) {
+    // AI 决策模型时，把 model 参数里认得出的内置模型用在这次派遣上
+    const asked = isChatModel(input.model) ? input.model : undefined
     const content = await runSubagent({
       apiKey,
-      model: runtime.subagentModel ?? model,
+      model: asked ?? runtime.subagentModel ?? model,
       task: String(input.task ?? ''),
       files: pickSubagentFiles(runtime.files, normalizeFiles(input)),
       depth: 1,
       maxDepth: runtime.maxSubagentDepth,
-      signal,
+      signal: withLifetime(signal),
       onUsage: runtime.onUsage,
     })
     return { content: content || translate('subagentEmptyResult') }

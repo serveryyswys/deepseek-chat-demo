@@ -56,6 +56,14 @@ export const FILE_TOOLS: ClientToolDefinition[] = [
 ]
 
 /** 子代理派遣：参数里的文件列表限定子代理可读取的范围 */
+export const subagentTool = (models: string[]): ClientToolDefinition =>
+  models.length === 0
+    ? SUBAGENT_TOOL
+    : {
+        ...SUBAGENT_TOOL,
+        description: `${SUBAGENT_TOOL.description}可选的子代理模型（写进 model 参数）：${models.join('、')}。`,
+      }
+
 export const SUBAGENT_TOOL: ClientToolDefinition = {
   name: 'dispatch_subagent',
   description:
@@ -68,6 +76,10 @@ export const SUBAGENT_TOOL: ClientToolDefinition = {
         type: 'array',
         items: { type: 'string' },
         description: '允许子代理读取的文件名；留空表示使用全部已上传文件',
+      },
+      model: {
+        type: 'string',
+        description: '子代理使用的模型 ID；留空由你按任务性质挑选',
       },
     },
     required: ['task'],

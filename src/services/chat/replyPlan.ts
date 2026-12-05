@@ -6,9 +6,9 @@ import {
   useSettings,
   type SearchMode,
 } from '../settings.js'
-import { activeModel } from '../spectrum/store.js'
+import { activeModel, useSpectrum } from '../spectrum/store.js'
 import type { ModelPricing, Protocol, ProviderConfig } from '../spectrum/types.js'
-import { FILE_TOOLS, SUBAGENT_TOOL } from './fileTools.js'
+import { FILE_TOOLS, subagentTool } from './fileTools.js'
 import { EDIT_TOOL, IMAGE_TOOL, READ_TOOL, imageGenReady } from './imageGen.js'
 import { buildToolProtocol } from './textAgent.js'
 import type { AssistantMessage, FileAttachment } from './types.js'
@@ -113,14 +113,15 @@ const declaredTools = (
   subagents: boolean,
   images: boolean,
   edits: boolean,
-  reads: boolean
+  reads: boolean,
+  subagentModels: string[] = []
 ): NonNullable<CreateMessageRequest['tools']> => {
   if (files || subagents || images || edits || reads || webSearch) {
     return [
       { type: 'deepseek_web_search', name: 'deepseek_web_search' },
       ...(webSearch ? [{ ...WEB_SEARCH_TOOL }] : []),
       ...(files ? FILE_TOOLS.map((tool) => ({ ...tool })) : []),
-      ...(subagents ? [{ ...SUBAGENT_TOOL }] : []),
+      ...(subagents ? [{ ...subagentTool(subagentModels) }] : []),
       ...(images ? [{ ...IMAGE_TOOL }] : []),
       ...(edits ? [{ ...EDIT_TOOL }] : []),
       ...(reads ? [{ ...READ_TOOL }] : []),
@@ -139,6 +140,15 @@ const declaredTools = (
  * 一条回复的请求方案：模型、思考、搜索模式、工具声明与系统提示都在这里一次算清。
  * 以后要按开关整体切换运行方式（例如换模型族、换工具集）时，改这里即可，不必再翻 store。
  */
+/** 模型谱由 AI 决定子代理模型时，把可选模型列进派遣工具，便于模型自己挑 */
+const subagentChoice = (settings: Settings): string[] =>
+  settings.spectrumEnabled && settings.subagentModelMode === 'ai'
+    ? useSpectrum
+        .getState()
+        .models.filter((model) => model.enabled)
+        .map((model) => `${model.name}（${model.id}）`)
+    : []
+
 export const planReply = ({
   settings,
   initial,
@@ -245,7 +255,8 @@ export const planReply = ({
         subagents,
         images && thinking,
         edits && thinking,
-        reads && thinking
+        reads && thinking,
+        subagentChoice(settings)
       )
     : null
   // 安全审核只对 DeepSeek 原生接口有意义；模型谱的通用设置里不再显示这一项
