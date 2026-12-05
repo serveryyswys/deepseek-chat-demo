@@ -344,6 +344,9 @@ export const seedSpeech = (apiKey: string | null): void => {
 
 const trimBase = (value: string): string => value.replace(/\/+$/, '')
 
+/** DeepSeek 只有两个音色，语言由文本自动识别 */
+export const DEEPSEEK_VOICES = ['stella', 'tide'] as const
+
 /** 语音识别：DeepSeek 走 /v1/tools/asr，OpenAI 兼容走 /audio/transcriptions */
 export const transcribeAudio = async (
   audio: Blob,
@@ -382,7 +385,13 @@ export const synthesizeText = async (
 ): Promise<ReadableStream<Uint8Array>> => {
   const active = activeSpeech('tts')
   if (!active || active.entry.protocol === 'deepseek') {
-    return synthesize(active?.apiKey || fallbackKey, text, fallbackVoice, signal)
+    // DeepSeek 只有 stella / tide 两个音色，用条目里选的，未选时沿用原来的默认
+    const voice: TtsVoice = active
+      ? active.entry.voice === 'tide'
+        ? 'tide'
+        : 'stella'
+      : fallbackVoice
+    return synthesize(active?.apiKey || fallbackKey, text, voice, signal)
   }
   const { entry, apiKey } = active
   const response = await request(`${trimBase(entry.baseUrl)}/audio/speech`, {

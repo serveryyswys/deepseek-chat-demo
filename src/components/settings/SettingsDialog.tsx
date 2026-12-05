@@ -3099,39 +3099,57 @@ const SpectrumSpeech = () => {
                     }
                   />
                   <div className={styles.spectrumFormGrid}>
-                    <label className={styles.spectrumFormRow}>
-                      <span className={styles.spectrumStackLabel}>
-                        {t('settingsSpectrumSpeechModel')}
-                      </span>
-                      <input
-                        className={styles.spectrumField}
-                        value={entry.model}
-                        placeholder={entry.kind === 'tts' ? 'tts-1' : 'whisper-1'}
-                        onChange={(event) => updateSpeech(entry.id, { model: event.target.value })}
-                      />
-                    </label>
+                    {entry.protocol === 'deepseek' ? null : (
+                      <label className={styles.spectrumFormRow}>
+                        <span className={styles.spectrumStackLabel}>
+                          {t('settingsSpectrumSpeechModel')}
+                        </span>
+                        <input
+                          className={styles.spectrumField}
+                          value={entry.model}
+                          placeholder={entry.kind === 'tts' ? 'tts-1' : 'whisper-1'}
+                          onChange={(event) =>
+                            updateSpeech(entry.id, { model: event.target.value })
+                          }
+                        />
+                      </label>
+                    )}
                     {entry.kind === 'tts' ? (
                       <label className={styles.spectrumFormRow}>
                         <span className={styles.spectrumStackLabel}>
                           {t('settingsSpectrumSpeechVoice')}
                         </span>
-                        <input
-                          className={styles.spectrumField}
-                          value={entry.voice}
-                          placeholder="alloy"
-                          onChange={(event) =>
-                            updateSpeech(entry.id, { voice: event.target.value })
-                          }
-                        />
+                        {entry.protocol === 'deepseek' ? (
+                          <Select
+                            ariaLabel={t('settingsSpectrumSpeechVoice')}
+                            value={entry.voice === 'tide' ? 'tide' : 'stella'}
+                            options={[
+                              { value: 'stella', label: t('settingsSpeechVoiceStella') },
+                              { value: 'tide', label: t('settingsSpeechVoiceTide') },
+                            ]}
+                            onChange={(voice) => updateSpeech(entry.id, { voice })}
+                          />
+                        ) : (
+                          <input
+                            className={styles.spectrumField}
+                            value={entry.voice}
+                            placeholder="alloy"
+                            onChange={(event) =>
+                              updateSpeech(entry.id, { voice: event.target.value })
+                            }
+                          />
+                        )}
                       </label>
                     ) : null}
                   </div>
-                  <SpectrumField
-                    label={t('settingsSpectrumSpeechBaseUrl')}
-                    value={entry.baseUrl}
-                    placeholder="https://api.openai.com/v1"
-                    onCommit={(value) => updateSpeech(entry.id, { baseUrl: value })}
-                  />
+                  {entry.protocol === 'deepseek' ? null : (
+                    <SpectrumField
+                      label={t('settingsSpectrumSpeechBaseUrl')}
+                      value={entry.baseUrl}
+                      placeholder="https://api.openai.com/v1"
+                      onCommit={(value) => updateSpeech(entry.id, { baseUrl: value })}
+                    />
+                  )}
                   <SpectrumField
                     label={t('settingsSpectrumSpeechKey')}
                     value={readSpeechKey(entry.id)}

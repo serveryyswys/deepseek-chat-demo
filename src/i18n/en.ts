@@ -436,6 +436,8 @@ export const en = {
   settingsSpectrumSpeechBaseUrl: 'Speech base URL',
   settingsSpectrumSpeechModel: 'Speech model',
   settingsSpectrumSpeechVoice: 'Voice',
+  settingsSpeechVoiceStella: 'Stella (female)',
+  settingsSpeechVoiceTide: 'Tide (male)',
   settingsSpectrumSpeechKey: 'Speech API key',
   settingsSpectrumSpeechUse: 'Speech entry',
   settingsSpectrumSpeechRemove: 'Remove speech entry',

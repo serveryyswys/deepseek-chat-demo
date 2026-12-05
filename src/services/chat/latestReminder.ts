@@ -32,20 +32,34 @@ export type ReminderSource = {
 }
 
 /**
- * 模型约定的信息行：日期与星期使用浏览器本地时区，避免 UTC 日期跨日。
- * 各段按设置开关拼装，关掉的项整段不出现；模型名称无法识别时同样跳过。
+ * 提醒内容：
+ * - DeepSeek 接口只认 <date>,<weekday>,<location>,<platform>,<language> 五个字段，
+ *   多一个字段就会解析失败，因此这类模型只注入官方元信息；
+ * - 其它模型可以用扩展段，按各开关拼装。
  */
 export const createLatestReminder = (
   settings: ReminderSource,
   model?: ChatModel,
-  now = new Date()
+  now = new Date(),
+  deepseek = true
 ): string => {
+  const weekday = new Intl.DateTimeFormat(settings.locale, { weekday: 'long' }).format(now)
+  if (deepseek) {
+    // 日期是必填项：关掉时间就不再发送这一行，避免出现空日期
+    if (!settings.reminderTimeEnabled) {
+      return ''
+    }
+    return [
+      formatDate(now) ?? '',
+      weekday,
+      settings.reminderLocationEnabled ? locationName(settings.location, settings.locale) : '',
+      'Web',
+      translate('latestReminderLanguage'),
+    ].join(',')
+  }
   const parts: string[] = []
   if (settings.reminderTimeEnabled) {
-    parts.push(
-      formatDate(now) ?? '',
-      new Intl.DateTimeFormat(settings.locale, { weekday: 'long' }).format(now)
-    )
+    parts.push(formatDate(now) ?? '', weekday)
     // 时间取用户本机时钟：大致时间只到小时，精确时间到分
     if (settings.reminderTimeMode === 'rough' || settings.reminderTimeMode === 'exact') {
       parts.push(

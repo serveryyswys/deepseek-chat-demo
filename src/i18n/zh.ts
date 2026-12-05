@@ -410,6 +410,8 @@ export const zh = {
   settingsSpectrumSpeechBaseUrl: '语音接口地址',
   settingsSpectrumSpeechModel: '语音模型',
   settingsSpectrumSpeechVoice: '音色',
+  settingsSpeechVoiceStella: '海星（stella，女声）',
+  settingsSpeechVoiceTide: '暗潮（tide，男声）',
   settingsSpectrumSpeechKey: '语音 API Key',
   settingsSpectrumSpeechUse: '语音条目',
   settingsSpectrumSpeechRemove: '删除语音条目',

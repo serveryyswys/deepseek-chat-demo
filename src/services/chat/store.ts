@@ -1261,16 +1261,6 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
       try {
         const prepared = await prepareFiles(sessionId, request, controller.signal)
         preparing = false
-        // 附件就绪后获取本轮信息；续写沿用原回答快照，重新生成的快照独立保存。
-        const latestReminder = prepared.prefix
-          ? prepared.prefix.latestReminder
-          : createLatestReminder(
-              useSettings.getState(),
-              initial.model ?? useSettings.getState().model
-            )
-        reply = { ...reply, latestReminder }
-        updateReply(sessionId, reply)
-        persist(sessionId)
         const settings = useSettings.getState()
         // 精细阅读：文本附件只给文件名，正文由模型用 read_file / grep 自己读
         // 生成图片也挂在本答复上，历史里的图片可以作为后续生成参考图
@@ -1288,6 +1278,19 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           effortUnsupported,
         })
         lastPlan = plan
+        // 附件就绪后获取本轮信息；续写沿用原回答快照，重新生成的快照独立保存。
+        // DeepSeek 原生接口只接受官方元信息格式，其它模型才追加扩展段
+        const latestReminder = prepared.prefix
+          ? prepared.prefix.latestReminder
+          : createLatestReminder(
+              settings,
+              initial.model ?? settings.model,
+              new Date(),
+              plan.target ? plan.target.native : true
+            )
+        reply = { ...reply, latestReminder }
+        updateReply(sessionId, reply)
+        persist(sessionId)
         // 模型谱：回答记下真实模型名；内置 DeepSeek 模型同时写回 model 以便计费与续写
         if (plan.target) {
           const target = plan.target
