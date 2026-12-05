@@ -37,6 +37,38 @@ export type ProviderConfig = {
   presetId?: string
 }
 
+/** 计价单位：每百万 Token / 每千 Token */
+export const PRICE_UNITS = ['per-1m', 'per-1k'] as const
+export type PriceUnit = (typeof PRICE_UNITS)[number]
+
+/** 金额货币：换算单位，默认人民币 */
+export const CURRENCIES = ['CNY', 'USD'] as const
+export type Currency = (typeof CURRENCIES)[number]
+
+/** 模型的用量模板：单价按上面选的单位书写，缓存价格可选 */
+export type ModelPricing = {
+  enabled: boolean
+  /** 模型是否支持缓存价格 */
+  cache: boolean
+  input: number
+  output: number
+  cacheInput: number
+  cacheOutput: number
+  unit: PriceUnit
+  currency: Currency
+}
+
+export const emptyPricing = (): ModelPricing => ({
+  enabled: false,
+  cache: false,
+  input: 0,
+  output: 0,
+  cacheInput: 0,
+  cacheOutput: 0,
+  unit: 'per-1m',
+  currency: 'CNY',
+})
+
 export type ModelConfig = {
   /** 全局唯一：providerId/modelId */
   id: string
@@ -53,6 +85,8 @@ export type ModelConfig = {
   maxThinking: ThinkingLevel
   /** 自定义请求体参数，覆盖或追加到请求根上 */
   params: Record<string, ParamValue>
+  /** 用量模板：开启后本轮消耗按这里的单价估算 */
+  pricing: ModelPricing
 }
 
 export const modelRef = (providerId: string, modelId: string): string => `${providerId}/${modelId}`

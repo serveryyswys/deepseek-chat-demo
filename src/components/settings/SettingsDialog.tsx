@@ -1416,6 +1416,28 @@ const SyncSettings = () => {
   )
 }
 
+/** 单价输入：只收非负数，失焦后写回 */
+const PriceInput = ({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: number
+  onChange: (value: number) => void
+}) => (
+  <input
+    className={styles.syncInput}
+    aria-label={label}
+    placeholder={label}
+    type="number"
+    min={0}
+    step="0.01"
+    value={value}
+    onChange={(event) => onChange(Math.max(0, Number(event.target.value) || 0))}
+  />
+)
+
 /** 单个提供商的「添加模型」输入：模型 ID 交给模型谱去查内置能力 */
 const SpectrumModelAdder = ({ providerId }: { providerId: string }) => {
   const t = useTranslate()
@@ -1540,69 +1562,192 @@ const SpectrumSettings = () => {
           {models
             .filter((model) => model.providerId === provider.id)
             .map((model) => (
-              <SettingCell
-                key={model.id}
-                label={model.name}
-                description={`${model.modelId} · ${t('settingsSpectrumContext')} ${
-                  model.contextSize > 0 ? model.contextSize : 8192
-                } · ${t('settingsSpectrumThinking')} ${model.maxThinking}`}
-                status={null}
-                action={
-                  <div className={styles.limitControl}>
-                    <input
-                      className={styles.syncInput}
-                      aria-label={t('settingsSpectrumContext')}
-                      type="number"
-                      min={0}
-                      value={model.contextSize}
-                      onChange={(event) =>
-                        updateModel(model.id, { contextSize: Number(event.target.value) || 0 })
-                      }
-                    />
-                    <input
-                      className={styles.syncInput}
-                      aria-label={t('settingsSpectrumThinking')}
-                      type="number"
-                      min={0}
-                      max={3}
-                      value={model.maxThinking}
-                      onChange={(event) =>
-                        updateModel(model.id, {
-                          maxThinking: Math.min(3, Math.max(0, Number(event.target.value) || 0)) as
-                            | 0
-                            | 1
-                            | 2
-                            | 3,
-                        })
-                      }
-                    />
-                    <Button
-                      variant="outlined"
-                      size="m"
-                      className={styles.cellButton}
-                      disabled={model.id === activeId}
-                      onClick={() => setActiveModel(model.id)}
-                    >
-                      {model.id === activeId
-                        ? t('settingsSpectrumActive')
-                        : t('settingsSpectrumSetActive')}
-                    </Button>
+              <div key={model.id}>
+                <SettingCell
+                  label={model.name}
+                  description={`${model.modelId} · ${t('settingsSpectrumContext')} ${
+                    model.contextSize > 0 ? model.contextSize : 8192
+                  } · ${t('settingsSpectrumThinking')} ${model.maxThinking}`}
+                  status={null}
+                  action={
+                    <div className={styles.limitControl}>
+                      <input
+                        className={styles.syncInput}
+                        aria-label={t('settingsSpectrumContext')}
+                        type="number"
+                        min={0}
+                        value={model.contextSize}
+                        onChange={(event) =>
+                          updateModel(model.id, { contextSize: Number(event.target.value) || 0 })
+                        }
+                      />
+                      <input
+                        className={styles.syncInput}
+                        aria-label={t('settingsSpectrumThinking')}
+                        type="number"
+                        min={0}
+                        max={3}
+                        value={model.maxThinking}
+                        onChange={(event) =>
+                          updateModel(model.id, {
+                            maxThinking: Math.min(
+                              3,
+                              Math.max(0, Number(event.target.value) || 0)
+                            ) as 0 | 1 | 2 | 3,
+                          })
+                        }
+                      />
+                      <Button
+                        variant="outlined"
+                        size="m"
+                        className={styles.cellButton}
+                        disabled={model.id === activeId}
+                        onClick={() => setActiveModel(model.id)}
+                      >
+                        {model.id === activeId
+                          ? t('settingsSpectrumActive')
+                          : t('settingsSpectrumSetActive')}
+                      </Button>
+                      <LimitSwitch
+                        checked={model.enabled}
+                        label={model.name}
+                        onChange={(next) => updateModel(model.id, { enabled: next })}
+                      />
+                      <Button
+                        variant="dangerOutlined"
+                        size="m"
+                        className={styles.cellButton}
+                        onClick={() => removeModel(model.id)}
+                      >
+                        {t('settingsSpectrumRemoveModel')}
+                      </Button>
+                    </div>
+                  }
+                />
+                <SettingCell
+                  label={`${t('settingsSpectrumPricing')} · ${model.name}`}
+                  description={t('settingsSpectrumPricingDescription')}
+                  status={null}
+                  action={
                     <LimitSwitch
-                      checked={model.enabled}
-                      label={model.name}
-                      onChange={(next) => updateModel(model.id, { enabled: next })}
+                      checked={model.pricing.enabled}
+                      label={t('settingsSpectrumPricing')}
+                      onChange={(next) =>
+                        updateModel(model.id, { pricing: { ...model.pricing, enabled: next } })
+                      }
                     />
-                    <Button
-                      variant="dangerOutlined"
-                      size="m"
-                      className={styles.cellButton}
-                      onClick={() => removeModel(model.id)}
-                    >
-                      {t('settingsSpectrumRemoveModel')}
-                    </Button>
-                  </div>
-                }
-              />
+                  }
+                />
+                {model.pricing.enabled ? (
+                  <>
+                    <SettingCell
+                      label={t('settingsSpectrumPriceCache')}
+                      description={t('settingsSpectrumPriceCacheDescription')}
+                      status={null}
+                      action={
+                        <LimitSwitch
+                          checked={model.pricing.cache}
+                          label={t('settingsSpectrumPriceCache')}
+                          onChange={(next) =>
+                            updateModel(model.id, { pricing: { ...model.pricing, cache: next } })
+                          }
+                        />
+                      }
+                    />
+                    <SettingCell
+                      label={`${t('settingsSpectrumPriceInput')} / ${t('settingsSpectrumPriceOutput')}`}
+                      description={t('settingsSpectrumPriceDescription')}
+                      status={null}
+                      action={
+                        <div className={styles.limitControl}>
+                          <PriceInput
+                            label={t('settingsSpectrumPriceInput')}
+                            value={model.pricing.input}
+                            onChange={(input) =>
+                              updateModel(model.id, { pricing: { ...model.pricing, input } })
+                            }
+                          />
+                          <PriceInput
+                            label={t('settingsSpectrumPriceOutput')}
+                            value={model.pricing.output}
+                            onChange={(output) =>
+                              updateModel(model.id, { pricing: { ...model.pricing, output } })
+                            }
+                          />
+                        </div>
+                      }
+                    />
+                    {model.pricing.cache ? (
+                      <SettingCell
+                        label={`${t('settingsSpectrumPriceCacheInput')} / ${t('settingsSpectrumPriceCacheOutput')}`}
+                        description={t('settingsSpectrumPriceDescription')}
+                        status={null}
+                        action={
+                          <div className={styles.limitControl}>
+                            <PriceInput
+                              label={t('settingsSpectrumPriceCacheInput')}
+                              value={model.pricing.cacheInput}
+                              onChange={(cacheInput) =>
+                                updateModel(model.id, { pricing: { ...model.pricing, cacheInput } })
+                              }
+                            />
+                            <PriceInput
+                              label={t('settingsSpectrumPriceCacheOutput')}
+                              value={model.pricing.cacheOutput}
+                              onChange={(cacheOutput) =>
+                                updateModel(model.id, {
+                                  pricing: { ...model.pricing, cacheOutput },
+                                })
+                              }
+                            />
+                          </div>
+                        }
+                      />
+                    ) : null}
+                    <SettingCell
+                      label={t('settingsSpectrumPriceUnit')}
+                      description={t('settingsSpectrumPriceUnitDescription')}
+                      status={null}
+                      action={
+                        <div className={styles.limitControl}>
+                          <Select
+                            ariaLabel={t('settingsSpectrumPriceUnit')}
+                            value={model.pricing.unit}
+                            options={[
+                              { value: 'per-1m', label: t('settingsSpectrumPriceUnitMillion') },
+                              { value: 'per-1k', label: t('settingsSpectrumPriceUnitThousand') },
+                            ]}
+                            onChange={(value) =>
+                              updateModel(model.id, {
+                                pricing: {
+                                  ...model.pricing,
+                                  unit: value === 'per-1k' ? 'per-1k' : 'per-1m',
+                                },
+                              })
+                            }
+                          />
+                          <Select
+                            ariaLabel={t('settingsSpectrumPriceCurrency')}
+                            value={model.pricing.currency}
+                            options={[
+                              { value: 'CNY', label: 'CNY' },
+                              { value: 'USD', label: 'USD' },
+                            ]}
+                            onChange={(value) =>
+                              updateModel(model.id, {
+                                pricing: {
+                                  ...model.pricing,
+                                  currency: value === 'USD' ? 'USD' : 'CNY',
+                                },
+                              })
+                            }
+                          />
+                        </div>
+                      }
+                    />
+                  </>
+                ) : null}
+              </div>
             ))}
           <SpectrumModelAdder providerId={provider.id} />
         </div>

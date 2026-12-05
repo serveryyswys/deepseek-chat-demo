@@ -3,9 +3,11 @@ import { onSettingsApplied, useSettings } from '../settings.js'
 import { noteSettingsChange } from '../sync/settingsSync.js'
 import { CATALOG, findCatalog, findPreset } from './catalog.js'
 import {
+  emptyPricing,
   modelRef,
   type Capability,
   type ModelConfig,
+  type ModelPricing,
   type ParamValue,
   type ProviderConfig,
   type ThinkingLevel,
@@ -82,6 +84,24 @@ const parseProvider = (value: unknown): ProviderConfig | null => {
   }
 }
 
+const parsePricing = (value: unknown): ModelPricing => {
+  const base = emptyPricing()
+  if (!isRecord(value)) {
+    return base
+  }
+  const num = (input: unknown) => (Number.isFinite(Number(input)) ? Math.max(0, Number(input)) : 0)
+  return {
+    enabled: value.enabled === true,
+    cache: value.cache === true,
+    input: num(value.input),
+    output: num(value.output),
+    cacheInput: num(value.cacheInput),
+    cacheOutput: num(value.cacheOutput),
+    unit: value.unit === 'per-1k' ? 'per-1k' : 'per-1m',
+    currency: value.currency === 'USD' ? 'USD' : 'CNY',
+  }
+}
+
 const parseModel = (value: unknown): ModelConfig | null => {
   if (!isRecord(value)) {
     return null
@@ -115,6 +135,7 @@ const parseModel = (value: unknown): ModelConfig | null => {
       | 2
       | 3,
     params: isRecord(params) ? (params as Record<string, ParamValue>) : {},
+    pricing: parsePricing((value as { pricing?: unknown }).pricing),
   }
 }
 
@@ -284,6 +305,7 @@ export const addModel = (providerId: string, modelId: string, name?: string): st
     contextSize: found?.contextSize ?? 0,
     maxThinking: found?.maxThinking ?? DEFAULT_THINKING,
     params: {},
+    pricing: emptyPricing(),
   }
   useSpectrum.setState((state) => ({
     models: state.models.some((item) => item.id === id) ? state.models : [...state.models, model],

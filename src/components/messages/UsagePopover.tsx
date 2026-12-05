@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslate } from '../../i18n/index.js'
 import { estimateUsage } from '../../services/budget.js'
+import { estimateWithPricing } from '../../services/spectrum/pricing.js'
 import type { AssistantMessage } from '../../services/chat/types.js'
 import { modelName } from '../../services/models.js'
 import { useAnchoredPosition, useDismiss } from '../base/anchored.js'
@@ -22,12 +23,15 @@ const UsageRow = ({
   price,
   tokens,
   cost,
+  usd = false,
 }: {
   label: string
   hint?: string
   price: number
   tokens: number
   cost: number
+  /** 模型自己的用量模板按美元计价时换一套文案 */
+  usd?: boolean
 }) => {
   const t = useTranslate()
   return (
@@ -38,11 +42,13 @@ const UsageRow = ({
       </div>
       <dl className={styles.detail}>
         <dt>{t('usagePrice')}</dt>
-        <dd>{t('usagePriceValue', { price: formatPrice(price) })}</dd>
+        <dd>{t(usd ? 'usagePriceValueUsd' : 'usagePriceValue', { price: formatPrice(price) })}</dd>
         <dt>{t('usageTokens')}</dt>
         <dd>{t('usageTokensValue', { count: formatTokens(tokens) })}</dd>
         <dt>{t('usageAmount')}</dt>
-        <dd>{t('usageAmountValue', { amount: formatAmount(cost) })}</dd>
+        <dd>
+          {t(usd ? 'usageAmountValueUsd' : 'usageAmountValue', { amount: formatAmount(cost) })}
+        </dd>
       </dl>
     </div>
   )
@@ -63,8 +69,15 @@ export const UsagePopover = ({ message }: { message: AssistantMessage }) => {
   const model = message.model ?? 'deepseek-flash'
   // 模型谱里选的模型按真实名字展示，内置模型继续用界面名
   const label = message.modelLabel ?? modelName(model)
-  const estimate = estimateUsage(message.usage, model)
-  const percent = Math.min(100, Math.round((estimate.input.tokens / CONTEXT_TOKENS) * 100))
+  // 模型谱里配了用量模板就按它的单价算，否则沿用内置 DeepSeek 价格表
+  const pricing = message.modelPricing?.enabled ? message.modelPricing : null
+  const estimate = pricing
+    ? estimateWithPricing(message.usage, pricing)
+    : estimateUsage(message.usage, model)
+  const usd = pricing?.currency === 'USD'
+  const contextTokens =
+    message.modelContext && message.modelContext > 0 ? message.modelContext : CONTEXT_TOKENS
+  const percent = Math.min(100, Math.round((estimate.input.tokens / contextTokens) * 100))
   return (
     <>
       <span ref={anchorRef} className={styles.anchor}>
@@ -91,7 +104,9 @@ export const UsagePopover = ({ message }: { message: AssistantMessage }) => {
                   {t('usageTitle')}
                 </span>
                 <strong className={styles.total}>
-                  {t('usageAmountValue', { amount: formatAmount(estimate.total) })}
+                  {t(usd ? 'usageAmountValueUsd' : 'usageAmountValue', {
+                    amount: formatAmount(estimate.total),
+                  })}
                 </strong>
               </div>
               <div className={styles.mode}>
@@ -108,12 +123,14 @@ export const UsagePopover = ({ message }: { message: AssistantMessage }) => {
                   price={estimate.input.price}
                   tokens={estimate.input.tokens}
                   cost={estimate.input.cost}
+                  usd={usd}
                 />
                 <UsageRow
                   label={t('usageOutput')}
                   price={estimate.output.price}
                   tokens={estimate.output.tokens}
                   cost={estimate.output.cost}
+                  usd={usd}
                 />
               </div>
               <div className={styles.footer}>

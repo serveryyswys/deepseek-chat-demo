@@ -7,7 +7,7 @@ import {
   type SearchMode,
 } from '../settings.js'
 import { activeModel } from '../spectrum/store.js'
-import type { Protocol, ProviderConfig } from '../spectrum/types.js'
+import type { ModelPricing, Protocol, ProviderConfig } from '../spectrum/types.js'
 import { FILE_TOOLS, SUBAGENT_TOOL } from './fileTools.js'
 import { EDIT_TOOL, IMAGE_TOOL, READ_TOOL, imageGenReady } from './imageGen.js'
 import { buildToolProtocol } from './textAgent.js'
@@ -58,6 +58,9 @@ export type SpectrumTarget = {
   maxThinking: number
   /** 展示名，界面上替代内置模型名 */
   name: string
+  /** 该模型的用量模板与上下文窗口，回答里存快照 */
+  pricing: ModelPricing
+  contextSize: number
 }
 
 export type ReplyPlan = {
@@ -156,6 +159,8 @@ export const planReply = ({
         params: active.model.params,
         maxThinking: active.model.maxThinking,
         name: active.model.name,
+        pricing: active.model.pricing,
+        contextSize: active.model.contextSize,
       }
     : null
   // 原生模式：内置 DeepSeek 接口才支持服务端工具、思考与文件引用

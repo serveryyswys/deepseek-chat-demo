@@ -1245,6 +1245,8 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           reply = {
             ...reply,
             modelLabel: target.name,
+            modelPricing: target.pricing,
+            modelContext: target.contextSize,
             ...(isChatModel(target.modelId) ? { model: target.modelId } : {}),
           }
           updateReply(sessionId, reply)

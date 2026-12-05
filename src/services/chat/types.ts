@@ -8,6 +8,7 @@ import type {
   StopReason,
   TextCitation,
 } from '../api/types.js'
+import type { ModelPricing } from '../spectrum/types.js'
 
 /**
  * 消息附件。id 是本地标识（IndexedDB files 表的主键，原件按它存储，所有引用同一 id 的消息共用一份），
@@ -92,6 +93,9 @@ export type AssistantMessage = MessageBranch & {
   model: ChatModel | null
   /** 模型谱里选中的模型名：界面上按它展示，内置模型不填 */
   modelLabel?: string
+  /** 模型谱里该模型的用量模板与上下文窗口快照 */
+  modelPricing?: ModelPricing
+  modelContext?: number
   /** 请求时是否开启深度思考 */
   thinking?: boolean
   /** 请求时是否声明 deepseek_web_search；关闭时仍声明 deepseek_read_url */
