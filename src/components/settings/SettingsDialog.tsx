@@ -1340,7 +1340,7 @@ const SyncSettings = () => {
           <SyncTextSetting
             label={t('settingsSyncPrefix')}
             value={prefix}
-            placeholder="chat-demo/"
+            placeholder="dschat/"
             onCommit={setSyncPrefix}
           />
           <SettingCell

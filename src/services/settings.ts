@@ -384,7 +384,7 @@ const readSettings = (): Settings => ({
   syncBucket: read(KEYS.syncBucket) ?? '',
   syncAccessKey: read(KEYS.syncAccessKey) ?? '',
   syncSecretKey: read(KEYS.syncSecretKey) ?? '',
-  syncPrefix: read(KEYS.syncPrefix) ?? 'chat-demo/',
+  syncPrefix: read(KEYS.syncPrefix) ?? 'dschat/',
   // 自建服务（MinIO 等）默认走路径风格
   syncUsePathStyle: read(KEYS.syncUsePathStyle) !== 'false',
   syncIntervalMinutes: readLimit(KEYS.syncIntervalMinutes, 5, 1, 60),
