@@ -42,6 +42,13 @@ import {
 } from '../../services/spectrum/store.js'
 import { PROVIDER_PRESETS } from '../../services/spectrum/catalog.js'
 import {
+  kickDevice,
+  readAudit,
+  saveAdminKey,
+  type DeviceRecord,
+} from '../../services/sync/audit.js'
+import { syncConfig } from '../../services/sync/index.js'
+import {
   addSpeech,
   readSpeechKey,
   removeSpeech,
@@ -112,6 +119,7 @@ import {
   setSyncBucket,
   setSyncEnabled,
   setSyncEndpoint,
+  setSyncAdminKey,
   setSyncIntervalMinutes,
   setSyncParallel,
   setSyncConcurrency,
@@ -329,7 +337,10 @@ const SettingsContent = ({
           ) : activeSection === 'gallery' ? (
             <GallerySettings />
           ) : activeSection === 'sync' ? (
-            <SyncSettings />
+            <>
+              <SyncSettings />
+              <DeviceAudit />
+            </>
           ) : activeSection === 'about' ? (
             <AboutSettings />
           ) : (
@@ -1601,6 +1612,108 @@ const SubagentSpectrumSettings = () => {
           </div>
         }
       />
+    </>
+  )
+}
+
+/** 设备审计：列出云端登记的设备，可凭管理密钥踢出；被踢设备下次同步立即自毁 */
+const DeviceAudit = () => {
+  const t = useTranslate()
+  const adminKey = useSettings((state) => state.syncAdminKey)
+  const [devices, setDevices] = useState<DeviceRecord[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState('')
+  const load = async () => {
+    const config = syncConfig()
+    if (!config) {
+      setNotice(t('settingsDeviceNoConfig'))
+      return
+    }
+    setBusy(true)
+    try {
+      setDevices((await readAudit(config)).devices)
+      setNotice('')
+    } catch {
+      setNotice(t('settingsDeviceLoadFailed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const kick = async (target: string) => {
+    const config = syncConfig()
+    if (!config) {
+      return
+    }
+    setBusy(true)
+    try {
+      const ok = await kickDevice(
+        config,
+        target,
+        localStorage.getItem('chat-demo:sync-device') ?? '',
+        adminKey
+      )
+      setNotice(ok ? t('settingsDeviceKicked') : t('settingsDeviceKeyInvalid'))
+      if (ok) {
+        await load()
+      }
+    } catch {
+      setNotice(t('settingsDeviceLoadFailed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <>
+      <SyncTextSetting
+        label={t('settingsDeviceAdminKey')}
+        value={adminKey}
+        secret
+        placeholder={t('settingsDeviceAdminKeyPlaceholder')}
+        onCommit={(value) => {
+          setSyncAdminKey(value)
+          const config = syncConfig()
+          if (config && value) {
+            void saveAdminKey(config, value)
+          }
+        }}
+      />
+      <SettingCell
+        label={t('settingsDeviceAudit')}
+        description={notice || t('settingsDeviceAuditDescription')}
+        status={null}
+        action={
+          <Button
+            variant="outlined"
+            size="m"
+            className={styles.cellButton}
+            disabled={busy}
+            onClick={() => void load()}
+          >
+            {t('settingsDeviceRefresh')}
+          </Button>
+        }
+      />
+      {devices?.map((device) => (
+        <SettingCell
+          key={device.id}
+          label={device.name}
+          description={[device.platform, device.ip, new Date(device.lastSeenAt).toLocaleString()]
+            .filter(Boolean)
+            .join(' · ')}
+          status={null}
+          action={
+            <Button
+              variant="dangerOutlined"
+              size="m"
+              className={styles.cellButton}
+              disabled={busy}
+              onClick={() => void kick(device.id)}
+            >
+              {t('settingsDeviceKick')}
+            </Button>
+          }
+        />
+      ))}
     </>
   )
 }

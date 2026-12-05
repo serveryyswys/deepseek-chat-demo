@@ -28,6 +28,7 @@ import {
   type Tombstones,
 } from './merge.js'
 import { getObject, listObjects, putObject, putObjectChunked, type S3Config } from './s3.js'
+import { publishDevice, wipeLocal } from './audit.js'
 import { runPool } from '../../utils/pool.js'
 import { syncSettings as syncSettingsObject } from './settingsSync.js'
 import {
@@ -457,6 +458,21 @@ const run = async (config: S3Config): Promise<void> => {
   await new Promise((resolve) => setTimeout(resolve, 0))
   try {
     const me = deviceId()
+    // 设备审计：先投递身份，再看自己的协议文件；被踢出就立即清空本机并停止同步
+    try {
+      const protocol = await publishDevice(config, me, restore)
+      if (protocol?.kicked) {
+        useSyncStatus.setState({
+          syncing: false,
+          phase: null,
+          error: '本机已被移出协同存储，正在清除本地会话与密钥',
+        })
+        await wipeLocal()
+        return
+      }
+    } catch {
+      // 审计写入失败不影响会话同步
+    }
     // 分批读取：每批之间让出主线程，避免整库反序列化在同一帧里把动画与输入卡住
     let local = await loadAllSessionsBatched()
     local = await repairActivityTimes(local)

@@ -515,6 +515,18 @@ export const en = {
   settingsSyncTurbo: 'Turbo transfer',
   settingsSyncTurboDescription:
     'Transfer at a much higher concurrency. Available only while parallel transfer is on; the actual speed depends on the storage limits.',
+  settingsDeviceAdminKey: 'Device admin key',
+  settingsDeviceAdminKeyPlaceholder:
+    'Checked when kicking a device; leave empty to use the cloud copy',
+  settingsDeviceAudit: 'Device audit',
+  settingsDeviceAuditDescription:
+    'Devices registered in the cloud; a kicked device wipes its local sessions and keys on next sync',
+  settingsDeviceRefresh: 'Refresh',
+  settingsDeviceKick: 'Kick',
+  settingsDeviceKicked: 'Kicked; the device will wipe itself on next sync',
+  settingsDeviceKeyInvalid: 'Admin key is incorrect',
+  settingsDeviceNoConfig: 'Configure and enable the sync connection first',
+  settingsDeviceLoadFailed: 'Could not read the device list',
   settingsSyncRestoreMode: 'Restore mode',
   settingsSyncRestoreModeDescription:
     'Sync only downloads from the cloud and overwrites local content; local changes are not uploaded.',

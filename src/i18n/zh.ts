@@ -481,6 +481,17 @@ export const zh = {
   settingsSyncTurbo: '极速传输',
   settingsSyncTurboDescription:
     '用更高的并发同时传输，仅在并发传输开启时可用；实际速度取决于对方存储的限制。',
+  settingsDeviceAdminKey: '设备管理密钥',
+  settingsDeviceAdminKeyPlaceholder: '踢出其他设备时校验，可留空由云端密文校验',
+  settingsDeviceAudit: '设备审计',
+  settingsDeviceAuditDescription:
+    '列出在云端登记过的设备；被踢出的设备下次同步会清空本机会话与密钥',
+  settingsDeviceRefresh: '刷新设备',
+  settingsDeviceKick: '踢出',
+  settingsDeviceKicked: '已踢出，设备下次同步时自毁',
+  settingsDeviceKeyInvalid: '管理密钥不正确',
+  settingsDeviceNoConfig: '先填好并启用协同存储连接',
+  settingsDeviceLoadFailed: '读取设备列表失败',
   settingsSyncRestoreMode: '恢复模式',
   settingsSyncRestoreModeDescription: '同步只下载云端内容并覆盖本机，不上传本机改动。',
   settingsSyncSettings: '同步本机设置',
