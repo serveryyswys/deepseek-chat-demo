@@ -1159,6 +1159,20 @@ const waitForRetry = (attempt: number, signal: AbortSignal) =>
  * 补传失败时回复记为 upload 错误，可重试。
  * 服务端判定 file_id 失效时重新补传后重发，退避重试且次数有上限，超过则按原始报错收尾。
  */
+/**
+ * 模型谱接管子代理时：固定模型且是内置 DeepSeek 模型才覆盖，
+ * 其他提供商的模型走不了内置接口，子代理继续沿用主模型。
+ */
+const subagentModelOverride = (): ReturnType<typeof useSettings.getState>['model'] | undefined => {
+  const settings = useSettings.getState()
+  if (!settings.spectrumEnabled || settings.subagentModelMode !== 'fixed') {
+    return undefined
+  }
+  const id = settings.subagentModelId
+  const modelId = id.slice(id.indexOf('/') + 1)
+  return isChatModel(modelId) ? modelId : undefined
+}
+
 const streamReply = async (sessionId: string, initial: AssistantMessage, request: Request) => {
   const controller = new AbortController()
   if (!getSession(sessionId)?.title) {
@@ -1354,6 +1368,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             files: toolFiles,
             attached: [...attached, ...(reply.files ?? [])],
             maxSubagentDepth: settings.maxSubagentDepth,
+            subagentModel: subagentModelOverride(),
             onUsage: (usage: MessageUsage) => {
               billedTotal = sumUsage(billedTotal, usage)
             },
@@ -1430,6 +1445,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
               files: toolFiles,
               attached: [...attached, ...(reply.files ?? [])],
               maxSubagentDepth: settings.maxSubagentDepth,
+              subagentModel: subagentModelOverride(),
               onUsage: (usage: MessageUsage) => {
                 billedTotal = sumUsage(billedTotal, usage)
               },

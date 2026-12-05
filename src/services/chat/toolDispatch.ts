@@ -27,6 +27,8 @@ export type ToolRuntime = {
   /** 可放进上下文的图片附件（历史与本轮） */
   attached: FileAttachment[]
   maxSubagentDepth: number
+  /** 模型谱固定了子代理模型时用它，未指定沿用主模型 */
+  subagentModel?: ChatModel
   onUsage: (usage: MessageUsage) => void
   allow: ToolAllow
 }
@@ -132,7 +134,7 @@ export const runToolCall = async (
   if (name === 'dispatch_subagent' && allow.subagents) {
     const content = await runSubagent({
       apiKey,
-      model,
+      model: runtime.subagentModel ?? model,
       task: String(input.task ?? ''),
       files: pickSubagentFiles(runtime.files, normalizeFiles(input)),
       depth: 1,
