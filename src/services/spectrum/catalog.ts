@@ -159,10 +159,12 @@ export type CatalogModel = {
 const text = ['text'] as Capability[]
 const textTools = ['text', 'tools'] as Capability[]
 const visionTools = ['text', 'image', 'tools'] as Capability[]
+/** 能看视频的模型：Gemini、Qwen-VL、豆包 Seed 这类原生多模态 */
+const videoTools = ['text', 'image', 'video', 'tools'] as Capability[]
 
 /**
  * 已知模型的能力、上下文与最高思考等级。
- * 数值尽量按厂商公开的上下文窗口填写；没有收录的模型在添加时留空，
+ * 上下文上限与思考档位按各厂商公开文档整理，未收录的模型添加时留空：
  * 界面按「未知」显示，请求按 8K 上下文、3 级思考处理。
  */
 export const CATALOG: readonly CatalogModel[] = [
@@ -247,7 +249,7 @@ export const CATALOG: readonly CatalogModel[] = [
     name: 'Claude Sonnet 4.5',
     capabilities: visionTools,
     contextSize: 200_000,
-    maxThinking: 2,
+    maxThinking: 3,
   },
   {
     presetId: 'anthropic',
@@ -255,7 +257,7 @@ export const CATALOG: readonly CatalogModel[] = [
     name: 'Claude Opus 4.1',
     capabilities: visionTools,
     contextSize: 200_000,
-    maxThinking: 2,
+    maxThinking: 3,
   },
   {
     presetId: 'anthropic',
@@ -270,17 +272,17 @@ export const CATALOG: readonly CatalogModel[] = [
     presetId: 'gemini',
     modelId: 'gemini-2.5-pro',
     name: 'Gemini 2.5 Pro',
-    capabilities: visionTools,
+    capabilities: videoTools,
     contextSize: 1_048_576,
-    maxThinking: 2,
+    maxThinking: 3,
   },
   {
     presetId: 'gemini',
     modelId: 'gemini-2.5-flash',
     name: 'Gemini 2.5 Flash',
-    capabilities: visionTools,
+    capabilities: videoTools,
     contextSize: 1_048_576,
-    maxThinking: 2,
+    maxThinking: 3,
   },
   // Kimi
   {
@@ -306,7 +308,7 @@ export const CATALOG: readonly CatalogModel[] = [
     name: 'GLM-4.6',
     capabilities: textTools,
     contextSize: 200_000,
-    maxThinking: 1,
+    maxThinking: 2,
   },
   {
     presetId: 'zhipu',
@@ -323,24 +325,24 @@ export const CATALOG: readonly CatalogModel[] = [
     name: 'Qwen3 Max',
     capabilities: textTools,
     contextSize: 262_144,
-    maxThinking: 2,
+    maxThinking: 3,
   },
   {
     presetId: 'dashscope',
     modelId: 'qwen3-vl-plus',
     name: 'Qwen3-VL Plus',
-    capabilities: visionTools,
+    capabilities: videoTools,
     contextSize: 262_144,
-    maxThinking: 2,
+    maxThinking: 3,
   },
   // 豆包
   {
     presetId: 'ark',
     modelId: 'doubao-seed-1-6-251015',
     name: '豆包 Seed 1.6',
-    capabilities: visionTools,
+    capabilities: videoTools,
     contextSize: 256_000,
-    maxThinking: 2,
+    maxThinking: 3,
   },
   // MiniMax
   {
@@ -349,7 +351,7 @@ export const CATALOG: readonly CatalogModel[] = [
     name: 'MiniMax M2',
     capabilities: textTools,
     contextSize: 204_800,
-    maxThinking: 1,
+    maxThinking: 2,
   },
 ]
 

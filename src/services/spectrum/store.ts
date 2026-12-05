@@ -76,7 +76,7 @@ const parseProvider = (value: unknown): ProviderConfig | null => {
   if (!isRecord(value)) {
     return null
   }
-  const { id, name, protocol, baseUrl, presetId } = value
+  const { id, name, protocol, baseUrl, presetId, timeoutSeconds } = value
   if (typeof id !== 'string' || typeof name !== 'string' || typeof baseUrl !== 'string') {
     return null
   }
@@ -91,6 +91,10 @@ const parseProvider = (value: unknown): ProviderConfig | null => {
     protocol,
     baseUrl,
     ...(typeof presetId === 'string' ? { presetId } : {}),
+    timeoutSeconds:
+      Number.isFinite(Number(timeoutSeconds)) && Number(timeoutSeconds) > 0
+        ? Math.min(600, Math.max(5, Math.round(Number(timeoutSeconds))))
+        : 120,
   }
 }
 
@@ -112,12 +116,23 @@ const parsePricing = (value: unknown): ModelPricing => {
   }
 }
 
-const parseModel = (value: unknown): ModelConfig | null => {
+const parseModel = (value: unknown, provider?: ProviderConfig): ModelConfig | null => {
   if (!isRecord(value)) {
     return null
   }
-  const { id, providerId, modelId, name, enabled, capabilities, contextSize, maxThinking, params } =
-    value
+  const {
+    id,
+    providerId,
+    modelId,
+    name,
+    enabled,
+    capabilities,
+    contextSize,
+    maxThinking,
+    params,
+    native,
+    safety,
+  } = value
   if (
     typeof id !== 'string' ||
     typeof providerId !== 'string' ||
@@ -127,6 +142,10 @@ const parseModel = (value: unknown): ModelConfig | null => {
     return null
   }
   const tier = Number(maxThinking)
+  // 旧数据没有原生开关：DeepSeek 原生协议的模型按原生处理，其余协议一律不原生
+  const nativeDefault = Boolean(
+    provider?.presetId === 'deepseek' && provider.protocol === 'anthropic' && modelId
+  )
   return {
     id,
     providerId,
@@ -145,6 +164,8 @@ const parseModel = (value: unknown): ModelConfig | null => {
       | 2
       | 3,
     params: isRecord(params) ? (params as Record<string, ParamValue>) : {},
+    native: typeof native === 'boolean' ? native : Boolean(nativeDefault),
+    safety: safety === true,
     pricing: parsePricing((value as { pricing?: unknown }).pricing),
   }
 }
@@ -167,8 +188,10 @@ const load = (): SpectrumState => {
       : []
     const models = Array.isArray(value.models)
       ? value.models.flatMap((item) => {
-          const parsed = parseModel(item)
-          return parsed && providers.some((p) => p.id === parsed.providerId) ? [parsed] : []
+          const providerId = isRecord(item) ? item.providerId : undefined
+          const provider = providers.find((entry) => entry.id === providerId)
+          const parsed = parseModel(item, provider)
+          return parsed && provider ? [parsed] : []
         })
       : []
     const active = typeof value.activeModelId === 'string' ? value.activeModelId : null
@@ -269,6 +292,7 @@ export const addProvider = (input: {
     protocol,
     baseUrl,
     ...(preset ? { presetId: preset.presetId } : {}),
+    timeoutSeconds: 120,
   }
   useSpectrum.setState((state) => ({ providers: [...state.providers, provider], seeded: true }))
   if (input.apiKey) {
@@ -312,6 +336,8 @@ const catalogOf = (providerId: string, modelId: string) => {
 export const addModel = (providerId: string, modelId: string, name?: string): string => {
   const id = modelRef(providerId, modelId)
   const found = catalogOf(providerId, modelId)
+  const provider = useSpectrum.getState().providers.find((item) => item.id === providerId)
+  const native = Boolean(provider?.presetId === 'deepseek' && provider.protocol === 'anthropic')
   const model: ModelConfig = {
     id,
     providerId,
@@ -322,6 +348,8 @@ export const addModel = (providerId: string, modelId: string, name?: string): st
     contextSize: found?.contextSize ?? 0,
     maxThinking: found?.maxThinking ?? DEFAULT_THINKING,
     params: {},
+    native,
+    safety: native ? useSettings.getState().safetyCheckEnabled : false,
     pricing: emptyPricing(),
   }
   useSpectrum.setState((state) => ({

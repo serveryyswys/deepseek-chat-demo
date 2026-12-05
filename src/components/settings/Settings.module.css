@@ -916,3 +916,290 @@
   justify-content: flex-end;
   gap: 6px;
 }
+
+/* 模型谱：提供商源与模型列表的主从布局 */
+.spectrumLayout {
+  display: grid;
+  grid-template-columns: minmax(200px, 248px) minmax(0, 1fr);
+  gap: 18px;
+  padding-top: 4px;
+}
+
+.spectrumSources {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--dsw-alias-border-l);
+  border-radius: 12px;
+  background-color: var(--dsw-specific-login-input);
+}
+
+.spectrumSourcesHead {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.spectrumSectionTitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+.spectrumSourceList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 380px;
+  overflow-y: auto;
+}
+
+.spectrumSourceItem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background-color: var(--dsw-specific-sidebar-nav-item-hover);
+  }
+}
+
+.spectrumSourceItemActive {
+  background-color: var(--dsw-alias-interactive-bg-hover);
+}
+
+.spectrumSourceName {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spectrumSourceUrl,
+.spectrumSourceMeta {
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spectrumMain {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.spectrumMainHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.spectrumSourceEditor {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px 12px;
+  border: 1px solid var(--dsw-alias-border-l);
+  border-radius: 12px;
+}
+
+.spectrumModelsHead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.spectrumModelTools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+
+  & > input {
+    width: 180px;
+  }
+}
+
+.spectrumSectionLabel {
+  margin-top: 4px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.spectrumModelList {
+  display: flex;
+  flex-direction: column;
+}
+
+.spectrumModelItem {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--dsw-alias-border-l);
+  flex-wrap: wrap;
+}
+
+.spectrumModelInfo {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.spectrumModelName {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.spectrumModelCode {
+  margin-top: 2px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.spectrumBadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.spectrumBadge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background-color: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.spectrumBadgeMuted {
+  opacity: 0.7;
+}
+
+.spectrumBadgeCurrent {
+  padding: 0 6px;
+  border-radius: 999px;
+  background-color: var(--dsw-alias-brand-text);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.spectrumModelActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.spectrumFormRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 0;
+}
+
+.spectrumFormGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+}
+
+.spectrumTextarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  outline: none;
+  background-color: var(--dsw-specific-login-input);
+  color: var(--dsw-alias-label-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  resize: vertical;
+
+  &:focus-visible {
+    border-color: var(--dsw-alias-brand-primary);
+  }
+}
+
+.spectrumHint {
+  margin-left: 8px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+}
+
+.spectrumChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.spectrumChip {
+  padding: 4px 10px;
+  border: 1px solid var(--dsw-alias-border-l);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
+.spectrumChipActive {
+  border-color: transparent;
+  background-color: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+  font-weight: 600;
+}
+
+.spectrumDialog {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.spectrumDialogMain {
+  max-height: min(70vh, 640px);
+  overflow-y: auto;
+}
+
+@media (max-width: 640px) {
+  .spectrumLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .spectrumFormGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

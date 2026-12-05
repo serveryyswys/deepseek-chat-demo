@@ -61,6 +61,10 @@ export type SpectrumTarget = {
   /** 该模型的用量模板与上下文窗口，回答里存快照 */
   pricing: ModelPricing
   contextSize: number
+  /** DeepSeek 原生接口：决定服务端工具、标题与安全审核 */
+  native: boolean
+  /** 原生模型是否带内容安全审核 */
+  safety: boolean
 }
 
 export type ReplyPlan = {
@@ -171,11 +175,12 @@ export const planReply = ({
         name: active.model.name,
         pricing: active.model.pricing,
         contextSize: active.model.contextSize,
+        native: active.model.native,
+        safety: active.model.safety,
       }
     : null
-  // 原生模式：内置 DeepSeek 接口才支持服务端工具、思考与文件引用
-  const native =
-    !target || (target.protocol === 'anthropic' && target.provider.presetId === 'deepseek')
+  // 原生模式：模型谱里勾了「启用原生功能」的 DeepSeek 模型，或未启用模型谱时的内置接口
+  const native = target ? target.native : true
   const thinking = native ? (initial.thinking ?? false) : false
   // 思考等级按各模型声明的最高等级截断：0 表示该模型不带思考参数
   const levels: EffortLevel[] = ['off', 'low', 'high', 'max']
@@ -261,12 +266,19 @@ export const planReply = ({
         subagentChoice(settings)
       )
     : null
-  // 安全审核只对 DeepSeek 原生接口有意义；模型谱的通用设置里不再显示这一项
-  const safety = native ? safetyCheckParam() : undefined
+  // 安全审核只对 DeepSeek 原生接口有意义；模型谱里按模型自己的开关决定
+  const safety = native
+    ? target
+      ? target.safety
+        ? safetyCheckParam()
+        : undefined
+      : safetyCheckParam()
+    : undefined
   const params = {
     ...(effort === 'off' ? {} : { reasoning_effort: effort }),
     ...(safety ? { safety_check: safety } : {}),
-    ...modelParams(),
+    // 模型谱接管后采样参数由各模型的自定义请求体负责，通用设置里的参数不再叠加
+    ...(target ? {} : modelParams()),
   }
 
   return {

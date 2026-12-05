@@ -45,9 +45,10 @@ import { requestSuggestions } from './suggestions.js'
 import { buildFileExcerpts } from './fileExcerpts.js'
 import { collectTextFiles } from './fileTools.js'
 import { CURSOR_TOOL_NAME, runCursorTool } from './cursor.js'
-import { MODEL, planReply, resolveSearchMode } from './replyPlan.js'
+import { MODEL, planReply, resolveSearchMode, type ReplyPlan } from './replyPlan.js'
 import { runToolCall } from './toolDispatch.js'
 import { streamTarget } from '../spectrum/adapters.js'
+import { completeText } from '../spectrum/oneshot.js'
 import {
   deniesToolAbility,
   formatToolResults,
@@ -1173,6 +1174,37 @@ const subagentModelOverride = (): ReturnType<typeof useSettings.getState>['model
   return isChatModel(modelId) ? modelId : undefined
 }
 
+/**
+ * 非原生协议没有服务端标题：回答完成后单独叫一次当前模型起标题。
+ * 失败不影响回答，也不重试；已有标题就不再覆盖。
+ */
+const generateSpectrumTitle = async (
+  sessionId: string,
+  target: NonNullable<ReplyPlan['target']>,
+  userText: string,
+  assistantText: string
+): Promise<void> => {
+  const prompt = `为用户下面这段对话起一个不超过 12 个字的标题，只输出标题本身，不要引号或标点。\n\n用户：${userText.slice(0, 500)}\n助手：${assistantText.slice(0, 500)}`
+  try {
+    const raw = await completeText(target, prompt, { maxTokens: 48 })
+    const title = raw
+      .replace(/["“”'‘’\n\r]/g, '')
+      .trim()
+      .slice(0, 20)
+    if (!title) {
+      return
+    }
+    const session = getSession(sessionId)
+    if (!session || session.title) {
+      return
+    }
+    updateSession(sessionId, (current) => (current.title ? current : { ...current, title }))
+    persist(sessionId)
+  } catch {
+    // 标题只是附带结果，失败就保持「新对话」
+  }
+}
+
 const streamReply = async (sessionId: string, initial: AssistantMessage, request: Request) => {
   const controller = new AbortController()
   if (!getSession(sessionId)?.title) {
@@ -1209,6 +1241,8 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
   let billed: MessageUsage | null = null
   /** 工具往返已结束各轮的累计用量 */
   let billedTotal: MessageUsage | null = null
+  /** 最近一次请求方案：非原生协议用它补标题 */
+  let lastPlan: ReplyPlan | null = null
   let frame = 0
   /** 后台标签不跑动画帧，用时间节流代替逐 token 提交，避免切回时一次补渲染上千次 */
   let lastHiddenFlush = 0
@@ -1253,6 +1287,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           fineReadingFailed,
           effortUnsupported,
         })
+        lastPlan = plan
         // 模型谱：回答记下真实模型名；内置 DeepSeek 模型同时写回 model 以便计费与续写
         if (plan.target) {
           const target = plan.target
@@ -1639,6 +1674,22 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
       if (session) {
         void requestSuggestions(reply.id, suggestionContext(session))
       }
+    }
+    // 非原生协议不会带回服务端标题：首轮回答完成后单独补一次
+    const titleTarget = lastPlan?.target
+    if (
+      reply.status === 'done' &&
+      titleTarget &&
+      !lastPlan?.supportsTools &&
+      !getSession(sessionId)?.title &&
+      getReplyText(reply).trim()
+    ) {
+      void generateSpectrumTitle(
+        sessionId,
+        titleTarget,
+        request.question.content,
+        getReplyText(reply)
+      )
     }
     titleRequests.delete(controller)
     streamFlushes.delete(sessionId)

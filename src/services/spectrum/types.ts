@@ -14,6 +14,9 @@ export type Capability = (typeof CAPABILITIES)[number]
 export const isCapability = (value: unknown): value is Capability =>
   typeof value === 'string' && (CAPABILITIES as readonly string[]).includes(value)
 
+/** 能力徽章与勾选项的显示顺序 */
+export const CAPABILITY_ORDER: readonly Capability[] = ['text', 'image', 'video', 'audio', 'tools']
+
 /** 最高思考等级：0 不支持思考，1–3 对应 low / high / max */
 export type ThinkingLevel = 0 | 1 | 2 | 3
 
@@ -35,6 +38,8 @@ export type ProviderConfig = {
   baseUrl: string
   /** 预设来源，自定义提供商为空 */
   presetId?: string
+  /** 单次请求超时（秒） */
+  timeoutSeconds: number
 }
 
 /** 计价单位：每百万 Token / 每千 Token */
@@ -85,6 +90,10 @@ export type ModelConfig = {
   maxThinking: ThinkingLevel
   /** 自定义请求体参数，覆盖或追加到请求根上 */
   params: Record<string, ParamValue>
+  /** DeepSeek 原生接口：服务端工具、标题与安全审核只在这一类模型上可用 */
+  native: boolean
+  /** 是否带内容安全审核参数（仅原生 DeepSeek 模型） */
+  safety: boolean
   /** 用量模板：开启后本轮消耗按这里的单价估算 */
   pricing: ModelPricing
 }
