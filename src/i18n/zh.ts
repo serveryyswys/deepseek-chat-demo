@@ -355,6 +355,7 @@ export const zh = {
   settingsSearch: '搜索源',
   settingsSearchDescription: '检索与读取网页都由当前搜索源执行；本地抓取只能读取已知链接',
   settingsSearchAdd: '添加搜索源',
+  settingsSearchRemove: '删除搜索源',
   settingsSearchKey: '搜索 API Key',
   settingsSearchBaseUrl: '搜索实例地址',
   settingsProviderAdded: '已添加',

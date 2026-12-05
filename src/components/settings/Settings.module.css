@@ -931,6 +931,14 @@
   border-top: 1px solid var(--dsw-alias-border-l);
 }
 
+/* 单个提供商：整组放进圆角框，和相邻条目分开 */
+.spectrumGroup {
+  margin-top: 10px;
+  padding: 0 12px;
+  border: 1px solid var(--dsw-alias-border-l);
+  border-radius: 12px;
+}
+
 /* 模型行：控件太多，改成名称一行、控件下一行，避免把名称挤成竖排 */
 .spectrumModelRow {
   flex-wrap: wrap;

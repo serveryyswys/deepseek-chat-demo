@@ -381,6 +381,7 @@ export const en = {
   settingsSearchDescription:
     'Searching and page reading go through the active source; local fetch only reads known links',
   settingsSearchAdd: 'Add search source',
+  settingsSearchRemove: 'Remove search source',
   settingsSearchKey: 'Search API key',
   settingsSearchBaseUrl: 'Search instance URL',
   settingsProviderAdded: 'Added',

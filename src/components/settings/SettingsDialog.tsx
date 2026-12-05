@@ -2880,7 +2880,7 @@ const SpectrumSearch = () => {
       {entries.map((entry) => {
         const preset = findSearchPreset(entry.provider)
         return (
-          <div key={entry.id} className={styles.spectrumCard}>
+          <div key={entry.id} className={styles.spectrumGroup}>
             <SettingCell
               label={entry.name}
               description={preset ? t(preset.hintKey) : undefined}
@@ -2904,7 +2904,7 @@ const SpectrumSearch = () => {
                     className={styles.cellButton}
                     onClick={() => removeSearch(entry.id)}
                   >
-                    {t('settingsSpectrumSpeechRemove')}
+                    {t('settingsSearchRemove')}
                   </Button>
                 </div>
               }
@@ -3025,7 +3025,7 @@ const SpectrumSpeech = () => {
             {kindEntries.map((entry) => {
               const preset = entry.presetId ? findSpeechPreset(kind, entry.presetId) : undefined
               return (
-                <div key={entry.id} className={styles.spectrumCard}>
+                <div key={entry.id} className={styles.spectrumGroup}>
                   <SettingCell
                     label={entry.name}
                     description={
