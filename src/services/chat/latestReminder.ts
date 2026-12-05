@@ -1,7 +1,9 @@
 import { getRegionName, provinces, type UserLocation } from '../location.js'
 import type { Locale } from '../settings.js'
+import type { ChatModel } from '../api/types.js'
 import { formatDate } from '../../utils/format.js'
 import { translate } from '../../i18n/index.js'
+import { modelName } from '../models.js'
 
 const locationName = (location: UserLocation | null, locale: Locale): string => {
   if (!location) {
@@ -15,16 +17,53 @@ const locationName = (location: UserLocation | null, locale: Locale): string => 
   return getRegionName(location.region, locale)
 }
 
-/** 模型约定的五项信息；日期与星期使用浏览器本地时区，避免 UTC 日期跨日。 */
+/** 提醒里可以开关的内容：时间、地区、模型名称、用户名称、生日 */
+export type ReminderSource = {
+  locale: Locale
+  location: UserLocation | null
+  reminderTimeEnabled: boolean
+  reminderLocationEnabled: boolean
+  reminderModelEnabled: boolean
+  reminderUserEnabled: boolean
+  userName: string
+  reminderBirthdayEnabled: boolean
+  userBirthday: string
+}
+
+/**
+ * 模型约定的信息行：日期与星期使用浏览器本地时区，避免 UTC 日期跨日。
+ * 各段按设置开关拼装，关掉的项整段不出现；模型名称无法识别时同样跳过。
+ */
 export const createLatestReminder = (
-  { locale, location }: { locale: Locale; location: UserLocation | null },
+  settings: ReminderSource,
+  model?: ChatModel,
   now = new Date()
 ): string => {
-  return [
-    formatDate(now),
-    new Intl.DateTimeFormat(locale, { weekday: 'long' }).format(now),
-    locationName(location, locale),
-    'Web',
-    translate('latestReminderLanguage'),
-  ].join(',')
+  const parts: string[] = []
+  if (settings.reminderTimeEnabled) {
+    parts.push(
+      formatDate(now) ?? '',
+      new Intl.DateTimeFormat(settings.locale, { weekday: 'long' }).format(now)
+    )
+  }
+  if (settings.reminderLocationEnabled) {
+    parts.push(locationName(settings.location, settings.locale))
+  }
+  if (settings.reminderModelEnabled && model) {
+    const name = modelName(model)
+    if (name) {
+      parts.push(`${translate('reminderModel')}:${name}`)
+    }
+  }
+  if (settings.reminderUserEnabled) {
+    const name = settings.userName.trim()
+    if (name) {
+      parts.push(`${translate('reminderUser')}:${name}`)
+    }
+  }
+  if (settings.reminderBirthdayEnabled && settings.userBirthday) {
+    parts.push(`${translate('reminderBirthday')}:${settings.userBirthday}`)
+  }
+  parts.push('Web', translate('latestReminderLanguage'))
+  return parts.filter(Boolean).join(',')
 }

@@ -1215,7 +1215,10 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         // 附件就绪后获取本轮信息；续写沿用原回答快照，重新生成的快照独立保存。
         const latestReminder = prepared.prefix
           ? prepared.prefix.latestReminder
-          : createLatestReminder(useSettings.getState())
+          : createLatestReminder(
+              useSettings.getState(),
+              initial.model ?? useSettings.getState().model
+            )
         reply = { ...reply, latestReminder }
         updateReply(sessionId, reply)
         persist(sessionId)

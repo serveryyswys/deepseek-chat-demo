@@ -35,6 +35,13 @@ import {
   setCotTranslationEnabled,
   setCustomPrompt,
   setCustomPromptEnabled,
+  setReminderBirthdayEnabled,
+  setReminderLocationEnabled,
+  setReminderModelEnabled,
+  setReminderTimeEnabled,
+  setReminderUserEnabled,
+  setUserBirthday,
+  setUserName,
   setExtensionsEnabled,
   setFineReadingEnabled,
   setMaxSubagentDepth,
@@ -922,6 +929,13 @@ const ModelParamsSettings = () => {
   const maxTokens = useSettings((state) => state.maxTokens)
   const stopSequencesEnabled = useSettings((state) => state.stopSequencesEnabled)
   const stopSequences = useSettings((state) => state.stopSequences)
+  const reminderTimeEnabled = useSettings((state) => state.reminderTimeEnabled)
+  const reminderLocationEnabled = useSettings((state) => state.reminderLocationEnabled)
+  const reminderModelEnabled = useSettings((state) => state.reminderModelEnabled)
+  const reminderUserEnabled = useSettings((state) => state.reminderUserEnabled)
+  const userName = useSettings((state) => state.userName)
+  const reminderBirthdayEnabled = useSettings((state) => state.reminderBirthdayEnabled)
+  const userBirthday = useSettings((state) => state.userBirthday)
   return (
     <>
       <ParamsTextCell
@@ -932,6 +946,73 @@ const ModelParamsSettings = () => {
         value={customPrompt}
         onToggle={setCustomPromptEnabled}
         onChange={setCustomPrompt}
+      />
+      <SettingCell
+        label={t('settingsReminderTime')}
+        description={t('settingsReminderTimeDescription')}
+        status={null}
+        action={
+          <LimitSwitch
+            checked={reminderTimeEnabled}
+            label={t('settingsReminderTime')}
+            onChange={setReminderTimeEnabled}
+          />
+        }
+      />
+      <SettingCell
+        label={t('settingsReminderLocation')}
+        description={t('settingsReminderLocationDescription')}
+        status={null}
+        action={
+          <LimitSwitch
+            checked={reminderLocationEnabled}
+            label={t('settingsReminderLocation')}
+            onChange={setReminderLocationEnabled}
+          />
+        }
+      />
+      <SettingCell
+        label={t('settingsReminderModel')}
+        description={t('settingsReminderModelDescription')}
+        status={null}
+        action={
+          <LimitSwitch
+            checked={reminderModelEnabled}
+            label={t('settingsReminderModel')}
+            onChange={setReminderModelEnabled}
+          />
+        }
+      />
+      <ParamsTextCell
+        label={t('settingsReminderUser')}
+        description={t('settingsReminderUserDescription')}
+        placeholder={t('settingsReminderUserNamePlaceholder')}
+        checked={reminderUserEnabled}
+        value={userName}
+        onToggle={setReminderUserEnabled}
+        onChange={setUserName}
+      />
+      <SettingCell
+        label={t('settingsReminderBirthday')}
+        description={t('settingsReminderBirthdayDescription')}
+        status={null}
+        action={
+          <div className={styles.limitControl}>
+            <input
+              className={styles.syncInput}
+              aria-label={t('settingsReminderBirthday')}
+              type="date"
+              value={userBirthday}
+              disabled={!reminderBirthdayEnabled}
+              onChange={(event) => setUserBirthday(event.target.value)}
+            />
+            <LimitSwitch
+              checked={reminderBirthdayEnabled}
+              label={t('settingsReminderBirthday')}
+              onChange={setReminderBirthdayEnabled}
+            />
+          </div>
+        }
       />
       <SafetyCheckSetting />
       <SettingCell

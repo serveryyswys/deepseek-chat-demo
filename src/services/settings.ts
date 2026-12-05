@@ -75,6 +75,15 @@ type Settings = {
   /** 自定义提示词：追加在默认系统提示词之后 */
   customPromptEnabled: boolean
   customPrompt: string
+  /** 附加提示词：是否把当前时间、地区、模型名称告诉模型 */
+  reminderTimeEnabled: boolean
+  reminderLocationEnabled: boolean
+  reminderModelEnabled: boolean
+  /** 附加提示词：用户名称与生日 */
+  reminderUserEnabled: boolean
+  userName: string
+  reminderBirthdayEnabled: boolean
+  userBirthday: string
   /** 协同存储：把会话同步到 S3 兼容存储 */
   syncEnabled: boolean
   syncEndpoint: string
@@ -167,6 +176,13 @@ const KEYS = {
   stopSequences: 'chat-demo:stop-sequences',
   customPromptEnabled: 'chat-demo:custom-prompt-enabled',
   customPrompt: 'chat-demo:custom-prompt',
+  reminderTimeEnabled: 'chat-demo:reminder-time-enabled',
+  reminderLocationEnabled: 'chat-demo:reminder-location-enabled',
+  reminderModelEnabled: 'chat-demo:reminder-model-enabled',
+  reminderUserEnabled: 'chat-demo:reminder-user-enabled',
+  userName: 'chat-demo:user-name',
+  reminderBirthdayEnabled: 'chat-demo:reminder-birthday-enabled',
+  userBirthday: 'chat-demo:user-birthday',
   syncEnabled: 'chat-demo:sync-enabled',
   syncEndpoint: 'chat-demo:sync-endpoint',
   syncRegion: 'chat-demo:sync-region',
@@ -323,6 +339,14 @@ const readSettings = (): Settings => ({
   stopSequences: read(KEYS.stopSequences) ?? '',
   customPromptEnabled: read(KEYS.customPromptEnabled) === 'true',
   customPrompt: read(KEYS.customPrompt) ?? '',
+  // 时间与地区沿用官方提醒，默认开启；用户信息默认不提供
+  reminderTimeEnabled: read(KEYS.reminderTimeEnabled) !== 'false',
+  reminderLocationEnabled: read(KEYS.reminderLocationEnabled) !== 'false',
+  reminderModelEnabled: read(KEYS.reminderModelEnabled) !== 'false',
+  reminderUserEnabled: read(KEYS.reminderUserEnabled) === 'true',
+  userName: read(KEYS.userName) ?? '',
+  reminderBirthdayEnabled: read(KEYS.reminderBirthdayEnabled) === 'true',
+  userBirthday: read(KEYS.userBirthday) ?? '',
   syncEnabled: read(KEYS.syncEnabled) === 'true',
   syncEndpoint: read(KEYS.syncEndpoint) ?? '',
   syncRegion: read(KEYS.syncRegion) ?? 'us-east-1',
@@ -533,6 +557,42 @@ export const setCustomPromptEnabled = (customPromptEnabled: boolean) => {
 export const setCustomPrompt = (customPrompt: string) => {
   write(KEYS.customPrompt, customPrompt)
   useSettings.setState({ customPrompt })
+}
+
+/** 附加提示词的各开关与用户信息：改动即刻进入下一次请求的提醒 */
+export const setReminderTimeEnabled = (reminderTimeEnabled: boolean) => {
+  write(KEYS.reminderTimeEnabled, String(reminderTimeEnabled))
+  useSettings.setState({ reminderTimeEnabled })
+}
+
+export const setReminderLocationEnabled = (reminderLocationEnabled: boolean) => {
+  write(KEYS.reminderLocationEnabled, String(reminderLocationEnabled))
+  useSettings.setState({ reminderLocationEnabled })
+}
+
+export const setReminderModelEnabled = (reminderModelEnabled: boolean) => {
+  write(KEYS.reminderModelEnabled, String(reminderModelEnabled))
+  useSettings.setState({ reminderModelEnabled })
+}
+
+export const setReminderUserEnabled = (reminderUserEnabled: boolean) => {
+  write(KEYS.reminderUserEnabled, String(reminderUserEnabled))
+  useSettings.setState({ reminderUserEnabled })
+}
+
+export const setUserName = (userName: string) => {
+  write(KEYS.userName, userName)
+  useSettings.setState({ userName })
+}
+
+export const setReminderBirthdayEnabled = (reminderBirthdayEnabled: boolean) => {
+  write(KEYS.reminderBirthdayEnabled, String(reminderBirthdayEnabled))
+  useSettings.setState({ reminderBirthdayEnabled })
+}
+
+export const setUserBirthday = (userBirthday: string) => {
+  write(KEYS.userBirthday, userBirthday)
+  useSettings.setState({ userBirthday })
 }
 
 /** 停止词：每行一个，忽略空行 */
