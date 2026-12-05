@@ -4,6 +4,7 @@ import {
   deleteSessions,
   hasFile,
   loadAllSessions,
+  loadAllSessionsBatched,
   loadFile,
   loadMissingFiles,
   loadOutbox,
@@ -452,9 +453,12 @@ const run = async (config: S3Config): Promise<void> => {
     return true
   }
   useSyncStatus.setState({ syncing: true, error: null, phase: null, done: 0, total: 0 })
+  // 先把「同步中」画出来再开始整库读取：状态与旋转图标不会等到读库结束才出现
+  await new Promise((resolve) => setTimeout(resolve, 0))
   try {
     const me = deviceId()
-    let local = await loadAllSessions()
+    // 分批读取：每批之间让出主线程，避免整库反序列化在同一帧里把动画与输入卡住
+    let local = await loadAllSessionsBatched()
     local = await repairActivityTimes(local)
     // 会话重新出现在本地（从别的设备拉回、导入或恢复）时，旧的删除记录不再适用：
     // 否则下一轮会把刚上传的内容当成待删除，甚至把删除指令发给其他设备
@@ -493,7 +497,7 @@ const run = async (config: S3Config): Promise<void> => {
       })
       if (migrated.length) {
         await saveSessions(migrated)
-        local = await loadAllSessions()
+        local = await loadAllSessionsBatched()
         await refreshAfterSync()
       }
     }
@@ -664,7 +668,9 @@ const run = async (config: S3Config): Promise<void> => {
     }
 
     // 清单最后写：救回来的会话按真实更新时间登记，下一轮才不会重复下载
-    const finalLocal = new Map((await loadAllSessions()).map((session) => [session.id, session]))
+    const finalLocal = new Map(
+      (await loadAllSessionsBatched()).map((session) => [session.id, session])
+    )
     if (!restore) {
       const entries = new Map(pulled.entries.map((entry) => [entry.id, entry]))
       for (const item of recover) {

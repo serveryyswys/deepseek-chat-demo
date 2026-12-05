@@ -106,6 +106,32 @@ export const loadSession = async (id: string): Promise<Session | undefined> =>
 /** 会话搜索需要遍历全部会话（仅会话内数据，不读取附件原件） */
 export const loadAllSessions = async (): Promise<Session[]> => (await getDB()).getAll('sessions')
 
+/**
+ * 分批读取全部会话，每批之间让出主线程。
+ * 同步开始要整库读一遍，一次性 getAll 会把全部反序列化压进同一帧，动画与输入都会卡住。
+ */
+export const loadAllSessionsBatched = async (batch = 40): Promise<Session[]> => {
+  const db = await getDB()
+  const sessions: Session[] = []
+  let lastId: string | null = null
+  for (;;) {
+    const range: IDBKeyRange | undefined =
+      lastId === null ? undefined : IDBKeyRange.lowerBound(lastId, true)
+    const page: Session[] = await db.getAll('sessions', range, batch)
+    if (page.length === 0) {
+      break
+    }
+    sessions.push(...page)
+    if (page.length < batch) {
+      break
+    }
+    lastId = page[page.length - 1].id
+    // 任务边界让浏览器有机会绘制：滚动与旋转动画不会被整库读取拖住
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+  return sessions
+}
+
 /** 待发送的删除指令，按会话 id 去重 */
 export const loadOutbox = async (): Promise<OutboxEntry[]> => (await getDB()).getAll('syncOutbox')
 

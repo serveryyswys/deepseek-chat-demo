@@ -179,6 +179,8 @@
 
 .syncSpinner {
   display: flex;
+  /* 提到独立图层：同步自己在读库时主线程繁忙，旋转也不会顿一下 */
+  will-change: transform;
   animation: syncSpin 1s linear infinite;
 }
 
