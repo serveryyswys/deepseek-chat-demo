@@ -898,3 +898,21 @@
   padding: 12px 0;
   border-top: 1px solid var(--dsw-alias-border-l);
 }
+
+/* 模型行：控件太多，改成名称一行、控件下一行，避免把名称挤成竖排 */
+.spectrumModelRow {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.spectrumModelRow > div:first-child {
+  flex: 1 1 140px;
+  min-width: 140px;
+}
+
+.spectrumModelRow > div:last-child {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}

@@ -1738,6 +1738,7 @@ const SpectrumSettings = () => {
                 .map((model) => (
                   <div key={model.id}>
                     <SettingCell
+                      className={styles.spectrumModelRow}
                       label={model.name}
                       description={`${model.modelId} · ${t('settingsSpectrumContext')} ${
                         model.contextSize > 0 ? model.contextSize : 8192

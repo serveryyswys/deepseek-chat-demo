@@ -43,6 +43,7 @@ declare const styles: {
   readonly "spectrumStack": string;
   readonly "spectrumStackLabel": string;
   readonly "spectrumCard": string;
+  readonly "spectrumModelRow": string;
 };
 export = styles;
 
