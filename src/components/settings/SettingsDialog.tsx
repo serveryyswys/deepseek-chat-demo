@@ -287,7 +287,10 @@ const SettingsContent = ({
       <Modal
         title={t('settings')}
         closable
-        className={styles.dialog}
+        className={clsx(
+          styles.dialog,
+          !isMobile && activeSection === 'spectrum' && styles.dialogWide
+        )}
         mainClassName={styles.dialogMain}
         onClose={() => {
           if (!historyDelete.busy) {
@@ -1766,6 +1769,17 @@ const CAPABILITY_LABELS: Record<Capability, TranslationKey> = {
   tools: 'settingsSpectrumCapTools',
 }
 
+/** 上下文窗口按 1M / 128K 显示，避免一长串数字 */
+const compactContext = (tokens: number): string => {
+  if (tokens >= 1_000_000) {
+    return `${Math.round(tokens / 100_000) / 10}M`
+  }
+  if (tokens >= 1000) {
+    return `${Math.round(tokens / 1000)}K`
+  }
+  return String(tokens)
+}
+
 /** 能力徽章：只显示已勾选的能力；思考档位单独一枚 */
 const ModelBadges = ({ model }: { model: ModelConfig }) => {
   const t = useTranslate()
@@ -1790,7 +1804,9 @@ const ModelBadges = ({ model }: { model: ModelConfig }) => {
         </span>
       ) : null}
       <span className={styles.spectrumBadge}>
-        {model.contextSize > 0 ? `${model.contextSize}` : t('settingsSpectrumContextUnknown')}
+        {model.contextSize > 0
+          ? t('settingsSpectrumContextBadge', { tokens: compactContext(model.contextSize) })
+          : t('settingsSpectrumContextUnknown')}
       </span>
     </div>
   )

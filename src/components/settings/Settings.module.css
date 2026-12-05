@@ -4,6 +4,25 @@
   height: 500px;
   max-height: calc(100vh - 32px);
   padding: 19px 24px 22px;
+  /* 进入模型谱时向四周展开，离开时收回 */
+  transition:
+    width 280ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 280ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-radius 280ms ease;
+}
+
+/* 模型谱：铺到离屏幕边缘 10px */
+.dialogWide {
+  width: calc(100vw - 20px);
+  max-width: none;
+  height: calc(100vh - 20px);
+  max-height: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog {
+    transition: none;
+  }
 }
 
 .dialogMain {
@@ -1202,4 +1221,9 @@
   .spectrumFormGrid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* 宽版里让提供商源撑满高度，模型列表用剩下的空间 */
+.dialogWide .spectrumSourceList {
+  max-height: none;
 }

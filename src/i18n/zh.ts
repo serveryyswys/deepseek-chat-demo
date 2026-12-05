@@ -403,6 +403,7 @@ export const zh = {
   settingsSpectrumThinkingHigh: '高',
   settingsSpectrumThinkingMax: '最高',
   settingsSpectrumThinkingBadge: '思考 {level}',
+  settingsSpectrumContextBadge: '上下文 {tokens}',
   settingsSpectrumContextUnknown: '上下文未知',
   settingsSpectrumParams: '自定义请求体',
   settingsSpectrumParamsDescription: '按 JSON 对象填写，会合并进请求体；例如 {"temperature":0.6}',

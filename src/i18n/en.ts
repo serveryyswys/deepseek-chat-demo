@@ -430,6 +430,7 @@ export const en = {
   settingsSpectrumThinkingHigh: 'High',
   settingsSpectrumThinkingMax: 'Max',
   settingsSpectrumThinkingBadge: 'Thinking {level}',
+  settingsSpectrumContextBadge: 'Context {tokens}',
   settingsSpectrumContextUnknown: 'Context unknown',
   settingsSpectrumParams: 'Custom request body',
   settingsSpectrumParamsDescription:
