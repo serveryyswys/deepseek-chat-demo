@@ -332,6 +332,10 @@ export const zh = {
   settingsSpectrumPriceUnitThousand: '每千 Token',
   settingsSpectrumPriceCurrency: '换算单位',
   settingsSpectrumPriceDescription: '按所选单位填单价，留 0 表示不收费',
+  settingsSpectrumAux: '辅助模型',
+  settingsSpectrumAuxDescription:
+    '按任务指定用哪条模型：读图、读视频、听音频、读文本，不指定则用当前模型',
+  settingsSpectrumAuxNone: '不指定',
   settingsSpectrumSpeech: 'TTS / ASR',
   settingsSpectrumSpeechDescription:
     '自定义语音合成与识别：DeepSeek 原生工具接口，或 OpenAI 兼容的 audio 接口',

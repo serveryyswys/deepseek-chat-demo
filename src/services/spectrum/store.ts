@@ -21,10 +21,19 @@ const KEY_PREFIX = 'chat-demo:spectrum-key:'
 export const FALLBACK_CONTEXT = 8192
 export const DEFAULT_THINKING: ThinkingLevel = 3
 
+/** 辅助模型：按任务类型指定用哪条模型，空表示不指定 */
+export type AuxRole = 'image' | 'video' | 'audio' | 'text'
+export type AuxModels = Record<AuxRole, string | null>
+
+const AUX_ROLES: readonly AuxRole[] = ['image', 'video', 'audio', 'text']
+
+const emptyAux = (): AuxModels => ({ image: null, video: null, audio: null, text: null })
+
 type SpectrumData = {
   providers: ProviderConfig[]
   models: ModelConfig[]
   activeModelId: string | null
+  aux: AuxModels
 }
 
 type SpectrumState = SpectrumData & {
@@ -56,6 +65,7 @@ const empty = (): SpectrumState => ({
   providers: [],
   models: [],
   activeModelId: null,
+  aux: emptyAux(),
   seeded: false,
 })
 
@@ -162,9 +172,16 @@ const load = (): SpectrumState => {
         })
       : []
     const active = typeof value.activeModelId === 'string' ? value.activeModelId : null
+    const rawAux = isRecord(value.aux) ? value.aux : {}
+    const aux = emptyAux()
+    for (const role of AUX_ROLES) {
+      const ref = rawAux[role]
+      aux[role] = typeof ref === 'string' && models.some((model) => model.id === ref) ? ref : null
+    }
     return {
       providers,
       models,
+      aux,
       activeModelId: models.some((model) => model.id === active) ? active : (models[0]?.id ?? null),
       seeded: value.seeded === true,
     }
@@ -176,8 +193,8 @@ const load = (): SpectrumState => {
 export const useSpectrum = create<SpectrumState>(load)
 
 const persist = () => {
-  const { providers, models, activeModelId, seeded } = useSpectrum.getState()
-  write(STORE_KEY, JSON.stringify({ providers, models, activeModelId, seeded }))
+  const { providers, models, activeModelId, aux, seeded } = useSpectrum.getState()
+  write(STORE_KEY, JSON.stringify({ providers, models, activeModelId, aux, seeded }))
   // 模型谱跟着设置一起同步：记下改动时间，下一轮同步把整块推上去
   noteSettingsChange()
 }
@@ -333,6 +350,12 @@ export const removeModel = (id: string): void => {
         ? (models.find((item) => item.enabled)?.id ?? null)
         : state.activeModelId,
   })
+  persist()
+}
+
+/** 指定某类任务用哪条模型；传 null 表示不指定 */
+export const setAuxModel = (role: AuxRole, id: string | null): void => {
+  useSpectrum.setState((state) => ({ aux: { ...state.aux, [role]: id } }))
   persist()
 }
 

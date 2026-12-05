@@ -353,6 +353,10 @@ export const en = {
   settingsSpectrumPriceUnitThousand: 'Per 1K tokens',
   settingsSpectrumPriceCurrency: 'Currency',
   settingsSpectrumPriceDescription: 'Enter prices in the chosen unit; 0 means free',
+  settingsSpectrumAux: 'Auxiliary models',
+  settingsSpectrumAuxDescription:
+    'Pick a model per job: image, video, audio, text; unset uses the current model',
+  settingsSpectrumAuxNone: 'None',
   settingsSpectrumSpeech: 'TTS / ASR',
   settingsSpectrumSpeechDescription:
     'Custom speech synthesis and recognition: DeepSeek native tools or OpenAI-compatible audio endpoints',

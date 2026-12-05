@@ -33,6 +33,7 @@ import {
   removeModel,
   removeProvider,
   seedSpectrum,
+  setAuxModel,
   setActiveModel,
   updateModel,
   updateProvider,
@@ -1502,6 +1503,7 @@ const SpectrumSettings = () => {
   const providers = useSpectrum((state) => state.providers)
   const models = useSpectrum((state) => state.models)
   const activeId = useSpectrum((state) => state.activeModelId)
+  const aux = useSpectrum((state) => state.aux)
   const speechEntries = useSpeech((state) => state.entries)
   const activeTtsId = useSpeech((state) => state.activeTtsId)
   const activeAsrId = useSpeech((state) => state.activeAsrId)
@@ -1764,6 +1766,29 @@ const SpectrumSettings = () => {
           <SpectrumModelAdder providerId={provider.id} />
         </div>
       ))}
+      {models.length > 0 ? (
+        <SettingCell
+          label={t('settingsSpectrumAux')}
+          description={t('settingsSpectrumAuxDescription')}
+          status={null}
+          action={
+            <div className={styles.limitControl}>
+              {(['image', 'video', 'audio', 'text'] as const).map((role) => (
+                <Select
+                  key={role}
+                  ariaLabel={`${t('settingsSpectrumAux')} · ${role}`}
+                  value={aux[role] ?? ''}
+                  options={[
+                    { value: '', label: t(`settingsSpectrumAuxNone`) },
+                    ...models.map((model) => ({ value: model.id, label: model.name })),
+                  ]}
+                  onChange={(value) => setAuxModel(role, value || null)}
+                />
+              ))}
+            </div>
+          }
+        />
+      ) : null}
       <SettingCell
         label={t('settingsSpectrumSpeech')}
         description={t('settingsSpectrumSpeechDescription')}
