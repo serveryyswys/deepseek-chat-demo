@@ -40,6 +40,15 @@ import {
   writeProviderKey,
 } from '../../services/spectrum/store.js'
 import { PROVIDER_PRESETS } from '../../services/spectrum/catalog.js'
+import {
+  addSpeech,
+  readSpeechKey,
+  removeSpeech,
+  setActiveSpeech,
+  updateSpeech,
+  useSpeech,
+  writeSpeechKey,
+} from '../../services/spectrum/speech.js'
 import { setSpectrumEnabled } from '../../services/settings.js'
 import { regionCodes, getRegionName, provinces } from '../../services/location.js'
 import {
@@ -1493,6 +1502,9 @@ const SpectrumSettings = () => {
   const providers = useSpectrum((state) => state.providers)
   const models = useSpectrum((state) => state.models)
   const activeId = useSpectrum((state) => state.activeModelId)
+  const speechEntries = useSpeech((state) => state.entries)
+  const activeTtsId = useSpeech((state) => state.activeTtsId)
+  const activeAsrId = useSpeech((state) => state.activeAsrId)
   const preset = PROVIDER_PRESETS.find((item) => item.presetId === presetId)
   return (
     <>
@@ -1750,6 +1762,100 @@ const SpectrumSettings = () => {
               </div>
             ))}
           <SpectrumModelAdder providerId={provider.id} />
+        </div>
+      ))}
+      <SettingCell
+        label={t('settingsSpectrumSpeech')}
+        description={t('settingsSpectrumSpeechDescription')}
+        status={null}
+        action={
+          <div className={styles.limitControl}>
+            <Button
+              variant="outlined"
+              size="m"
+              className={styles.cellButton}
+              onClick={() => addSpeech({ kind: 'tts' })}
+            >
+              {t('settingsSpectrumAddTts')}
+            </Button>
+            <Button
+              variant="outlined"
+              size="m"
+              className={styles.cellButton}
+              onClick={() => addSpeech({ kind: 'asr' })}
+            >
+              {t('settingsSpectrumAddAsr')}
+            </Button>
+          </div>
+        }
+      />
+      {speechEntries.map((entry) => (
+        <div key={entry.id}>
+          <SyncTextSetting
+            label={`${entry.name} · ${entry.kind === 'tts' ? 'TTS' : 'ASR'} · ${entry.protocol}`}
+            value={entry.name}
+            onCommit={(value) => updateSpeech(entry.id, { name: value || entry.name })}
+          />
+          <SyncTextSetting
+            label={t('settingsSpectrumSpeechBaseUrl')}
+            value={entry.baseUrl}
+            placeholder="https://api.openai.com/v1"
+            onCommit={(value) => updateSpeech(entry.id, { baseUrl: value })}
+          />
+          <SyncTextSetting
+            label={t('settingsSpectrumSpeechModel')}
+            value={entry.model}
+            placeholder={entry.kind === 'tts' ? 'tts-1' : 'whisper-1'}
+            onCommit={(value) => updateSpeech(entry.id, { model: value })}
+          />
+          {entry.kind === 'tts' ? (
+            <SyncTextSetting
+              label={t('settingsSpectrumSpeechVoice')}
+              value={entry.voice}
+              placeholder="alloy"
+              onCommit={(value) => updateSpeech(entry.id, { voice: value })}
+            />
+          ) : null}
+          <SyncTextSetting
+            label={t('settingsSpectrumSpeechKey')}
+            value={readSpeechKey(entry.id)}
+            secret
+            onCommit={(value) => writeSpeechKey(entry.id, value)}
+          />
+          <SettingCell
+            label={t('settingsSpectrumSpeechUse')}
+            description={entry.protocol}
+            status={null}
+            action={
+              <div className={styles.limitControl}>
+                <Button
+                  variant="outlined"
+                  size="m"
+                  className={styles.cellButton}
+                  disabled={
+                    entry.kind === 'tts' ? activeTtsId === entry.id : activeAsrId === entry.id
+                  }
+                  onClick={() => setActiveSpeech(entry.id)}
+                >
+                  {entry.kind === 'tts'
+                    ? activeTtsId === entry.id
+                      ? t('settingsSpectrumActive')
+                      : t('settingsSpectrumSetActive')
+                    : activeAsrId === entry.id
+                      ? t('settingsSpectrumActive')
+                      : t('settingsSpectrumSetActive')}
+                </Button>
+                <Button
+                  variant="dangerOutlined"
+                  size="m"
+                  className={styles.cellButton}
+                  onClick={() => removeSpeech(entry.id)}
+                >
+                  {t('settingsSpectrumSpeechRemove')}
+                </Button>
+              </div>
+            }
+          />
         </div>
       ))}
     </>

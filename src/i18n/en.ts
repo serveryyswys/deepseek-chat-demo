@@ -353,6 +353,17 @@ export const en = {
   settingsSpectrumPriceUnitThousand: 'Per 1K tokens',
   settingsSpectrumPriceCurrency: 'Currency',
   settingsSpectrumPriceDescription: 'Enter prices in the chosen unit; 0 means free',
+  settingsSpectrumSpeech: 'TTS / ASR',
+  settingsSpectrumSpeechDescription:
+    'Custom speech synthesis and recognition: DeepSeek native tools or OpenAI-compatible audio endpoints',
+  settingsSpectrumAddTts: 'Add TTS',
+  settingsSpectrumAddAsr: 'Add ASR',
+  settingsSpectrumSpeechBaseUrl: 'Speech base URL',
+  settingsSpectrumSpeechModel: 'Speech model',
+  settingsSpectrumSpeechVoice: 'Voice',
+  settingsSpectrumSpeechKey: 'Speech API key',
+  settingsSpectrumSpeechUse: 'Speech entry',
+  settingsSpectrumSpeechRemove: 'Remove speech entry',
   settingsSpectrumEmpty:
     'The spectrum is empty: add a provider, or set a DeepSeek API key under Data first',
   settingsExtensions: 'Model & reasoning level',

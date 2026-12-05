@@ -225,6 +225,7 @@ const KEYS = {
   galleryEnabled: 'chat-demo:gallery-enabled',
   spectrumEnabled: 'chat-demo:spectrum-enabled',
   spectrumData: 'chat-demo:spectrum',
+  spectrumSpeech: 'chat-demo:spectrum-speech',
   betterSearchEnabled: 'chat-demo:better-search-enabled',
   searchMode: 'chat-demo:search-mode',
   imageGenBaseUrl: 'chat-demo:image-gen-base-url',
