@@ -15,9 +15,8 @@
 .dialogWide {
   width: calc(100vw - 20px);
   max-width: none;
-  height: auto;
-  min-height: min(560px, calc(100vh - 20px));
-  max-height: calc(100vh - 20px);
+  height: calc(100vh - 20px);
+  max-height: none;
   animation: spectrumGrow 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -1033,6 +1032,11 @@
   flex-direction: column;
   gap: 10px;
   min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--dsw-alias-border-l);
+  border-radius: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .spectrumMainHead {
@@ -1243,7 +1247,27 @@
 }
 
 .dialogWide .spectrumLayout {
+  flex: 1;
   grid-template-columns: 300px minmax(0, 1fr);
+  min-height: 0;
+}
+
+/* 宽版里内容区由左右两栏各自滚动，底部不再留空 */
+.dialogWide .content {
+  overflow: hidden;
+}
+
+.dialogWide .spectrumSources {
+  min-height: 0;
+}
+
+.dialogWide .spectrumSourceList {
+  flex: 1;
+  min-height: 0;
+}
+
+.dialogWide .spectrumMain {
+  min-height: 0;
 }
 
 /* 新增提供商：类型选择网格 */
