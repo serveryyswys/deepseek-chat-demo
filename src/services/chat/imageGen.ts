@@ -48,7 +48,7 @@ export const READ_TOOL: ClientToolDefinition = {
   description: [
     '读取对话里某个附件的内容：图片进上下文、音频先转写成文字、文本按需给出正文。',
     'file 填附件文件名，或上一轮 Markdown 图片路径里 attachment: 后面的 id。',
-    '图片读入后下一轮就能描述或继续修改；视频读取需要单独配置辅助模型。',
+    '图片读入后下一轮就能描述或继续修改。',
   ].join(''),
   input_schema: {
     type: 'object',

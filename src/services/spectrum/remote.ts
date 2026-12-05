@@ -33,12 +33,35 @@ const records = (value: unknown): Record<string, unknown>[] =>
       )
     : []
 
+/** 该提供商没有公开的模型列表接口，只能自定义模型 */
+export class ModelsUnsupportedError extends Error {}
+
+/** 明确不提供 /models 的厂商：直接提示，不发无效请求 */
+const NO_MODEL_LIST = new Set(['zhipu', 'dashscope', 'ark'])
+
+const vendorOf = (provider: ProviderConfig): string =>
+  (provider.presetId ?? provider.id).toLowerCase()
+
+/** DeepSeek 的 anthropic 兼容地址没有 /models，模型列表在 https://api.deepseek.com/models */
+const listUrl = (provider: ProviderConfig): string => {
+  const base = trimBase(provider.baseUrl)
+  const vendor = vendorOf(provider)
+  if (vendor.startsWith('deepseek') && /\/anthropic/i.test(base)) {
+    const origin = new URL(base).origin
+    return `${origin}/models`
+  }
+  return `${base}/models`
+}
+
 /** 拉取提供商支持的模型列表；四种协议各自解析 */
 export const fetchProviderModels = async (
   provider: ProviderConfig,
   apiKey: string,
   signal?: AbortSignal
 ): Promise<RemoteModel[]> => {
+  if (NO_MODEL_LIST.has(vendorOf(provider))) {
+    throw new ModelsUnsupportedError(vendorOf(provider))
+  }
   const timeout = withTimeout(signal, provider.timeoutSeconds)
   const base = trimBase(provider.baseUrl)
   try {
@@ -66,15 +89,26 @@ export const fetchProviderModels = async (
       provider.protocol === 'anthropic'
         ? { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' }
         : { Authorization: `Bearer ${apiKey}` }
-    const response = await request(`${base}/models`, {
+    const response = await request(listUrl(provider), {
       method: 'GET',
       headers,
       signal: timeout.signal,
     })
     return records((await readJson(response)).data).flatMap((item) => {
       const id = typeof item.id === 'string' ? item.id : ''
-      return id ? [{ id }] : []
+      if (!id) {
+        return []
+      }
+      const label = typeof item.name === 'string' && item.name !== id ? item.name : undefined
+      return [{ id, ...(label ? { name: label } : {}) }]
     })
+  } catch (error) {
+    // 404/405 基本是这家没有列表接口，而不是 Key 错
+    const status = (error as { status?: number }).status
+    if (status === 404 || status === 405) {
+      throw new ModelsUnsupportedError(vendorOf(provider))
+    }
+    throw error
   } finally {
     timeout.done()
   }

@@ -8,14 +8,14 @@ export const isProtocol = (value: unknown): value is Protocol =>
   typeof value === 'string' && (PROTOCOLS as readonly string[]).includes(value)
 
 /** 模型能力：决定能收什么、能做什么 */
-export const CAPABILITIES = ['text', 'image', 'audio', 'video', 'tools'] as const
+export const CAPABILITIES = ['text', 'image', 'audio', 'tools'] as const
 export type Capability = (typeof CAPABILITIES)[number]
 
 export const isCapability = (value: unknown): value is Capability =>
   typeof value === 'string' && (CAPABILITIES as readonly string[]).includes(value)
 
 /** 能力徽章与勾选项的显示顺序 */
-export const CAPABILITY_ORDER: readonly Capability[] = ['text', 'image', 'video', 'audio', 'tools']
+export const CAPABILITY_ORDER: readonly Capability[] = ['text', 'image', 'audio', 'tools']
 
 /** 最高思考等级：0 不支持思考，1–3 对应 low / high / max */
 export type ThinkingLevel = 0 | 1 | 2 | 3
@@ -86,6 +86,8 @@ export type ModelConfig = {
   capabilities: Capability[]
   /** 上下文窗口（token），0 表示未知，按 8K 处理 */
   contextSize: number
+  /** 单次请求最多输出（token），0 表示用接口默认 */
+  maxOutput: number
   /** 最高思考等级，默认 3 */
   maxThinking: ThinkingLevel
   /** 自定义请求体参数，覆盖或追加到请求根上 */

@@ -61,6 +61,8 @@ export type SpectrumTarget = {
   /** 该模型的用量模板与上下文窗口，回答里存快照 */
   pricing: ModelPricing
   contextSize: number
+  /** 单次请求最多输出（token），0 表示用接口默认 */
+  maxOutput: number
   /** DeepSeek 原生接口：决定服务端工具、标题与安全审核 */
   native: boolean
   /** 原生模型是否带内容安全审核 */
@@ -175,6 +177,7 @@ export const planReply = ({
         name: active.model.name,
         pricing: active.model.pricing,
         contextSize: active.model.contextSize,
+        maxOutput: active.model.maxOutput,
         native: active.model.native,
         safety: active.model.safety,
       }
@@ -277,6 +280,7 @@ export const planReply = ({
   const params = {
     ...(effort === 'off' ? {} : { reasoning_effort: effort }),
     ...(safety ? { safety_check: safety } : {}),
+    ...(target && target.maxOutput > 0 ? { max_tokens: target.maxOutput } : {}),
     // 模型谱接管后采样参数由各模型的自定义请求体负责，通用设置里的参数不再叠加
     ...(target ? {} : modelParams()),
   }

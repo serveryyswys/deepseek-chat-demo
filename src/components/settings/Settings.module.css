@@ -15,8 +15,22 @@
 .dialogWide {
   width: calc(100vw - 20px);
   max-width: none;
-  height: calc(100vh - 20px);
-  max-height: none;
+  height: auto;
+  min-height: min(560px, calc(100vh - 20px));
+  max-height: calc(100vh - 20px);
+  animation: spectrumGrow 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes spectrumGrow {
+  from {
+    transform: scale(0.985);
+    opacity: 0.96;
+  }
+
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1226,4 +1240,44 @@
 /* 宽版里让提供商源撑满高度，模型列表用剩下的空间 */
 .dialogWide .spectrumSourceList {
   max-height: none;
+}
+
+.dialogWide .spectrumLayout {
+  grid-template-columns: 300px minmax(0, 1fr);
+}
+
+/* 新增提供商：类型选择网格 */
+.spectrumProviderGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.spectrumProviderOption {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--dsw-alias-border-l);
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    border-color: transparent;
+    background-color: var(--dsw-specific-sidebar-nav-item-hover);
+  }
+}
+
+.spectrumProviderOptionName {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.spectrumProviderOptionMeta {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
 }

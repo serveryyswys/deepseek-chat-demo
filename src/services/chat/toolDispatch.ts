@@ -107,7 +107,7 @@ export const runToolCall = async (
       }),
     }
   }
-  // read 按附件类型分派：图片进上下文、音频走 ASR 转写、文本给正文、视频要辅助模型
+  // read 按附件类型分派：图片进上下文、音频走 ASR 转写、文本给正文；视频暂不支持
   if ((name === 'read' || name === 'read_image') && allow.reads) {
     const target = String(input.file ?? input.image ?? '').trim()
     const file = findFile(runtime.attached, target)
@@ -131,7 +131,7 @@ export const runToolCall = async (
       }
       if (isVideo(file)) {
         return {
-          content: `「${file.name}」是视频：当前只有配置了辅助模型（读视频）后才会读取，暂时无法直接观看。`,
+          content: `「${file.name}」是视频：当前版本不支持读取视频。`,
         }
       }
       const text = await blob.text()

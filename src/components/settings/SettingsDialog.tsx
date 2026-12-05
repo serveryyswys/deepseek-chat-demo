@@ -41,8 +41,13 @@ import {
   useSpectrum,
   writeProviderKey,
 } from '../../services/spectrum/store.js'
-import { PROVIDER_PRESETS } from '../../services/spectrum/catalog.js'
-import { fetchProviderModels, testModel, type RemoteModel } from '../../services/spectrum/remote.js'
+import { PROVIDER_PRESETS, type ProviderPreset } from '../../services/spectrum/catalog.js'
+import {
+  ModelsUnsupportedError,
+  fetchProviderModels,
+  testModel,
+  type RemoteModel,
+} from '../../services/spectrum/remote.js'
 import {
   CAPABILITY_ORDER,
   PROTOCOLS,
@@ -1743,6 +1748,7 @@ type ModelDraft = {
   capabilities: Capability[]
   maxThinking: ThinkingLevel
   contextSize: number
+  maxOutput: number
   paramsText: string
   native: boolean
   safety: boolean
@@ -1755,6 +1761,7 @@ const draftOf = (model: ModelConfig): ModelDraft => ({
   capabilities: model.capabilities,
   maxThinking: model.maxThinking,
   contextSize: model.contextSize,
+  maxOutput: model.maxOutput,
   paramsText: Object.keys(model.params).length > 0 ? JSON.stringify(model.params, null, 2) : '',
   native: model.native,
   safety: model.safety,
@@ -1764,7 +1771,6 @@ const draftOf = (model: ModelConfig): ModelDraft => ({
 const CAPABILITY_LABELS: Record<Capability, TranslationKey> = {
   text: 'settingsSpectrumCapText',
   image: 'settingsSpectrumCapImage',
-  video: 'settingsSpectrumCapVideo',
   audio: 'settingsSpectrumCapAudio',
   tools: 'settingsSpectrumCapTools',
 }
@@ -1808,6 +1814,11 @@ const ModelBadges = ({ model }: { model: ModelConfig }) => {
           ? t('settingsSpectrumContextBadge', { tokens: compactContext(model.contextSize) })
           : t('settingsSpectrumContextUnknown')}
       </span>
+      {model.maxOutput > 0 ? (
+        <span className={styles.spectrumBadge}>
+          {t('settingsSpectrumMaxOutputBadge', { tokens: compactContext(model.maxOutput) })}
+        </span>
+      ) : null}
     </div>
   )
 }
@@ -1832,6 +1843,7 @@ const SpectrumModelEditor = ({
           capabilities: ['text', 'tools'],
           maxThinking: DEFAULT_THINKING,
           contextSize: 0,
+          maxOutput: 0,
           paramsText: '',
           native: provider.presetId === 'deepseek' && provider.protocol === 'anthropic',
           safety: false,
@@ -1839,6 +1851,7 @@ const SpectrumModelEditor = ({
         }
   )
   const [error, setError] = useState('')
+  const [advanced, setAdvanced] = useState(false)
   const deepSeek = provider.presetId === 'deepseek'
   const patch = (next: Partial<ModelDraft>) => setDraft((current) => ({ ...current, ...next }))
   const toggle = (capability: Capability) => {
@@ -1877,6 +1890,7 @@ const SpectrumModelEditor = ({
       capabilities: draft.capabilities,
       maxThinking: draft.maxThinking,
       contextSize: Math.max(0, Math.round(draft.contextSize)),
+      maxOutput: Math.max(0, Math.round(draft.maxOutput)),
       params,
       native: draft.native,
       safety: draft.safety,
@@ -1967,155 +1981,350 @@ const SpectrumModelEditor = ({
             onChange={(event) => patch({ contextSize: Number(event.target.value) || 0 })}
           />
         </label>
+        <label className={styles.spectrumFormRow}>
+          <span className={styles.spectrumStackLabel}>{t('settingsSpectrumMaxOutput')}</span>
+          <input
+            className={styles.spectrumField}
+            type="number"
+            min={0}
+            value={draft.maxOutput}
+            onChange={(event) => patch({ maxOutput: Number(event.target.value) || 0 })}
+          />
+        </label>
       </div>
-      <label className={styles.spectrumFormRow}>
-        <span className={styles.spectrumStackLabel}>{t('settingsSpectrumParams')}</span>
-        <textarea
-          className={styles.spectrumTextarea}
-          value={draft.paramsText}
-          placeholder={'{\n  "temperature": 0.6\n}'}
-          spellCheck={false}
-          rows={4}
-          onChange={(event) => patch({ paramsText: event.target.value })}
-        />
-        <span className={styles.spectrumHint}>{t('settingsSpectrumParamsDescription')}</span>
-      </label>
-      {deepSeek ? (
+      <Button
+        variant="outlined"
+        size="m"
+        className={styles.cellButton}
+        onClick={() => setAdvanced((open) => !open)}
+      >
+        {advanced ? t('settingsSpectrumAdvancedHide') : t('settingsSpectrumAdvanced')}
+      </Button>
+      {advanced ? (
         <>
-          <SettingCell
-            label={t('settingsSpectrumNative')}
-            description={t('settingsSpectrumNativeDescription')}
-            status={null}
-            action={
-              <LimitSwitch
-                checked={draft.native}
+          <label className={styles.spectrumFormRow}>
+            <span className={styles.spectrumStackLabel}>{t('settingsSpectrumParams')}</span>
+            <textarea
+              className={styles.spectrumTextarea}
+              value={draft.paramsText}
+              placeholder={'{\n  "temperature": 0.6\n}'}
+              spellCheck={false}
+              rows={4}
+              onChange={(event) => patch({ paramsText: event.target.value })}
+            />
+            <span className={styles.spectrumHint}>{t('settingsSpectrumParamsDescription')}</span>
+          </label>
+          {deepSeek ? (
+            <>
+              <SettingCell
                 label={t('settingsSpectrumNative')}
-                onChange={(native) => patch({ native })}
+                description={t('settingsSpectrumNativeDescription')}
+                status={null}
+                action={
+                  <LimitSwitch
+                    checked={draft.native}
+                    label={t('settingsSpectrumNative')}
+                    onChange={(native) => patch({ native })}
+                  />
+                }
               />
-            }
-          />
-          <SettingCell
-            label={t('settingsSpectrumSafety')}
-            description={t('settingsSpectrumSafetyDescription')}
-            status={null}
-            action={
-              <LimitSwitch
-                checked={draft.safety}
+              <SettingCell
                 label={t('settingsSpectrumSafety')}
-                disabled={!draft.native}
-                onChange={(safety) => patch({ safety })}
+                description={t('settingsSpectrumSafetyDescription')}
+                status={null}
+                action={
+                  <LimitSwitch
+                    checked={draft.safety}
+                    label={t('settingsSpectrumSafety')}
+                    disabled={!draft.native}
+                    onChange={(safety) => patch({ safety })}
+                  />
+                }
               />
-            }
-          />
-        </>
-      ) : null}
-      <SettingCell
-        label={t('settingsSpectrumPricing')}
-        description={t('settingsSpectrumPricingDescription')}
-        status={null}
-        action={
-          <LimitSwitch
-            checked={draft.pricing.enabled}
-            label={t('settingsSpectrumPricing')}
-            onChange={(enabled) => patch({ pricing: { ...draft.pricing, enabled } })}
-          />
-        }
-      />
-      {draft.pricing.enabled ? (
-        <>
-          <div className={styles.spectrumFormGrid}>
-            <label className={styles.spectrumFormRow}>
-              <span className={styles.spectrumStackLabel}>{t('settingsSpectrumPriceInput')}</span>
-              <PriceInput
-                label={t('settingsSpectrumPriceInput')}
-                value={draft.pricing.input}
-                onChange={(input) => patch({ pricing: { ...draft.pricing, input } })}
-              />
-            </label>
-            <label className={styles.spectrumFormRow}>
-              <span className={styles.spectrumStackLabel}>{t('settingsSpectrumPriceOutput')}</span>
-              <PriceInput
-                label={t('settingsSpectrumPriceOutput')}
-                value={draft.pricing.output}
-                onChange={(output) => patch({ pricing: { ...draft.pricing, output } })}
-              />
-            </label>
-          </div>
+            </>
+          ) : null}
           <SettingCell
-            label={t('settingsSpectrumPriceCache')}
-            description={t('settingsSpectrumPriceCacheDescription')}
+            label={t('settingsSpectrumPricing')}
+            description={t('settingsSpectrumPricingDescription')}
             status={null}
             action={
               <LimitSwitch
-                checked={draft.pricing.cache}
-                label={t('settingsSpectrumPriceCache')}
-                onChange={(cache) => patch({ pricing: { ...draft.pricing, cache } })}
+                checked={draft.pricing.enabled}
+                label={t('settingsSpectrumPricing')}
+                onChange={(enabled) => patch({ pricing: { ...draft.pricing, enabled } })}
               />
             }
           />
-          {draft.pricing.cache ? (
-            <div className={styles.spectrumFormGrid}>
-              <label className={styles.spectrumFormRow}>
-                <span className={styles.spectrumStackLabel}>
-                  {t('settingsSpectrumPriceCacheInput')}
-                </span>
-                <PriceInput
-                  label={t('settingsSpectrumPriceCacheInput')}
-                  value={draft.pricing.cacheInput}
-                  onChange={(cacheInput) => patch({ pricing: { ...draft.pricing, cacheInput } })}
-                />
-              </label>
-              <label className={styles.spectrumFormRow}>
-                <span className={styles.spectrumStackLabel}>
-                  {t('settingsSpectrumPriceCacheOutput')}
-                </span>
-                <PriceInput
-                  label={t('settingsSpectrumPriceCacheOutput')}
-                  value={draft.pricing.cacheOutput}
-                  onChange={(cacheOutput) => patch({ pricing: { ...draft.pricing, cacheOutput } })}
-                />
-              </label>
-            </div>
+          {draft.pricing.enabled ? (
+            <>
+              <div className={styles.spectrumFormGrid}>
+                <label className={styles.spectrumFormRow}>
+                  <span className={styles.spectrumStackLabel}>
+                    {t('settingsSpectrumPriceInput')}
+                  </span>
+                  <PriceInput
+                    label={t('settingsSpectrumPriceInput')}
+                    value={draft.pricing.input}
+                    onChange={(input) => patch({ pricing: { ...draft.pricing, input } })}
+                  />
+                </label>
+                <label className={styles.spectrumFormRow}>
+                  <span className={styles.spectrumStackLabel}>
+                    {t('settingsSpectrumPriceOutput')}
+                  </span>
+                  <PriceInput
+                    label={t('settingsSpectrumPriceOutput')}
+                    value={draft.pricing.output}
+                    onChange={(output) => patch({ pricing: { ...draft.pricing, output } })}
+                  />
+                </label>
+              </div>
+              <SettingCell
+                label={t('settingsSpectrumPriceCache')}
+                description={t('settingsSpectrumPriceCacheDescription')}
+                status={null}
+                action={
+                  <LimitSwitch
+                    checked={draft.pricing.cache}
+                    label={t('settingsSpectrumPriceCache')}
+                    onChange={(cache) => patch({ pricing: { ...draft.pricing, cache } })}
+                  />
+                }
+              />
+              {draft.pricing.cache ? (
+                <div className={styles.spectrumFormGrid}>
+                  <label className={styles.spectrumFormRow}>
+                    <span className={styles.spectrumStackLabel}>
+                      {t('settingsSpectrumPriceCacheInput')}
+                    </span>
+                    <PriceInput
+                      label={t('settingsSpectrumPriceCacheInput')}
+                      value={draft.pricing.cacheInput}
+                      onChange={(cacheInput) =>
+                        patch({ pricing: { ...draft.pricing, cacheInput } })
+                      }
+                    />
+                  </label>
+                  <label className={styles.spectrumFormRow}>
+                    <span className={styles.spectrumStackLabel}>
+                      {t('settingsSpectrumPriceCacheOutput')}
+                    </span>
+                    <PriceInput
+                      label={t('settingsSpectrumPriceCacheOutput')}
+                      value={draft.pricing.cacheOutput}
+                      onChange={(cacheOutput) =>
+                        patch({ pricing: { ...draft.pricing, cacheOutput } })
+                      }
+                    />
+                  </label>
+                </div>
+              ) : null}
+              <div className={styles.spectrumFormGrid}>
+                <label className={styles.spectrumFormRow}>
+                  <span className={styles.spectrumStackLabel}>
+                    {t('settingsSpectrumPriceUnit')}
+                  </span>
+                  <Select
+                    ariaLabel={t('settingsSpectrumPriceUnit')}
+                    value={draft.pricing.unit}
+                    options={[
+                      { value: 'per-1m', label: t('settingsSpectrumPriceUnitMillion') },
+                      { value: 'per-1k', label: t('settingsSpectrumPriceUnitThousand') },
+                    ]}
+                    onChange={(value) =>
+                      patch({
+                        pricing: {
+                          ...draft.pricing,
+                          unit: value === 'per-1k' ? 'per-1k' : 'per-1m',
+                        },
+                      })
+                    }
+                  />
+                </label>
+                <label className={styles.spectrumFormRow}>
+                  <span className={styles.spectrumStackLabel}>
+                    {t('settingsSpectrumPriceCurrency')}
+                  </span>
+                  <Select
+                    ariaLabel={t('settingsSpectrumPriceCurrency')}
+                    value={draft.pricing.currency}
+                    options={[
+                      { value: 'CNY', label: 'CNY' },
+                      { value: 'USD', label: 'USD' },
+                    ]}
+                    onChange={(value) =>
+                      patch({
+                        pricing: { ...draft.pricing, currency: value === 'USD' ? 'USD' : 'CNY' },
+                      })
+                    }
+                  />
+                </label>
+              </div>
+            </>
           ) : null}
-          <div className={styles.spectrumFormGrid}>
-            <label className={styles.spectrumFormRow}>
-              <span className={styles.spectrumStackLabel}>{t('settingsSpectrumPriceUnit')}</span>
-              <Select
-                ariaLabel={t('settingsSpectrumPriceUnit')}
-                value={draft.pricing.unit}
-                options={[
-                  { value: 'per-1m', label: t('settingsSpectrumPriceUnitMillion') },
-                  { value: 'per-1k', label: t('settingsSpectrumPriceUnitThousand') },
-                ]}
-                onChange={(value) =>
-                  patch({
-                    pricing: { ...draft.pricing, unit: value === 'per-1k' ? 'per-1k' : 'per-1m' },
-                  })
-                }
-              />
-            </label>
-            <label className={styles.spectrumFormRow}>
-              <span className={styles.spectrumStackLabel}>
-                {t('settingsSpectrumPriceCurrency')}
-              </span>
-              <Select
-                ariaLabel={t('settingsSpectrumPriceCurrency')}
-                value={draft.pricing.currency}
-                options={[
-                  { value: 'CNY', label: 'CNY' },
-                  { value: 'USD', label: 'USD' },
-                ]}
-                onChange={(value) =>
-                  patch({
-                    pricing: { ...draft.pricing, currency: value === 'USD' ? 'USD' : 'CNY' },
-                  })
-                }
-              />
-            </label>
-          </div>
         </>
       ) : null}
       {error ? <p className={styles.error}>{error}</p> : null}
+    </Modal>
+  )
+}
+
+/** 协议在界面上的叫法，普通用户不需要看到适配器类型名 */
+const PROTOCOL_LABELS: Record<ProviderConfig['protocol'], TranslationKey> = {
+  anthropic: 'settingsSpectrumProtocolAnthropic',
+  'openai-chat': 'settingsSpectrumProtocolOpenai',
+  'openai-responses': 'settingsSpectrumProtocolResponses',
+  gemini: 'settingsSpectrumProtocolGemini',
+}
+
+/** 新增提供商：先选类型，再填名称、地址与密钥 */
+const SpectrumProviderDialog = ({
+  onClose,
+  onCreated,
+}: {
+  onClose: () => void
+  onCreated: (id: string) => void
+}) => {
+  const t = useTranslate()
+  const [preset, setPreset] = useState<ProviderPreset | 'custom' | null>(null)
+  const [query, setQuery] = useState('')
+  const [name, setName] = useState('')
+  const [protocol, setProtocol] = useState<ProviderConfig['protocol']>('openai-chat')
+  const [baseUrl, setBaseUrl] = useState('')
+  const [apiKey, setApiKey] = useState('')
+  const pick = (choice: ProviderPreset | 'custom') => {
+    setPreset(choice)
+    if (choice === 'custom') {
+      setName(t('settingsSpectrumCustomProvider'))
+      setProtocol('openai-chat')
+      setBaseUrl('')
+    } else {
+      setName(choice.name)
+      setProtocol(choice.protocol)
+      setBaseUrl(choice.baseUrl)
+    }
+  }
+  const keyword = query.trim().toLowerCase()
+  const presets = PROVIDER_PRESETS.filter(
+    (item) =>
+      !keyword || item.name.toLowerCase().includes(keyword) || item.presetId.includes(keyword)
+  )
+  const save = () => {
+    const id = addProvider({
+      ...(preset && preset !== 'custom' ? { presetId: preset.presetId } : {}),
+      name: name.trim() || t('settingsSpectrumCustomProvider'),
+      protocol,
+      baseUrl: baseUrl.trim(),
+      apiKey: apiKey.trim(),
+    })
+    onCreated(id)
+    onClose()
+  }
+  return (
+    <Modal
+      title={t('settingsSpectrumNewProvider')}
+      closable
+      className={styles.spectrumDialog}
+      mainClassName={styles.spectrumDialogMain}
+      onClose={onClose}
+      footer={
+        preset ? (
+          <>
+            <Button
+              variant="outlined"
+              size="m"
+              className={styles.cellButton}
+              onClick={() => setPreset(null)}
+            >
+              {t('settingsSpectrumBack')}
+            </Button>
+            <Button variant="primary" size="m" className={styles.cellButton} onClick={save}>
+              {t('settingsSpectrumSave')}
+            </Button>
+          </>
+        ) : undefined
+      }
+    >
+      {preset === null ? (
+        <>
+          <input
+            className={styles.spectrumField}
+            value={query}
+            placeholder={t('settingsSpectrumSearchProvider')}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <div className={styles.spectrumProviderGrid}>
+            {presets.map((item) => (
+              <button
+                key={item.presetId}
+                type="button"
+                className={styles.spectrumProviderOption}
+                onClick={() => pick(item)}
+              >
+                <span className={styles.spectrumProviderOptionName}>{item.name}</span>
+                <span className={styles.spectrumProviderOptionMeta}>
+                  {t(PROTOCOL_LABELS[item.protocol])}
+                </span>
+              </button>
+            ))}
+            <button
+              type="button"
+              className={styles.spectrumProviderOption}
+              onClick={() => pick('custom')}
+            >
+              <span className={styles.spectrumProviderOptionName}>
+                {t('settingsSpectrumCustomProvider')}
+              </span>
+              <span className={styles.spectrumProviderOptionMeta}>
+                {t('settingsSpectrumCustomProviderHint')}
+              </span>
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <label className={styles.spectrumFormRow}>
+            <span className={styles.spectrumStackLabel}>{t('settingsSpectrumProviderName')}</span>
+            <input
+              className={styles.spectrumField}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </label>
+          <label className={styles.spectrumFormRow}>
+            <span className={styles.spectrumStackLabel}>{t('settingsSpectrumProtocol')}</span>
+            <Select
+              ariaLabel={t('settingsSpectrumProtocol')}
+              value={protocol}
+              options={PROTOCOLS.map((item) => ({
+                value: item,
+                label: t(PROTOCOL_LABELS[item]),
+              }))}
+              onChange={setProtocol}
+            />
+          </label>
+          <label className={styles.spectrumFormRow}>
+            <span className={styles.spectrumStackLabel}>{t('settingsSpectrumBaseUrl')}</span>
+            <input
+              className={styles.spectrumField}
+              value={baseUrl}
+              placeholder="https://api.openai.com/v1"
+              spellCheck={false}
+              onChange={(event) => setBaseUrl(event.target.value)}
+            />
+          </label>
+          <label className={styles.spectrumFormRow}>
+            <span className={styles.spectrumStackLabel}>{t('settingsSpectrumApiKey')}</span>
+            <input
+              className={styles.spectrumField}
+              type="password"
+              value={apiKey}
+              autoComplete="off"
+              onChange={(event) => setApiKey(event.target.value)}
+            />
+          </label>
+        </>
+      )}
     </Modal>
   )
 }
@@ -2127,7 +2336,8 @@ const SpectrumModels = () => {
   const models = useSpectrum((state) => state.models)
   const activeId = useSpectrum((state) => state.activeModelId)
   const [selectedId, setSelectedId] = useState('')
-  const [presetId, setPresetId] = useState(PROVIDER_PRESETS[0].presetId)
+  const [providerDialog, setProviderDialog] = useState(false)
+  const [autoFetchId, setAutoFetchId] = useState('')
   const [search, setSearch] = useState('')
   const [sourceOpen, setSourceOpen] = useState(false)
   const [available, setAvailable] = useState<RemoteModel[]>([])
@@ -2162,39 +2372,43 @@ const SpectrumModels = () => {
     setSourceOpen(false)
   }, [current?.id])
 
-  const addPreset = () => {
-    if (presetId === 'custom') {
-      const id = addProvider({ name: t('settingsSpectrumCustomProvider'), protocol: 'openai-chat' })
-      setSelectedId(id)
-      setSourceOpen(true)
-      return
-    }
-    const id = addProvider({ presetId })
-    setSelectedId(id)
-  }
-  const fetchModels = async () => {
-    if (!current) {
-      return
-    }
-    if (!current.baseUrl || !key) {
+  const fetchModelsFor = async (provider: ProviderConfig) => {
+    const apiKey = readProviderKey(provider.id)
+    if (!provider.baseUrl || !apiKey) {
       showToast(t('settingsSpectrumNeedSource'))
       return
     }
     setFetching(true)
     try {
-      const list = await fetchProviderModels(current, key)
+      const list = await fetchProviderModels(provider, apiKey)
       setAvailable(list)
       showToast(t('settingsSpectrumFetched', { count: list.length }))
     } catch (error) {
       showToast(
-        t('settingsSpectrumFetchFailedWithMessage', {
-          message: error instanceof Error ? error.message : String(error),
-        })
+        error instanceof ModelsUnsupportedError
+          ? t('settingsSpectrumFetchUnsupported')
+          : t('settingsSpectrumFetchFailedWithMessage', {
+              message: error instanceof Error ? error.message : String(error),
+            })
       )
     } finally {
       setFetching(false)
     }
   }
+  const fetchModels = () => (current ? fetchModelsFor(current) : undefined)
+  const fetchRef = useRef(fetchModelsFor)
+  fetchRef.current = fetchModelsFor
+  // 新增提供商后自动拉一次列表，接着就能挑模型
+  useEffect(() => {
+    if (!autoFetchId) {
+      return
+    }
+    const target = providers.find((item) => item.id === autoFetchId)
+    setAutoFetchId('')
+    if (target) {
+      fetchRef.current(target)
+    }
+  }, [autoFetchId, providers])
   const test = async (model: ModelConfig) => {
     if (!current) {
       return
@@ -2219,20 +2433,14 @@ const SpectrumModels = () => {
       <aside className={styles.spectrumSources}>
         <div className={styles.spectrumSourcesHead}>
           <span className={styles.spectrumSectionTitle}>{t('settingsSpectrumSource')}</span>
-          <div className={styles.limitControl}>
-            <Select
-              ariaLabel={t('settingsSpectrumAddProvider')}
-              value={presetId}
-              options={[
-                ...PROVIDER_PRESETS.map((item) => ({ value: item.presetId, label: item.name })),
-                { value: 'custom', label: t('settingsSpectrumCustomProvider') },
-              ]}
-              onChange={setPresetId}
-            />
-            <Button variant="outlined" size="m" className={styles.cellButton} onClick={addPreset}>
-              {t('settingsSpectrumAdd')}
-            </Button>
-          </div>
+          <Button
+            variant="outlined"
+            size="m"
+            className={styles.cellButton}
+            onClick={() => setProviderDialog(true)}
+          >
+            {t('settingsSpectrumAddProvider')}
+          </Button>
         </div>
         {providers.length === 0 ? (
           <p className={styles.description}>{t('settingsSpectrumEmpty')}</p>
@@ -2253,7 +2461,8 @@ const SpectrumModels = () => {
                 <span className={styles.spectrumSourceName}>{provider.name}</span>
                 <span className={styles.spectrumSourceUrl}>{provider.baseUrl || '—'}</span>
                 <span className={styles.spectrumSourceMeta}>
-                  {provider.protocol} · {t('settingsSpectrumModelCount', { count })}
+                  {t(PROTOCOL_LABELS[provider.protocol])} ·{' '}
+                  {t('settingsSpectrumModelCount', { count })}
                 </span>
               </button>
             )
@@ -2299,7 +2508,10 @@ const SpectrumModels = () => {
                   <Select
                     ariaLabel={t('settingsSpectrumProtocol')}
                     value={current.protocol}
-                    options={PROTOCOLS.map((protocol) => ({ value: protocol, label: protocol }))}
+                    options={PROTOCOLS.map((item) => ({
+                      value: item,
+                      label: t(PROTOCOL_LABELS[item]),
+                    }))}
                     onChange={(protocol) => {
                       updateProvider(current.id, { protocol })
                       // 换协议后原生能力不再成立，逐条关掉
@@ -2479,6 +2691,15 @@ const SpectrumModels = () => {
           }}
         />
       ) : null}
+      {providerDialog ? (
+        <SpectrumProviderDialog
+          onClose={() => setProviderDialog(false)}
+          onCreated={(id) => {
+            setSelectedId(id)
+            setAutoFetchId(id)
+          }}
+        />
+      ) : null}
     </div>
   )
 }
@@ -2603,7 +2824,7 @@ const SpectrumSpeech = () => {
   )
 }
 
-/** 辅助模型：读图 / 读视频 / 听音频 / 读文本各指定一条模型 */
+/** 辅助模型：读图 / 听音频 / 读文本各指定一条模型 */
 const SpectrumAux = () => {
   const t = useTranslate()
   const aux = useSpectrum((state) => state.aux)
@@ -2611,7 +2832,7 @@ const SpectrumAux = () => {
   return (
     <>
       <p className={styles.description}>{t('settingsSpectrumAuxDescription')}</p>
-      {(['image', 'video', 'audio', 'text'] as const).map((role) => (
+      {(['image', 'audio', 'text'] as const).map((role) => (
         <SettingCell
           key={role}
           label={t(`settingsSpectrumAux${role[0].toUpperCase()}${role.slice(1)}` as never)}

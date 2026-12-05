@@ -1,15 +1,12 @@
-import type { Capability, Protocol, ThinkingLevel } from './types.js'
+import type { Capability, Currency, Protocol, ThinkingLevel } from './types.js'
 
-/**
- * 内置提供商预设：点一下就能加，只要再填 API Key。
- * baseUrl 是对话接口的根地址，协议不同路径不同，由适配器追加 /messages、/chat/completions 等。
- */
+/** 内置提供商预设：点一下就能加，只要再填 API Key。 */
 export type ProviderPreset = {
   presetId: string
   name: string
   protocol: Protocol
   baseUrl: string
-  /** 卡片上的分组：官方 / 聚合 / 国内 */
+  /** 卡片上的分组：官方 / 聚合 / 国内 / 本地 */
   group: 'official' | 'aggregator' | 'region' | 'local'
 }
 
@@ -145,7 +142,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
 export const findPreset = (presetId: string | undefined): ProviderPreset | undefined =>
   PROVIDER_PRESETS.find((preset) => preset.presetId === presetId)
 
-/** 内置模型条目：上下文大小与最高思考等级按公开资料整理，可随时手改 */
+/** 内置模型条目：上下文、最大输出、思考档位与单价都按厂商公开资料（models.dev）整理 */
 export type CatalogModel = {
   presetId: string
   modelId: string
@@ -153,207 +150,527 @@ export type CatalogModel = {
   capabilities: Capability[]
   /** 上下文窗口（token） */
   contextSize: number
+  /** 单次请求最多输出（token），0 表示未知 */
+  maxOutput: number
+  /** 最高思考等级：0 不支持思考，1–3 对应 low / high / max */
   maxThinking: ThinkingLevel
+  /** 美元或人民币，单价按每百万 Token */
+  pricing?: {
+    input: number
+    output: number
+    cacheInput: number
+    cache: boolean
+    currency: Currency
+  }
 }
 
-const text = ['text'] as Capability[]
-const textTools = ['text', 'tools'] as Capability[]
-const visionTools = ['text', 'image', 'tools'] as Capability[]
-/** 能看视频的模型：Gemini、Qwen-VL、豆包 Seed 这类原生多模态 */
-const videoTools = ['text', 'image', 'video', 'tools'] as Capability[]
-
-/**
- * 已知模型的能力、上下文与最高思考等级。
- * 上下文上限与思考档位按各厂商公开文档整理，未收录的模型添加时留空：
- * 界面按「未知」显示，请求按 8K 上下文、3 级思考处理。
- */
 export const CATALOG: readonly CatalogModel[] = [
-  // DeepSeek
+  // deepseek
   {
     presetId: 'deepseek',
     modelId: 'deepseek-flash',
-    name: 'DeepSeek-V4.1-Flash',
-    capabilities: visionTools,
-    contextSize: 1_000_000,
+    name: 'DeepSeek V4.1 Flash 1017',
+    capabilities: ['text', 'image', 'tools'] as Capability[],
+    contextSize: 1048576,
+    maxOutput: 393216,
     maxThinking: 3,
+    pricing: {
+      input: 0.15,
+      output: 0.6,
+      cacheInput: 0.003,
+      cache: true,
+      currency: 'USD',
+    },
+  },
+  {
+    presetId: 'deepseek',
+    modelId: 'deepseek-v4-flash',
+    name: 'DeepSeek V4 Flash',
+    capabilities: ['text', 'image', 'tools'] as Capability[],
+    contextSize: 1048576,
+    maxOutput: 393216,
+    maxThinking: 3,
+    pricing: {
+      input: 0.15,
+      output: 0.6,
+      cacheInput: 0.003,
+      cache: true,
+      currency: 'USD',
+    },
   },
   {
     presetId: 'deepseek',
     modelId: 'deepseek-v4-pro',
-    name: 'DeepSeek-V4-Pro',
-    capabilities: visionTools,
-    contextSize: 1_000_000,
+    name: 'DeepSeek V4 Pro',
+    capabilities: ['text', 'tools'] as Capability[],
+    contextSize: 1048576,
+    maxOutput: 393216,
     maxThinking: 3,
+    pricing: {
+      input: 0.66,
+      output: 1.98,
+      cacheInput: 0.022,
+      cache: true,
+      currency: 'USD',
+    },
   },
-  // OpenAI
+  // openai
   {
     presetId: 'openai',
     modelId: 'gpt-5.1',
     name: 'GPT-5.1',
-    capabilities: visionTools,
-    contextSize: 400_000,
+    capabilities: ['text', 'image', 'tools'] as Capability[],
+    contextSize: 400000,
+    maxOutput: 128000,
     maxThinking: 3,
+    pricing: {
+      input: 1.25,
+      output: 10.0,
+      cacheInput: 0.125,
+      cache: true,
+      currency: 'USD',
+    },
   },
   {
     presetId: 'openai',
     modelId: 'gpt-5',
     name: 'GPT-5',
-    capabilities: visionTools,
-    contextSize: 400_000,
+    capabilities: ['text', 'image', 'tools'] as Capability[],
+    contextSize: 400000,
+    maxOutput: 128000,
     maxThinking: 3,
+    pricing: {
+      input: 1.25,
+      output: 10.0,
+      cacheInput: 0.125,
+      cache: true,
+      currency: 'USD',
+    },
   },
   {
     presetId: 'openai',
     modelId: 'gpt-5-mini',
-    name: 'GPT-5 mini',
-    capabilities: visionTools,
-    contextSize: 400_000,
+    name: 'GPT-5 Mini',
+    capabilities: ['text', 'image', 'tools'] as Capability[],
+    contextSize: 400000,
+    maxOutput: 128000,
     maxThinking: 3,
+    pricing: {
+      input: 0.25,
+      output: 2.0,
+      cacheInput: 0.025,
+      cache: true,
+      currency: 'USD',
+    },
   },
   {
     presetId: 'openai',
     modelId: 'gpt-4.1',
     name: 'GPT-4.1',
-    capabilities: visionTools,
-    contextSize: 1_047_576,
+    capabilities: ['text', 'image', 'tools'] as Capability[],
+    contextSize: 1047576,
+    maxOutput: 32768,
     maxThinking: 0,
+    pricing: {
+      input: 2.0,
+      output: 8.0,
+      cacheInput: 0.5,
+      cache: true,
+      currency: 'USD',
+    },
   },
   {
     presetId: 'openai',
     modelId: 'gpt-4o',
     name: 'GPT-4o',
-    capabilities: visionTools,
-    contextSize: 128_000,
+    capabilities: ['text', 'image', 'tools'] as Capability[],
+    contextSize: 128000,
+    maxOutput: 16384,
     maxThinking: 0,
+    pricing: {
+      input: 2.5,
+      output: 10.0,
+      cacheInput: 1.25,
+      cache: true,
+      currency: 'USD',
+    },
   },
   {
     presetId: 'openai',
     modelId: 'o3',
     name: 'o3',
-    capabilities: visionTools,
-    contextSize: 200_000,
+    capabilities: ['text', 'image', 'tools'] as Capability[],
+    contextSize: 200000,
+    maxOutput: 100000,
     maxThinking: 3,
+    pricing: {
+      input: 2.0,
+      output: 8.0,
+      cacheInput: 0.5,
+      cache: true,
+      currency: 'USD',
+    },
   },
-  {
-    presetId: 'openai',
-    modelId: 'o4-mini',
-    name: 'o4-mini',
-    capabilities: visionTools,
-    contextSize: 200_000,
-    maxThinking: 3,
-  },
-  // Anthropic
-  {
-    presetId: 'anthropic',
-    modelId: 'claude-sonnet-4-5',
-    name: 'Claude Sonnet 4.5',
-    capabilities: visionTools,
-    contextSize: 200_000,
-    maxThinking: 3,
-  },
+  // anthropic
   {
     presetId: 'anthropic',
-    modelId: 'claude-opus-4-1',
-    name: 'Claude Opus 4.1',
-    capabilities: visionTools,
-    contextSize: 200_000,
+    modelId: 'claude-sonnet-5',
+    name: 'Claude Sonnet 5',
+    capabilities: ['text', 'image', 'tools'] as Capability[],
+    contextSize: 1000000,
+    maxOutput: 128000,
     maxThinking: 3,
+    pricing: {
+      input: 2.0,
+      output: 10.0,
+      cacheInput: 0.2,
+      cache: true,
+      currency: 'USD',
+    },
+  },
+  {
+    presetId: 'anthropic',
+    modelId: 'claude-opus-5',
+    name: 'Claude Opus 5',
+    capabilities: ['text', 'image', 'tools'] as Capability[],
+    contextSize: 1000000,
+    maxOutput: 128000,
+    maxThinking: 3,
+    pricing: {
+      input: 5.0,
+      output: 25.0,
+      cacheInput: 0.5,
+      cache: true,
+      currency: 'USD',
+    },
   },
   {
     presetId: 'anthropic',
     modelId: 'claude-haiku-4-5',
-    name: 'Claude Haiku 4.5',
-    capabilities: visionTools,
-    contextSize: 200_000,
-    maxThinking: 2,
+    name: 'Claude Haiku 4.5 (latest)',
+    capabilities: ['text', 'image', 'tools'] as Capability[],
+    contextSize: 200000,
+    maxOutput: 64000,
+    maxThinking: 3,
+    pricing: {
+      input: 1.0,
+      output: 5.0,
+      cacheInput: 0.1,
+      cache: true,
+      currency: 'USD',
+    },
   },
-  // Gemini
+  {
+    presetId: 'anthropic',
+    modelId: 'claude-sonnet-4-6',
+    name: 'Claude Sonnet 4.6',
+    capabilities: ['text', 'image', 'tools'] as Capability[],
+    contextSize: 1000000,
+    maxOutput: 128000,
+    maxThinking: 3,
+    pricing: {
+      input: 3.0,
+      output: 15.0,
+      cacheInput: 0.3,
+      cache: true,
+      currency: 'USD',
+    },
+  },
+  // gemini
   {
     presetId: 'gemini',
     modelId: 'gemini-2.5-pro',
     name: 'Gemini 2.5 Pro',
-    capabilities: videoTools,
-    contextSize: 1_048_576,
+    capabilities: ['text', 'image', 'audio', 'tools'] as Capability[],
+    contextSize: 1048576,
+    maxOutput: 65536,
     maxThinking: 3,
+    pricing: {
+      input: 0.75,
+      output: 3.75,
+      cacheInput: 0.075,
+      cache: true,
+      currency: 'USD',
+    },
   },
   {
     presetId: 'gemini',
     modelId: 'gemini-2.5-flash',
     name: 'Gemini 2.5 Flash',
-    capabilities: videoTools,
-    contextSize: 1_048_576,
+    capabilities: ['text', 'image', 'audio', 'tools'] as Capability[],
+    contextSize: 1048576,
+    maxOutput: 65536,
     maxThinking: 3,
-  },
-  // Kimi
-  {
-    presetId: 'moonshot',
-    modelId: 'kimi-k2-0905-preview',
-    name: 'Kimi K2',
-    capabilities: textTools,
-    contextSize: 256_000,
-    maxThinking: 1,
+    pricing: {
+      input: 0.3,
+      output: 2.5,
+      cacheInput: 0.03,
+      cache: true,
+      currency: 'USD',
+    },
   },
   {
-    presetId: 'moonshot',
-    modelId: 'moonshot-v1-128k',
-    name: 'Moonshot v1 128K',
-    capabilities: text,
-    contextSize: 128_000,
-    maxThinking: 0,
+    presetId: 'gemini',
+    modelId: 'gemini-3.1-pro-preview',
+    name: 'Gemini 3.1 Pro Preview',
+    capabilities: ['text', 'image', 'audio', 'tools'] as Capability[],
+    contextSize: 1048576,
+    maxOutput: 65536,
+    maxThinking: 3,
+    pricing: {
+      input: 2.0,
+      output: 12.0,
+      cacheInput: 0.2,
+      cache: true,
+      currency: 'USD',
+    },
   },
-  // 智谱
+  {
+    presetId: 'gemini',
+    modelId: 'gemini-3.5-flash',
+    name: 'Gemini 3.5 Flash',
+    capabilities: ['text', 'image', 'audio', 'tools'] as Capability[],
+    contextSize: 1048576,
+    maxOutput: 65536,
+    maxThinking: 3,
+    pricing: {
+      input: 1.5,
+      output: 9.0,
+      cacheInput: 0.15,
+      cache: true,
+      currency: 'USD',
+    },
+  },
+  // moonshot
+  {
+    presetId: 'moonshot',
+    modelId: 'kimi-k3',
+    name: 'Kimi K3',
+    capabilities: ['text', 'image', 'tools'] as Capability[],
+    contextSize: 1048576,
+    maxOutput: 1048576,
+    maxThinking: 3,
+    pricing: {
+      input: 3.0,
+      output: 15.0,
+      cacheInput: 0.3,
+      cache: true,
+      currency: 'USD',
+    },
+  },
+  {
+    presetId: 'moonshot',
+    modelId: 'kimi-k3.1-pro',
+    name: 'Kimi K3.1 Pro',
+    capabilities: ['text', 'image', 'tools'] as Capability[],
+    contextSize: 1048576,
+    maxOutput: 1048576,
+    maxThinking: 3,
+    pricing: {
+      input: 2.0,
+      output: 10.0,
+      cacheInput: 0.2,
+      cache: true,
+      currency: 'USD',
+    },
+  },
+  {
+    presetId: 'moonshot',
+    modelId: 'kimi-k2.6',
+    name: 'Kimi K2.6',
+    capabilities: ['text', 'image', 'tools'] as Capability[],
+    contextSize: 262144,
+    maxOutput: 262144,
+    maxThinking: 3,
+    pricing: {
+      input: 0.95,
+      output: 4.0,
+      cacheInput: 0.16,
+      cache: true,
+      currency: 'USD',
+    },
+  },
+  // zhipu
+  {
+    presetId: 'zhipu',
+    modelId: 'glm-5.2',
+    name: 'GLM-5.2',
+    capabilities: ['text', 'tools'] as Capability[],
+    contextSize: 1000000,
+    maxOutput: 131072,
+    maxThinking: 3,
+    pricing: {
+      input: 1.4,
+      output: 4.4,
+      cacheInput: 0.26,
+      cache: true,
+      currency: 'USD',
+    },
+  },
   {
     presetId: 'zhipu',
     modelId: 'glm-4.6',
     name: 'GLM-4.6',
-    capabilities: textTools,
-    contextSize: 200_000,
-    maxThinking: 2,
+    capabilities: ['text', 'tools'] as Capability[],
+    contextSize: 202752,
+    maxOutput: 131072,
+    maxThinking: 3,
+    pricing: {
+      input: 0.6,
+      output: 2.2,
+      cacheInput: 0.11,
+      cache: true,
+      currency: 'USD',
+    },
   },
-  {
-    presetId: 'zhipu',
-    modelId: 'glm-4.5-air',
-    name: 'GLM-4.5 Air',
-    capabilities: textTools,
-    contextSize: 128_000,
-    maxThinking: 1,
-  },
-  // 通义千问
+  // dashscope
   {
     presetId: 'dashscope',
-    modelId: 'qwen3-max',
-    name: 'Qwen3 Max',
-    capabilities: textTools,
-    contextSize: 262_144,
+    modelId: 'qwen3.5-plus',
+    name: 'Qwen3.5 Plus',
+    capabilities: ['text', 'image', 'tools'] as Capability[],
+    contextSize: 1000000,
+    maxOutput: 65536,
     maxThinking: 3,
+    pricing: {
+      input: 0.115,
+      output: 0.688,
+      cacheInput: 0.0,
+      cache: false,
+      currency: 'CNY',
+    },
   },
   {
     presetId: 'dashscope',
     modelId: 'qwen3-vl-plus',
     name: 'Qwen3-VL Plus',
-    capabilities: videoTools,
-    contextSize: 262_144,
+    capabilities: ['text', 'image', 'tools'] as Capability[],
+    contextSize: 262144,
+    maxOutput: 32768,
     maxThinking: 3,
+    pricing: {
+      input: 0.143353,
+      output: 1.433525,
+      cacheInput: 0.028671,
+      cache: true,
+      currency: 'CNY',
+    },
   },
-  // 豆包
+  {
+    presetId: 'dashscope',
+    modelId: 'qwen3.6-flash',
+    name: 'Qwen3.6 Flash',
+    capabilities: ['text', 'image', 'tools'] as Capability[],
+    contextSize: 1000000,
+    maxOutput: 65536,
+    maxThinking: 3,
+    pricing: {
+      input: 0.165,
+      output: 0.99,
+      cacheInput: 0.0165,
+      cache: true,
+      currency: 'CNY',
+    },
+  },
+  {
+    presetId: 'dashscope',
+    modelId: 'qwen-max',
+    name: 'Qwen Max',
+    capabilities: ['text', 'tools'] as Capability[],
+    contextSize: 32768,
+    maxOutput: 8192,
+    maxThinking: 0,
+    pricing: {
+      input: 0.345,
+      output: 1.377,
+      cacheInput: 0.0,
+      cache: false,
+      currency: 'CNY',
+    },
+  },
+  // ark
   {
     presetId: 'ark',
-    modelId: 'doubao-seed-1-6-251015',
-    name: '豆包 Seed 1.6',
-    capabilities: videoTools,
-    contextSize: 256_000,
+    modelId: 'doubao-seed-2-1-pro-260915',
+    name: 'Seed 2.1 Pro',
+    capabilities: ['text', 'image', 'tools'] as Capability[],
+    contextSize: 1024000,
+    maxOutput: 256000,
     maxThinking: 3,
+    pricing: {
+      input: 0.8983,
+      output: 4.49149,
+      cacheInput: 0.17966,
+      cache: true,
+      currency: 'CNY',
+    },
   },
-  // MiniMax
+  {
+    presetId: 'ark',
+    modelId: 'doubao-seed-2-1-lite-260915',
+    name: 'Seed 2.1 Lite',
+    capabilities: ['text', 'image', 'audio', 'tools'] as Capability[],
+    contextSize: 1024000,
+    maxOutput: 256000,
+    maxThinking: 3,
+    pricing: {
+      input: 0.11977,
+      output: 0.40423,
+      cacheInput: 0.02395,
+      cache: true,
+      currency: 'CNY',
+    },
+  },
+  {
+    presetId: 'ark',
+    modelId: 'doubao-seed-2-0-lite-260428',
+    name: 'Seed 2.0 Lite',
+    capabilities: ['text', 'image', 'audio', 'tools'] as Capability[],
+    contextSize: 256000,
+    maxOutput: 131072,
+    maxThinking: 3,
+    pricing: {
+      input: 0.08906,
+      output: 0.53436,
+      cacheInput: 0.01781,
+      cache: true,
+      currency: 'CNY',
+    },
+  },
+  // minimax
   {
     presetId: 'minimax',
-    modelId: 'MiniMax-M2',
-    name: 'MiniMax M2',
-    capabilities: textTools,
-    contextSize: 204_800,
-    maxThinking: 2,
+    modelId: 'MiniMax-M2.7',
+    name: 'MiniMax-M2.7',
+    capabilities: ['text', 'tools'] as Capability[],
+    contextSize: 204800,
+    maxOutput: 131072,
+    maxThinking: 3,
+    pricing: {
+      input: 0.3,
+      output: 1.2,
+      cacheInput: 0.06,
+      cache: true,
+      currency: 'USD',
+    },
+  },
+  {
+    presetId: 'minimax',
+    modelId: 'MiniMax-M3',
+    name: 'MiniMax-M3',
+    capabilities: ['text', 'image', 'tools'] as Capability[],
+    contextSize: 1000000,
+    maxOutput: 524288,
+    maxThinking: 3,
+    pricing: {
+      input: 0.3,
+      output: 1.2,
+      cacheInput: 0.06,
+      cache: true,
+      currency: 'USD',
+    },
   },
 ]
 
-export const findCatalog = (providerId: string, modelId: string): CatalogModel | undefined =>
-  CATALOG.find((item) => item.presetId === providerId && item.modelId === modelId)
+export const findCatalog = (presetId: string, modelId: string): CatalogModel | undefined =>
+  CATALOG.find((item) => item.presetId === presetId && item.modelId === modelId)

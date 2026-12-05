@@ -22,12 +22,12 @@ export const FALLBACK_CONTEXT = 8192
 export const DEFAULT_THINKING: ThinkingLevel = 3
 
 /** 辅助模型：按任务类型指定用哪条模型，空表示不指定 */
-export type AuxRole = 'image' | 'video' | 'audio' | 'text'
+export type AuxRole = 'image' | 'audio' | 'text'
 export type AuxModels = Record<AuxRole, string | null>
 
-const AUX_ROLES: readonly AuxRole[] = ['image', 'video', 'audio', 'text']
+const AUX_ROLES: readonly AuxRole[] = ['image', 'audio', 'text']
 
-const emptyAux = (): AuxModels => ({ image: null, video: null, audio: null, text: null })
+const emptyAux = (): AuxModels => ({ image: null, audio: null, text: null })
 
 type SpectrumData = {
   providers: ProviderConfig[]
@@ -154,10 +154,11 @@ const parseModel = (value: unknown, provider?: ProviderConfig): ModelConfig | nu
     enabled: enabled !== false,
     capabilities: Array.isArray(capabilities)
       ? (capabilities.filter((item): item is Capability =>
-          ['text', 'image', 'audio', 'video', 'tools'].includes(String(item))
+          ['text', 'image', 'audio', 'tools'].includes(String(item))
         ) as Capability[])
       : ['text'],
     contextSize: Number.isFinite(Number(contextSize)) ? Math.max(0, Number(contextSize)) : 0,
+    maxOutput: Number.isFinite(Number(value.maxOutput)) ? Math.max(0, Number(value.maxOutput)) : 0,
     maxThinking: (tier >= 1 && tier <= 3 ? Math.round(tier) : tier === 0 ? 0 : DEFAULT_THINKING) as
       | 0
       | 1
@@ -323,9 +324,12 @@ export const removeProvider = (id: string): void => {
   persist()
 }
 
+const presetKeyOf = (presetId: string | undefined): string =>
+  presetId === 'deepseek-openai' ? 'deepseek' : (presetId ?? '')
+
 const catalogOf = (providerId: string, modelId: string) => {
   const provider = useSpectrum.getState().providers.find((item) => item.id === providerId)
-  const presetId = provider?.presetId
+  const presetId = presetKeyOf(provider?.presetId)
   return CATALOG.find(
     (item) =>
       item.modelId === modelId && (item.presetId === presetId || item.presetId === providerId)
@@ -346,11 +350,23 @@ export const addModel = (providerId: string, modelId: string, name?: string): st
     enabled: true,
     capabilities: found?.capabilities ?? ['text', 'tools'],
     contextSize: found?.contextSize ?? 0,
+    maxOutput: found?.maxOutput ?? 0,
     maxThinking: found?.maxThinking ?? DEFAULT_THINKING,
     params: {},
     native,
     safety: native ? useSettings.getState().safetyCheckEnabled : false,
-    pricing: emptyPricing(),
+    pricing: found?.pricing
+      ? {
+          ...emptyPricing(),
+          enabled: true,
+          cache: found.pricing.cache,
+          input: found.pricing.input,
+          output: found.pricing.output,
+          cacheInput: found.pricing.cacheInput,
+          unit: 'per-1m',
+          currency: found.pricing.currency,
+        }
+      : emptyPricing(),
   }
   useSpectrum.setState((state) => ({
     models: state.models.some((item) => item.id === id) ? state.models : [...state.models, model],
@@ -408,8 +424,10 @@ export const seedSpectrum = (): void => {
     return
   }
   const providerId = addProvider({ presetId: 'deepseek', apiKey })
-  for (const item of CATALOG.filter((model) => model.presetId === 'deepseek')) {
-    addModel(providerId, item.modelId, item.name)
+  // 首次只带两条常用模型，其余留在目录里等用户自己加
+  for (const modelId of ['deepseek-flash', 'deepseek-v4-pro']) {
+    const item = findCatalog('deepseek', modelId)
+    addModel(providerId, modelId, item?.name)
   }
   setActiveModel(modelRef(providerId, 'deepseek-flash'))
 }
