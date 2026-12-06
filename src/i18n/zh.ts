@@ -623,9 +623,12 @@ export const zh = {
   settingsDeviceLoadFailed: '读取设备列表失败',
   settingsSyncRestoreMode: '恢复模式',
   settingsSyncRestoreModeDescription: '同步只下载云端内容并覆盖本机，不上传本机改动。',
-  settingsSyncSettings: '同步本机设置',
+  settingsSyncSettings: '参与设置同步',
   settingsSyncSettingsDescription:
-    '把本机设置（协同连接信息除外，含对话与图片生成的 API Key，密钥加密后上传）同步到其他设备；关闭后本机不参与设置同步。',
+    '从云端接收设置：需在一台设备上开启「设置为配置项源」，本机改动不会上传。',
+  settingsSyncSource: '设置为配置项源',
+  settingsSyncSourceDescription:
+    '把本机设置上传为云端配置项；开启后本机设置不会被其他设备覆盖，建议只在一台设备上开启。',
   settingsSyncIntervalUnit: '分钟',
   settingsSyncNow: '立即同步',
   settingsSyncRecover: '恢复云端会话',

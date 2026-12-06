@@ -666,9 +666,12 @@ export const en = {
   settingsSyncRestoreMode: 'Restore mode',
   settingsSyncRestoreModeDescription:
     'Sync only downloads from the cloud and overwrites local content; local changes are not uploaded.',
-  settingsSyncSettings: 'Sync settings',
+  settingsSyncSettings: 'Receive synced settings',
   settingsSyncSettingsDescription:
-    'Sync this device’s settings (excluding the sync connection; chat and image generation API keys are included, encrypted before upload) to other devices; turn off to opt out on this device.',
+    'Apply settings uploaded by the config source (enable it on one device); changes made here are not uploaded.',
+  settingsSyncSource: 'Set as config source',
+  settingsSyncSourceDescription:
+    'Upload this device’s settings as the cloud config source; other devices will not overwrite it. Keep it on for one device only.',
   settingsSyncIntervalUnit: 'min',
   settingsSyncNow: 'Sync now',
   settingsSyncRecover: 'Restore from cloud',

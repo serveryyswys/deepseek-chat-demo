@@ -114,8 +114,10 @@ type Settings = {
   syncRestore: boolean
   /** 设备管理密钥：踢出其他设备时校验，只存本机（sync-* 不参与设置同步） */
   syncAdminKey: string
-  /** 本机是否参与设置项同步；这是本机开关，本身不参与同步 */
+  /** 本机是否参与设置项同步（只接收云端设置）；这是本机开关，本身不参与同步 */
   syncSettings: boolean
+  /** 本机是否作为配置项源（只上传本机设置）；同一时间建议只开一台 */
+  settingsSource: boolean
   /** 扩展功能：输入框内的模型选择器与推理等级滑条 */
   extensionsEnabled: boolean
   model: ChatModel
@@ -219,6 +221,7 @@ const KEYS = {
   syncRestore: 'chat-demo:sync-restore',
   syncAdminKey: 'chat-demo:sync-admin-key',
   syncSettings: 'chat-demo:sync-settings',
+  settingsSource: 'chat-demo:sync-settings-source',
   extensionsEnabled: 'chat-demo:extensions-enabled',
   model: 'chat-demo:model',
   effort: 'chat-demo:effort',
@@ -398,6 +401,7 @@ const readSettings = (): Settings => ({
   syncRestore: read(KEYS.syncRestore) === 'true',
   syncAdminKey: read(KEYS.syncAdminKey) ?? '',
   syncSettings: read(KEYS.syncSettings) === 'true',
+  settingsSource: read(KEYS.settingsSource) === 'true',
   extensionsEnabled: read(KEYS.extensionsEnabled) === 'true',
   model: initialModel(),
   effort: initialEffort(),
@@ -879,6 +883,11 @@ export const setSyncRestore = (syncRestore: boolean) => {
 export const setSyncSettings = (syncSettings: boolean) => {
   write(KEYS.syncSettings, String(syncSettings))
   useSettings.setState({ syncSettings })
+}
+
+export const setSettingsSource = (settingsSource: boolean) => {
+  write(KEYS.settingsSource, String(settingsSource))
+  useSettings.setState({ settingsSource })
 }
 
 /** 参与同步但上传前加密的项：对话与图片生成的 API Key 只以密文离开本机 */

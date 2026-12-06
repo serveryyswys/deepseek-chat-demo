@@ -491,9 +491,9 @@ const run = async (config: S3Config): Promise<void> => {
     if (changed()) {
       return
     }
-    // 设置项同步：云端有新设置就应用，本机改过就上传；失败不影响会话同步
+    // 设置项同步：按角色只接收或只上传，失败不影响会话同步
     // 恢复模式只下载，设置也以云端为准、不写回
-    if (settings.syncSettings) {
+    if (settings.syncSettings || settings.settingsSource) {
       try {
         await syncSettingsObject(config, me, restore)
       } catch {

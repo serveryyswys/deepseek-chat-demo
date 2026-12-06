@@ -128,10 +128,11 @@ const parsePayload = (value: unknown): SettingsPayload | null => {
 
 /**
  * 设置项有改动时记下时间点。
+ * 只有「配置项源」需要记录：只接收的设备不上传设置，改时间点只会让本机看起来更新。
  * 第一次参与同步只建基线（时间点为 0），云端已有设置时以云端为准，避免刚打开开关就覆盖别人。
  */
 export const noteSettingsChange = (): void => {
-  if (applying || !useSettings.getState().syncSettings) {
+  if (applying || !useSettings.getState().settingsSource) {
     return
   }
   const values = syncedSettings()
@@ -147,16 +148,18 @@ export const noteSettingsChange = (): void => {
 }
 
 /**
- * 一轮同步里的设置同步：云端更新就应用，本机更新就上传。
- * 只在本机打开「同步本机设置」时参与；API Key 与协同连接信息不在同步范围内。
- * 恢复模式下云端为准：只应用云端设置，不写回。
+ * 一轮同步里的设置同步：接收与上传按角色分开，避免不同设备的设置页互相覆盖。
+ * - 「参与设置同步」只接收：云端更新就应用，本机改动不上传；
+ * - 「设置为配置项源」只上传：本机设置写成云端配置，不应用云端，别的设备也盖不掉它。
+ * API Key 与协同连接信息不在同步范围内；恢复模式下云端为准，只应用云端设置，不写回。
  */
 export const syncSettings = async (
   config: S3Config,
   deviceId: string,
   restore = false
 ): Promise<void> => {
-  if (!useSettings.getState().syncSettings) {
+  const { syncSettings: receive, settingsSource: source } = useSettings.getState()
+  if (!receive && !source) {
     return
   }
   const key = `${config.prefix}${FILE}`
@@ -186,8 +189,36 @@ export const syncSettings = async (
     writeMeta(remote.updatedAt, remoteValues)
     return
   }
+
+  // 配置项源：只上传。云端内容不当准，别的设备也改不掉本机设置
+  if (source) {
+    const values = syncedSettings()
+    if (remote && remoteValues && fingerprint(remoteValues) === fingerprint(values)) {
+      const meta = readMeta()
+      if (!meta || meta.updatedAt !== remote.updatedAt) {
+        writeMeta(remote.updatedAt, values)
+      }
+      return
+    }
+    // 时间点始终压过云端，接收方下一轮就能拿到这份配置
+    const updatedAt = Math.max(Date.now(), (remote?.updatedAt ?? 0) + 1)
+    writeMeta(updatedAt, values)
+    const payload = await encode(config, values)
+    await putObject(
+      config,
+      key,
+      encoder.encode(JSON.stringify({ version: 1, deviceId, updatedAt, values: payload })),
+      'application/json'
+    )
+    return
+  }
+
+  // 只接收：云端有更新就应用；本机改动不写回云端
+  if (!remote || !remoteValues) {
+    return
+  }
   const meta = readMeta() ?? { updatedAt: 0, values: syncedSettings() }
-  if (remote && remoteValues && remote.updatedAt > meta.updatedAt) {
+  if (remote.updatedAt > meta.updatedAt) {
     applying = true
     try {
       applySyncedSettings(remoteValues)
@@ -197,7 +228,7 @@ export const syncSettings = async (
     writeMeta(remote.updatedAt, remoteValues)
     return
   }
-  if (remote && remoteValues && remote.updatedAt === meta.updatedAt) {
+  if (remote.updatedAt === meta.updatedAt) {
     // 同一时间点但内容不同（时钟相同或对象被改过）：以云端为准，两边最终一致
     if (fingerprint(remoteValues) !== fingerprint(meta.values)) {
       applying = true
@@ -206,18 +237,7 @@ export const syncSettings = async (
       } finally {
         applying = false
       }
-      writeMeta(remote.updatedAt, remoteValues)
     }
-    return
+    writeMeta(remote.updatedAt, remoteValues)
   }
-  const updatedAt = meta.updatedAt || Date.now()
-  const values = syncedSettings()
-  writeMeta(updatedAt, values)
-  const payload = await encode(config, values)
-  await putObject(
-    config,
-    key,
-    encoder.encode(JSON.stringify({ version: 1, deviceId, updatedAt, values: payload })),
-    'application/json'
-  )
 }
