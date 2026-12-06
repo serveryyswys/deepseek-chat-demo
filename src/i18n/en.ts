@@ -354,6 +354,10 @@ export const en = {
   settingsSpectrumBillingPackage: 'Prepaid package',
   settingsSpectrumBillingBoth: 'Both',
   settingsSpectrumBillingHint: 'Packages skip balance checks and use the daily limit instead',
+  settingsSpectrumLocalCorsHint:
+    'Local Ollama only allows localhost origins; allow this site with OLLAMA_ORIGINS',
+  settingsSpectrumLocalForbidden:
+    'The local service blocked this origin (403). Set OLLAMA_ORIGINS={origin} and restart Ollama, then retry',
   settingsSpectrumProtocol: 'Protocol',
   settingsSpectrumRemove: 'Remove provider',
   settingsSpectrumRemoveModel: 'Remove model',

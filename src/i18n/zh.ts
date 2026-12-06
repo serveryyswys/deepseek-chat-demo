@@ -331,6 +331,10 @@ export const zh = {
   settingsSpectrumBillingPackage: '资源包',
   settingsSpectrumBillingBoth: '两者兼用',
   settingsSpectrumBillingHint: '资源包不查余额，按「防沉迷」的每日额度限制',
+  settingsSpectrumLocalCorsHint:
+    '本机 Ollama 默认只放行 localhost，需用 OLLAMA_ORIGINS 允许本站域名',
+  settingsSpectrumLocalForbidden:
+    '本机服务按跨域策略拒绝了请求（403）。设置 OLLAMA_ORIGINS={origin} 并重启 Ollama 后重试',
   settingsSpectrumProtocol: '兼容协议',
   settingsSpectrumRemove: '删除提供商',
   settingsSpectrumRemoveModel: '删除模型',

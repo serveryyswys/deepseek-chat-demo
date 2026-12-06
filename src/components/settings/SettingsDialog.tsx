@@ -2337,6 +2337,10 @@ const SpectrumProviderDialog = ({
   )
 }
 
+/** 本机服务被自己的跨域策略挡下：Ollama 默认只放行 localhost 来源 */
+const isLocalForbidden = (error: unknown, provider: ProviderConfig): boolean =>
+  !providerNeedsKey(provider) && (error as { status?: number } | null)?.status === 403
+
 /** 提供商源：左边选源，右边管模型；配置源时展开地址、密钥与超时 */
 const SpectrumModels = () => {
   const t = useTranslate()
@@ -2395,11 +2399,13 @@ const SpectrumModels = () => {
       showToast(t('settingsSpectrumFetched', { count: list.length }))
     } catch (error) {
       showToast(
-        error instanceof ModelsUnsupportedError
-          ? t('settingsSpectrumFetchUnsupported')
-          : t('settingsSpectrumFetchFailedWithMessage', {
-              message: error instanceof Error ? error.message : String(error),
-            })
+        isLocalForbidden(error, provider)
+          ? t('settingsSpectrumLocalForbidden', { origin: window.location.origin })
+          : error instanceof ModelsUnsupportedError
+            ? t('settingsSpectrumFetchUnsupported')
+            : t('settingsSpectrumFetchFailedWithMessage', {
+                message: error instanceof Error ? error.message : String(error),
+              })
       )
     } finally {
       setFetching(false)
@@ -2429,9 +2435,11 @@ const SpectrumModels = () => {
       showToast(t('settingsSpectrumTestOk', { ms }))
     } catch (error) {
       showToast(
-        t('settingsSpectrumTestFailedWithMessage', {
-          message: error instanceof Error ? error.message : String(error),
-        })
+        isLocalForbidden(error, current)
+          ? t('settingsSpectrumLocalForbidden', { origin: window.location.origin })
+          : t('settingsSpectrumTestFailedWithMessage', {
+              message: error instanceof Error ? error.message : String(error),
+            })
       )
     } finally {
       setTestingId('')
@@ -2575,6 +2583,9 @@ const SpectrumModels = () => {
                   }
                   onCommit={(value) => writeProviderKey(current.id, value)}
                 />
+                {providerNeedsKey(current) ? null : (
+                  <span className={styles.spectrumHint}>{t('settingsSpectrumLocalCorsHint')}</span>
+                )}
                 <SpectrumField
                   label={t('settingsSpectrumTimeout')}
                   value={String(current.timeoutSeconds)}
