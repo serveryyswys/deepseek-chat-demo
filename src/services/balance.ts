@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import { BalanceUnsupportedError, fetchBalance, fetchProviderBalance } from './api/balance.js'
 import { useSettings } from './settings.js'
 import { activeModel, useSpectrum } from './spectrum/store.js'
+import { billingOf } from './spectrum/types.js'
 
 /** 余额轮询间隔：与官网一致，20 秒一次 */
 export const BALANCE_POLL_INTERVAL = 20_000
@@ -17,6 +18,8 @@ type BalanceSource = {
   label: string
   apiKey: string
   provider?: { presetId?: string; baseUrl: string }
+  /** 资源包没有余额可查，只看每日额度限制 */
+  canCheck: boolean
 }
 
 type BalanceState = {
@@ -42,20 +45,30 @@ const currentSource = (): BalanceSource | null => {
         label: active.model.name,
         apiKey: active.apiKey,
         provider: { presetId: active.provider.presetId, baseUrl: active.provider.baseUrl },
+        // 资源包没有余额可读，改由每日额度限制兜住
+        canCheck: billingOf(active.provider) !== 'package',
       }
     }
   }
-  return apiKey ? { label: 'DeepSeek', apiKey } : null
+  return apiKey ? { label: 'DeepSeek', apiKey, canCheck: true } : null
 }
 
 const signatureOf = (source: BalanceSource | null): string =>
-  source ? [source.label, source.provider?.baseUrl ?? '', source.apiKey].join('\u0000') : ''
+  source
+    ? [source.label, source.provider?.baseUrl ?? '', source.apiKey, String(source.canCheck)].join(
+        '\u0000'
+      )
+    : ''
 
 export const useBalance = create<BalanceState>((set, get) => ({
   status: 'idle',
   checkedAt: null,
   label: null,
   check: async (source) => {
+    // 资源包没有余额接口：不请求，也不清掉错误兜底得出的提示
+    if (!source.canCheck) {
+      return
+    }
     const id = ++requestId
     pending?.abort()
     const controller = new AbortController()
@@ -118,7 +131,7 @@ export const markBalanceInsufficient = () => {
 /** 一轮请求结束后立刻复查余额：用量会改变余额，不必等下一次轮询 */
 export const refreshBalance = () => {
   const source = currentSource()
-  if (source) {
+  if (source?.canCheck) {
     void useBalance.getState().check(source)
   }
 }
@@ -146,11 +159,12 @@ export const useBalancePolling = () => {
         return
       }
       const source = currentSource()
-      if (source) {
+      if (source?.canCheck) {
         void check(source)
       }
     }
-    if (!signature) {
+    // 资源包只看每日额度，不轮询余额
+    if (!signature || !currentSource()?.canCheck) {
       return
     }
     run()

@@ -2,6 +2,8 @@ import { create } from 'zustand'
 import type { ChatModel, MessageUsage } from './api/types.js'
 import { priceFor } from './pricing.js'
 import { useSettings } from './settings.js'
+import { activeModel, useSpectrum } from './spectrum/store.js'
+import { billingOf } from './spectrum/types.js'
 
 /** 高峰为北京时间周一至周五 9:00–12:00、14:00–18:00，其余按空闲计；单价见 services/pricing.ts */
 
@@ -171,10 +173,19 @@ export const addUsage = (usage: MessageUsage, model: ChatModel | null = 'deepsee
   useDailySpend.setState(next)
 }
 
-/** 当日是否已达防沉迷额度；关闭防沉迷时永远返回 false */
+/** 资源包没有余额可查：强制走每日额度限制，即使防沉迷总开关没开 */
+const packageBillingLimited = (): boolean => {
+  if (!useSettings.getState().spectrumEnabled) {
+    return false
+  }
+  const active = activeModel()
+  return active !== null && billingOf(active.provider) === 'package'
+}
+
+/** 当日是否已达防沉迷额度；关闭防沉迷且当前不是资源包提供商时返回 false */
 export const isDailyBudgetExhausted = (): boolean => {
   const { budgetLimitEnabled, budgetLimit } = useSettings.getState()
-  if (!budgetLimitEnabled) {
+  if (!budgetLimitEnabled && !packageBillingLimited()) {
     return false
   }
   const { date, cost } = useDailySpend.getState()
@@ -197,6 +208,17 @@ export const syncDailySpend = () => {
 export const useDailyLimitReached = (): boolean => {
   const enabled = useSettings((state) => state.budgetLimitEnabled)
   const limit = useSettings((state) => state.budgetLimit)
+  const spectrumEnabled = useSettings((state) => state.spectrumEnabled)
   const spent = useDailySpend((state) => (state.date === todayKey() ? state.cost : 0))
-  return enabled && spent + 1e-9 >= limit
+  // 资源包提供商没有余额可查，只能按每日额度限制
+  const packageLimited = useSpectrum((state) => {
+    const model =
+      state.models.find((item) => item.id === state.activeModelId && item.enabled) ??
+      state.models.find((item) => item.enabled)
+    const provider = model
+      ? state.providers.find((item) => item.id === model.providerId)
+      : undefined
+    return provider ? billingOf(provider) === 'package' : false
+  })
+  return (enabled || (spectrumEnabled && packageLimited)) && spent + 1e-9 >= limit
 }

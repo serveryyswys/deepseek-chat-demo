@@ -29,6 +29,13 @@ export type ParamValue =
   | ParamValue[]
   | { [key: string]: ParamValue }
 
+/** 计价模式：按量计费查余额；资源包没有余额，按每日额度限制；两者兼用时查余额也限额度 */
+export const BILLING_MODES = ['usage', 'package', 'both'] as const
+export type BillingMode = (typeof BILLING_MODES)[number]
+
+export const isBillingMode = (value: unknown): value is BillingMode =>
+  typeof value === 'string' && (BILLING_MODES as readonly string[]).includes(value)
+
 export type ProviderConfig = {
   /** 提供商唯一 id，模型按它引用 */
   id: string
@@ -40,7 +47,13 @@ export type ProviderConfig = {
   presetId?: string
   /** 单次请求超时（秒） */
   timeoutSeconds: number
+  /** 计价模式，缺省按「按量计费」处理 */
+  billing?: BillingMode
 }
+
+/** 读取计价模式：旧数据没有该字段时按按量计费 */
+export const billingOf = (provider: { billing?: BillingMode }): BillingMode =>
+  provider.billing ?? 'usage'
 
 /** 计价单位：每百万 Token / 每千 Token */
 export const PRICE_UNITS = ['per-1m', 'per-1k'] as const

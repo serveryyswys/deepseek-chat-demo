@@ -61,6 +61,7 @@ import {
   type ProviderConfig,
   type ThinkingLevel,
 } from '../../services/spectrum/types.js'
+import { BILLING_MODES, type BillingMode } from '../../services/spectrum/types.js'
 import {
   kickDevice,
   readAudit,
@@ -2149,6 +2150,12 @@ const PROTOCOL_LABELS: Record<ProviderConfig['protocol'], TranslationKey> = {
   gemini: 'settingsSpectrumProtocolGemini',
 }
 
+const BILLING_LABELS: Record<BillingMode, TranslationKey> = {
+  usage: 'settingsSpectrumBillingUsage',
+  package: 'settingsSpectrumBillingPackage',
+  both: 'settingsSpectrumBillingBoth',
+}
+
 /** 新增提供商：先选类型，再填名称、地址与密钥 */
 const SpectrumProviderDialog = ({
   onClose,
@@ -2164,8 +2171,10 @@ const SpectrumProviderDialog = ({
   const [protocol, setProtocol] = useState<ProviderConfig['protocol']>('openai-chat')
   const [baseUrl, setBaseUrl] = useState('')
   const [apiKey, setApiKey] = useState('')
+  const [billing, setBilling] = useState<BillingMode>('usage')
   const pick = (choice: ProviderPreset | 'custom') => {
     setPreset(choice)
+    setBilling('usage')
     if (choice === 'custom') {
       setName(t('settingsSpectrumCustomProvider'))
       setProtocol('openai-chat')
@@ -2188,6 +2197,7 @@ const SpectrumProviderDialog = ({
       protocol,
       baseUrl: baseUrl.trim(),
       apiKey: apiKey.trim(),
+      billing,
     })
     onCreated(id)
     onClose()
@@ -2280,6 +2290,21 @@ const SpectrumProviderDialog = ({
               }))}
               onChange={setProtocol}
             />
+          </label>
+          <label className={styles.spectrumFormRow}>
+            <span className={styles.spectrumStackLabel}>{t('settingsSpectrumBilling')}</span>
+            <Select
+              ariaLabel={t('settingsSpectrumBilling')}
+              value={billing}
+              options={BILLING_MODES.map((item) => ({
+                value: item,
+                label: t(BILLING_LABELS[item]),
+              }))}
+              onChange={(value) => setBilling(value as BillingMode)}
+            />
+            {billing !== 'usage' ? (
+              <span className={styles.spectrumHint}>{t('settingsSpectrumBillingHint')}</span>
+            ) : null}
           </label>
           <label className={styles.spectrumFormRow}>
             <span className={styles.spectrumStackLabel}>{t('settingsSpectrumBaseUrl')}</span>
@@ -2524,6 +2549,23 @@ const SpectrumModels = () => {
                   placeholder="https://api.openai.com/v1"
                   onCommit={(value) => updateProvider(current.id, { baseUrl: value })}
                 />
+                <label className={styles.spectrumFormRow}>
+                  <span className={styles.spectrumStackLabel}>{t('settingsSpectrumBilling')}</span>
+                  <Select
+                    ariaLabel={t('settingsSpectrumBilling')}
+                    value={current.billing ?? 'usage'}
+                    options={BILLING_MODES.map((item) => ({
+                      value: item,
+                      label: t(BILLING_LABELS[item]),
+                    }))}
+                    onChange={(value) =>
+                      updateProvider(current.id, { billing: value as BillingMode })
+                    }
+                  />
+                  {(current.billing ?? 'usage') !== 'usage' ? (
+                    <span className={styles.spectrumHint}>{t('settingsSpectrumBillingHint')}</span>
+                  ) : null}
+                </label>
                 <SpectrumField
                   label={t('settingsSpectrumApiKey')}
                   value={key}

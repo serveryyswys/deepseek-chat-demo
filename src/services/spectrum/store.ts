@@ -4,7 +4,9 @@ import { noteSettingsChange } from '../sync/settingsSync.js'
 import { CATALOG, findCatalog, findPreset } from './catalog.js'
 import {
   emptyPricing,
+  isBillingMode,
   modelRef,
+  type BillingMode,
   type Capability,
   type ModelConfig,
   type ModelPricing,
@@ -76,7 +78,7 @@ const parseProvider = (value: unknown): ProviderConfig | null => {
   if (!isRecord(value)) {
     return null
   }
-  const { id, name, protocol, baseUrl, presetId, timeoutSeconds } = value
+  const { id, name, protocol, baseUrl, presetId, timeoutSeconds, billing } = value
   if (typeof id !== 'string' || typeof name !== 'string' || typeof baseUrl !== 'string') {
     return null
   }
@@ -95,6 +97,7 @@ const parseProvider = (value: unknown): ProviderConfig | null => {
       Number.isFinite(Number(timeoutSeconds)) && Number(timeoutSeconds) > 0
         ? Math.min(600, Math.max(5, Math.round(Number(timeoutSeconds))))
         : 120,
+    ...(isBillingMode(billing) ? { billing } : {}),
   }
 }
 
@@ -284,6 +287,7 @@ export const addProvider = (input: {
   protocol?: ProviderConfig['protocol']
   baseUrl?: string
   apiKey?: string
+  billing?: BillingMode
 }): string => {
   const preset = findPreset(input.presetId)
   const name = input.name?.trim() || preset?.name || '自定义提供商'
@@ -297,6 +301,7 @@ export const addProvider = (input: {
     baseUrl,
     ...(preset ? { presetId: preset.presetId } : {}),
     timeoutSeconds: 120,
+    ...(input.billing && input.billing !== 'usage' ? { billing: input.billing } : {}),
   }
   useSpectrum.setState((state) => ({ providers: [...state.providers, provider], seeded: true }))
   if (input.apiKey) {
