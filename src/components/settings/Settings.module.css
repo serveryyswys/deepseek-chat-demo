@@ -1223,6 +1223,38 @@
   font-size: 11px;
 }
 
+/* 本机服务（Ollama）的放行说明：一条常驻横幅，内容可直接复制 */
+.spectrumNotice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  background-color: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.spectrumNoticeTitle {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 600;
+}
+
+.spectrumNoticeCode {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background-color: var(--dsw-specific-login-input);
+  color: var(--dsw-alias-label-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
 .spectrumChips {
   display: flex;
   flex-wrap: wrap;

@@ -2526,6 +2526,15 @@ const SpectrumModels = () => {
                 </Button>
               </div>
             </div>
+            {providerNeedsKey(current) ? null : (
+              <div className={styles.spectrumNotice} role="note">
+                <div className={styles.spectrumNoticeTitle}>{t('settingsSpectrumLocalTitle')}</div>
+                <div>{t('settingsSpectrumLocalBanner')}</div>
+                <code className={styles.spectrumNoticeCode}>
+                  {`OLLAMA_ORIGINS=${window.location.origin}`}
+                </code>
+              </div>
+            )}
             {sourceOpen ? (
               <div className={styles.spectrumSourceEditor}>
                 <SpectrumField

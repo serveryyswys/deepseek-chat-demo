@@ -356,6 +356,9 @@ export const en = {
   settingsSpectrumBillingHint: 'Packages skip balance checks and use the daily limit instead',
   settingsSpectrumLocalCorsHint:
     'Local Ollama only allows localhost origins; allow this site with OLLAMA_ORIGINS',
+  settingsSpectrumLocalTitle: 'Allow this origin for the local service',
+  settingsSpectrumLocalBanner:
+    'Set this environment variable on the machine running Ollama, restart it, then fetch models again:',
   settingsSpectrumLocalForbidden:
     'The local service blocked this origin (403). Set OLLAMA_ORIGINS={origin} and restart Ollama, then retry',
   settingsSpectrumProtocol: 'Protocol',

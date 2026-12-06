@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { useSettings } from '../../services/settings.js'
+import { providerNeedsKey } from '../../services/spectrum/auth.js'
 import { activeModel } from '../../services/spectrum/store.js'
 
 /** 设置弹窗的分组：模型谱 / 通用设置 / 模型参数 / 扩展功能 / 图片生成 / 图库 / 协同存储 / 数据管理 / 关于 */
@@ -34,7 +35,8 @@ export const ensureApiKey = () => {
   const settings = useSettings.getState()
   if (settings.spectrumEnabled) {
     const active = activeModel()
-    if (active?.apiKey) {
+    // 本机服务（Ollama）不需要 Key，不能因此把人送去模型谱设置页
+    if (active && (!providerNeedsKey(active.provider) || active.apiKey)) {
       return true
     }
   } else if (settings.apiKey) {
