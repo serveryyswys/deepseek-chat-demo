@@ -1,5 +1,6 @@
 import { request } from '../api/client.js'
 import type { SpectrumTarget } from '../chat/replyPlan.js'
+import { anthropicHeader, bearerHeader } from './auth.js'
 
 const trimBase = (value: string): string => value.replace(/\/+$/, '')
 
@@ -64,7 +65,7 @@ export const completeText = async (
     if (provider.protocol === 'anthropic') {
       const body = await post(
         `${base}/messages`,
-        { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+        anthropicHeader(apiKey),
         {
           model: modelId,
           max_tokens: maxTokens,
@@ -87,8 +88,9 @@ export const completeText = async (
         .join('')
     }
     if (provider.protocol === 'gemini') {
+      const key = apiKey.trim()
       const body = await post(
-        `${base}/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        `${base}/models/${encodeURIComponent(modelId)}:generateContent${key ? `?key=${encodeURIComponent(key)}` : ''}`,
         {},
         {
           ...(options.system ? { systemInstruction: { parts: [{ text: options.system }] } } : {}),
@@ -111,7 +113,7 @@ export const completeText = async (
     if (provider.protocol === 'openai-responses') {
       const body = await post(
         `${base}/responses`,
-        { Authorization: `Bearer ${apiKey}` },
+        bearerHeader(apiKey),
         {
           model: modelId,
           input: prompt,
@@ -145,7 +147,7 @@ export const completeText = async (
     }
     const body = await post(
       `${base}/chat/completions`,
-      { Authorization: `Bearer ${apiKey}` },
+      bearerHeader(apiKey),
       {
         model: modelId,
         max_tokens: maxTokens,

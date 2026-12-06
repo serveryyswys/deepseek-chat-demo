@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
-import { fetchBalance } from './api/balance.js'
+import { BalanceUnsupportedError, fetchBalance, fetchProviderBalance } from './api/balance.js'
 import { useSettings } from './settings.js'
+import { activeModel, useSpectrum } from './spectrum/store.js'
 
 /** 余额轮询间隔：与官网一致，20 秒一次 */
 export const BALANCE_POLL_INTERVAL = 20_000
@@ -10,10 +11,20 @@ const REFRESH_ON_VISIBLE_AFTER = 10_000
 
 export type BalanceStatus = 'idle' | 'checking' | 'ok' | 'insufficient' | 'error'
 
+/** 一次余额查询要打的对象：内置 DeepSeek 走站内接口，模型谱走对应提供商的余额接口 */
+type BalanceSource = {
+  /** 提示条里展示的名字（当前模型名） */
+  label: string
+  apiKey: string
+  provider?: { presetId?: string; baseUrl: string }
+}
+
 type BalanceState = {
   status: BalanceStatus
   checkedAt: number | null
-  check: (apiKey: string) => Promise<void>
+  /** 本次结论对应的模型名，提示条按它措辞 */
+  label: string | null
+  check: (source: BalanceSource) => Promise<void>
   reset: () => void
 }
 
@@ -21,10 +32,30 @@ type BalanceState = {
 let requestId = 0
 let pending: AbortController | null = null
 
+/** 当前该查谁的余额：开了模型谱用选中的模型，否则用内置 DeepSeek Key */
+const currentSource = (): BalanceSource | null => {
+  const { spectrumEnabled, apiKey } = useSettings.getState()
+  if (spectrumEnabled) {
+    const active = activeModel()
+    if (active) {
+      return {
+        label: active.model.name,
+        apiKey: active.apiKey,
+        provider: { presetId: active.provider.presetId, baseUrl: active.provider.baseUrl },
+      }
+    }
+  }
+  return apiKey ? { label: 'DeepSeek', apiKey } : null
+}
+
+const signatureOf = (source: BalanceSource | null): string =>
+  source ? [source.label, source.provider?.baseUrl ?? '', source.apiKey].join('\u0000') : ''
+
 export const useBalance = create<BalanceState>((set, get) => ({
   status: 'idle',
   checkedAt: null,
-  check: async (apiKey) => {
+  label: null,
+  check: async (source) => {
     const id = ++requestId
     pending?.abort()
     const controller = new AbortController()
@@ -34,18 +65,31 @@ export const useBalance = create<BalanceState>((set, get) => ({
       set({ status: 'checking' })
     }
     try {
-      const snapshot = await fetchBalance(apiKey, controller.signal)
+      const snapshot = source.provider
+        ? await fetchProviderBalance(source.provider, source.apiKey, controller.signal)
+        : await fetchBalance(source.apiKey, controller.signal)
       if (id !== requestId) {
         return
       }
-      set({ status: snapshot.isAvailable ? 'ok' : 'insufficient', checkedAt: Date.now() })
-    } catch {
+      set({
+        status: snapshot.isAvailable ? 'ok' : 'insufficient',
+        checkedAt: Date.now(),
+        label: source.label,
+      })
+    } catch (error) {
       if (id !== requestId || controller.signal.aborted) {
+        return
+      }
+      // 没有余额接口的厂商：静默停在这一状态，不提示也不误报
+      if (error instanceof BalanceUnsupportedError) {
+        if (get().status !== 'insufficient') {
+          set({ status: 'idle', checkedAt: Date.now(), label: source.label })
+        }
         return
       }
       // 网络或鉴权失败不覆盖已有结论，避免误报或误清余额不足提示
       if (get().status !== 'ok' && get().status !== 'insufficient') {
-        set({ status: 'error' })
+        set({ status: 'error', label: source.label })
       }
     } finally {
       if (pending === controller) {
@@ -57,43 +101,59 @@ export const useBalance = create<BalanceState>((set, get) => ({
     requestId += 1
     pending?.abort()
     pending = null
-    set({ status: 'idle', checkedAt: null })
+    set({ status: 'idle', checkedAt: null, label: null })
   },
 }))
 
 /** 请求被服务端以余额不足拒绝时，立即切到不足状态，不等下一次轮询 */
 export const markBalanceInsufficient = () => {
-  useBalance.setState({ status: 'insufficient', checkedAt: Date.now() })
+  const source = currentSource()
+  useBalance.setState({
+    status: 'insufficient',
+    checkedAt: Date.now(),
+    ...(source ? { label: source.label } : {}),
+  })
 }
 
 /** 一轮请求结束后立刻复查余额：用量会改变余额，不必等下一次轮询 */
 export const refreshBalance = () => {
-  const { apiKey } = useSettings.getState()
-  if (apiKey) {
-    void useBalance.getState().check(apiKey)
+  const source = currentSource()
+  if (source) {
+    void useBalance.getState().check(source)
   }
 }
 
-/** 应用内唯一的余额轮询入口：Key 变化时立刻重查，之后按固定间隔轮询 */
+/**
+ * 应用内唯一的余额轮询入口：模型、提供商或 Key 变化时立刻重查，之后按固定间隔轮询。
+ * 每个 tick 重新解析当前模型，避免切模型后还拿上一个提供的 Key 去查。
+ */
 export const useBalancePolling = () => {
+  const spectrumEnabled = useSettings((state) => state.spectrumEnabled)
   const apiKey = useSettings((state) => state.apiKey)
+  const activeId = useSpectrum((state) => state.activeModelId)
+  const providers = useSpectrum((state) => state.providers)
+  const models = useSpectrum((state) => state.models)
   const check = useBalance((state) => state.check)
+  const signature = signatureOf(currentSource())
 
   useEffect(() => {
     const { reset } = useBalance.getState()
     reset()
-    if (!apiKey) {
-      return
-    }
     let stopped = false
     // 打开或刷新页面先查一次，不因标签页在后台而跳过
-    void check(apiKey)
     const run = () => {
       if (stopped || document.visibilityState !== 'visible') {
         return
       }
-      void check(apiKey)
+      const source = currentSource()
+      if (source) {
+        void check(source)
+      }
     }
+    if (!signature) {
+      return
+    }
+    run()
     const timer = window.setInterval(run, BALANCE_POLL_INTERVAL)
     const onVisibilityChange = () => {
       if (stopped || document.visibilityState !== 'visible') {
@@ -101,7 +161,7 @@ export const useBalancePolling = () => {
       }
       const { checkedAt } = useBalance.getState()
       if (checkedAt === null || Date.now() - checkedAt >= REFRESH_ON_VISIBLE_AFTER) {
-        void check(apiKey)
+        run()
       }
     }
     document.addEventListener('visibilitychange', onVisibilityChange)
@@ -110,5 +170,5 @@ export const useBalancePolling = () => {
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }
-  }, [apiKey, check])
+  }, [signature, check, spectrumEnabled, apiKey, activeId, providers, models])
 }

@@ -19,9 +19,18 @@ const Notice = ({ text }: { text: string }) => (
 export const InputNotice = () => {
   const t = useTranslate()
   const balanceInsufficient = useBalance((state) => state.status === 'insufficient')
+  const balanceLabel = useBalance((state) => state.label)
   const dayLimited = useDailyLimitReached()
   if (balanceInsufficient) {
-    return <Notice text={t('balanceInsufficientBanner')} />
+    return (
+      <Notice
+        text={
+          balanceLabel
+            ? t('balanceInsufficientBannerFor', { name: balanceLabel })
+            : t('balanceInsufficientBanner')
+        }
+      />
+    )
   }
   if (dayLimited) {
     return <Notice text={t('dailyLimitBanner', { time: formatRecoveryTime(nextRecoveryAt()) })} />

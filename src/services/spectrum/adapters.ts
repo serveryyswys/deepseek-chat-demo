@@ -10,6 +10,7 @@ import type {
   StopReason,
 } from '../api/types.js'
 import type { ProviderConfig } from './types.js'
+import { anthropicHeader, bearerHeader } from './auth.js'
 import { protocolParams } from './params.js'
 
 /** 一轮对话实际要打的地址与凭据 */
@@ -240,7 +241,7 @@ async function* streamChat(target: Target, body: CreateMessageRequest, signal: A
   const response = await request(url, {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${target.apiKey}`,
+      ...bearerHeader(target.apiKey),
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
     },
@@ -365,7 +366,7 @@ async function* streamResponses(target: Target, body: CreateMessageRequest, sign
   const response = await request(url, {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${target.apiKey}`,
+      ...bearerHeader(target.apiKey),
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
     },
@@ -480,8 +481,8 @@ const toGeminiContents = (body: CreateMessageRequest): unknown[] => {
 async function* streamGemini(target: Target, body: CreateMessageRequest, signal: AbortSignal) {
   const blocks = writer()
   const base = target.provider.baseUrl.replace(/\/+$/, '')
-  const key = target.apiKey
-  const url = `${base}/models/${encodeURIComponent(target.modelId)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`
+  const key = target.apiKey.trim()
+  const url = `${base}/models/${encodeURIComponent(target.modelId)}:streamGenerateContent?alt=sse${key ? `&key=${encodeURIComponent(key)}` : ''}`
   const declarations = (body.tools ?? []).flatMap((tool) =>
     'input_schema' in tool
       ? [
@@ -586,8 +587,6 @@ async function* streamGemini(target: Target, body: CreateMessageRequest, signal:
 
 // ---------- Anthropic ----------
 
-const ANTHROPIC_VERSION = '2023-06-01'
-
 async function* streamAnthropic(target: Target, body: CreateMessageRequest, signal: AbortSignal) {
   const base = target.provider.baseUrl.replace(/\/+$/, '')
   // 只有 DeepSeek 认识思考、标题与安全审核这些扩展字段，其他 Anthropic 兼容服务按标准字段发
@@ -615,8 +614,7 @@ async function* streamAnthropic(target: Target, body: CreateMessageRequest, sign
   const response = await request(`${base}/messages`, {
     method: 'POST',
     headers: {
-      'x-api-key': target.apiKey,
-      'anthropic-version': ANTHROPIC_VERSION,
+      ...anthropicHeader(target.apiKey),
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
     },

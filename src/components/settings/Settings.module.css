@@ -545,14 +545,20 @@
 
 .switch {
   position: relative;
-  flex-shrink: 0;
+  flex: 0 0 auto;
+  box-sizing: border-box;
   width: 36px;
+  min-width: 36px;
+  max-width: 36px;
   height: 20px;
+  min-height: 20px;
+  max-height: 20px;
   padding: 0;
   border: none;
   border-radius: 999px;
   background-color: var(--dsw-alias-interactive-bg-active);
   cursor: pointer;
+  appearance: none;
   transition: background-color var(--ds-transition-duration) var(--ds-ease-in-out);
 }
 
@@ -1297,7 +1303,8 @@
     font-size: 12px;
   }
 
-  .spectrumModelActions > button {
+  /* 只放宽按钮，开关是固定尺寸控件，不能被 flex 拉长 */
+  .spectrumModelActions > .cellButton {
     flex: 1 1 calc(50% - 6px);
   }
 

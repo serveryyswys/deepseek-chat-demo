@@ -43,6 +43,7 @@ import {
   writeProviderKey,
 } from '../../services/spectrum/store.js'
 import { PROVIDER_PRESETS, type ProviderPreset } from '../../services/spectrum/catalog.js'
+import { providerNeedsKey } from '../../services/spectrum/auth.js'
 import {
   ModelsUnsupportedError,
   fetchProviderModels,
@@ -2297,6 +2298,11 @@ const SpectrumProviderDialog = ({
               type="password"
               value={apiKey}
               autoComplete="off"
+              placeholder={
+                preset !== 'custom' && !providerNeedsKey(preset)
+                  ? t('settingsSpectrumApiKeyOptional')
+                  : undefined
+              }
               onChange={(event) => setApiKey(event.target.value)}
             />
           </label>
@@ -2353,7 +2359,7 @@ const SpectrumModels = () => {
 
   const fetchModelsFor = async (provider: ProviderConfig) => {
     const apiKey = readProviderKey(provider.id)
-    if (!provider.baseUrl || !apiKey) {
+    if (!provider.baseUrl || (providerNeedsKey(provider) && !apiKey)) {
       showToast(t('settingsSpectrumNeedSource'))
       return
     }
@@ -2522,6 +2528,9 @@ const SpectrumModels = () => {
                   label={t('settingsSpectrumApiKey')}
                   value={key}
                   secret
+                  placeholder={
+                    providerNeedsKey(current) ? undefined : t('settingsSpectrumApiKeyOptional')
+                  }
                   onCommit={(value) => writeProviderKey(current.id, value)}
                 />
                 <SpectrumField
@@ -2611,7 +2620,7 @@ const SpectrumModels = () => {
                         variant="outlined"
                         size="m"
                         className={styles.cellButton}
-                        disabled={testingId === model.id || !key}
+                        disabled={testingId === model.id || (providerNeedsKey(current) && !key)}
                         onClick={() => void test(model)}
                       >
                         {testingId === model.id

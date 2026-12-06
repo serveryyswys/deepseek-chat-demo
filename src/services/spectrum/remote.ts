@@ -1,5 +1,6 @@
 import { request } from '../api/client.js'
 import type { ModelConfig, ProviderConfig } from './types.js'
+import { anthropicHeader, bearerHeader } from './auth.js'
 
 /** 远端模型：列表接口能给出的只有 id 与可选显示名 */
 export type RemoteModel = { id: string; name?: string }
@@ -66,10 +67,14 @@ export const fetchProviderModels = async (
   const base = trimBase(provider.baseUrl)
   try {
     if (provider.protocol === 'gemini') {
-      const response = await request(`${base}/models?key=${encodeURIComponent(apiKey)}`, {
-        method: 'GET',
-        signal: timeout.signal,
-      })
+      const key = apiKey.trim()
+      const response = await request(
+        `${base}/models${key ? `?key=${encodeURIComponent(key)}` : ''}`,
+        {
+          method: 'GET',
+          signal: timeout.signal,
+        }
+      )
       return records((await readJson(response)).models).flatMap((item) => {
         const name = typeof item.name === 'string' ? item.name.replace(/^models\//, '') : ''
         if (!name) {
@@ -86,9 +91,7 @@ export const fetchProviderModels = async (
       })
     }
     const headers: Record<string, string> =
-      provider.protocol === 'anthropic'
-        ? { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' }
-        : { Authorization: `Bearer ${apiKey}` }
+      provider.protocol === 'anthropic' ? anthropicHeader(apiKey) : bearerHeader(apiKey)
     const response = await request(listUrl(provider), {
       method: 'GET',
       headers,
@@ -140,8 +143,7 @@ export const testModel = async (
         }),
         headers: {
           'Content-Type': 'application/json',
-          'x-api-key': apiKey,
-          'anthropic-version': '2023-06-01',
+          ...anthropicHeader(apiKey),
         },
         signal: timeout.signal,
       })
@@ -149,13 +151,14 @@ export const testModel = async (
     } else if (provider.protocol === 'openai-responses') {
       const response = await request(`${base}/responses`, {
         ...jsonBody({ model: model.modelId, input: 'ping', max_output_tokens: 16 }),
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+        headers: { 'Content-Type': 'application/json', ...bearerHeader(apiKey) },
         signal: timeout.signal,
       })
       await response.text()
     } else if (provider.protocol === 'gemini') {
+      const key = apiKey.trim()
       const response = await request(
-        `${base}/models/${encodeURIComponent(model.modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        `${base}/models/${encodeURIComponent(model.modelId)}:generateContent${key ? `?key=${encodeURIComponent(key)}` : ''}`,
         {
           ...jsonBody({
             contents: [{ parts: [{ text: 'ping' }] }],
@@ -173,7 +176,7 @@ export const testModel = async (
           messages: [{ role: 'user', content: 'ping' }],
           stream: false,
         }),
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+        headers: { 'Content-Type': 'application/json', ...bearerHeader(apiKey) },
         signal: timeout.signal,
       })
       await response.text()

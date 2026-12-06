@@ -184,7 +184,10 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     }
     // 余额不足时与服务端拒绝一样直接拦下，避免白发一次请求
     if (useBalance.getState().status === 'insufficient') {
-      showToast(t('balanceInsufficientBanner'))
+      const { label } = useBalance.getState()
+      showToast(
+        label ? t('balanceInsufficientBannerFor', { name: label }) : t('balanceInsufficientBanner')
+      )
       return
     }
     // v4-pro 不支持图像理解，带图片发送会被服务端整条拒绝

@@ -33,15 +33,37 @@ export const classifyStatus = (status: number | undefined): ApiErrorCondition =>
   return 'other'
 }
 
-export const classifyApiError = (error: unknown): ApiErrorCondition => {
-  if (!(error instanceof ApiError)) {
-    return 'other'
+/** 各家把余额不足藏在 400/403/429 的文案里：只认明确的措辞，避免把限流误判成欠费 */
+const BALANCE_STRONG =
+  /insufficient[\s_-]*(balance|credits?)|exceeded_current_quota|余额不足|账户余额不足|欠费/i
+const BALANCE_WEAK =
+  /insufficient[\s_-]*quota|not enough (balance|credits?)|(balance|credits?)[\s_-]*(is\s+)?(too low|exhausted|run out)|quota\s+(exceeded|exhausted|insufficient)|额度不足|额度已用尽/i
+
+const isBalanceRejection = (condition: ApiErrorCondition, message: string): boolean => {
+  if (condition === 'insufficientBalance') {
+    return true
   }
+  // 鉴权、过大、服务端故障即使文案沾边也不是欠费
+  if (condition === 'unauthorized' || condition === 'tooLarge' || condition === 'serverBusy') {
+    return false
+  }
+  if (BALANCE_STRONG.test(message)) {
+    return true
+  }
+  // 429 上放宽的措辞容易与限流混淆，只认上面的明确说法
+  return condition !== 'rateLimited' && BALANCE_WEAK.test(message)
+}
+
+const readCondition = (error: ApiError): ApiErrorCondition => {
   if (error.status === undefined) {
     return error.kind === 'network' ? 'network' : 'other'
   }
-  return classifyStatus(error.status)
+  const condition = classifyStatus(error.status)
+  return isBalanceRejection(condition, error.message) ? 'insufficientBalance' : condition
 }
+
+export const classifyApiError = (error: unknown): ApiErrorCondition =>
+  error instanceof ApiError ? readCondition(error) : 'other'
 
 /** 重试可能成功的情况：网络、限流、服务端繁忙；参数或鉴权类错误重试无用 */
 export const isRetryableApiError = (error: unknown): boolean => {
