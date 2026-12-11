@@ -26,7 +26,7 @@ export const isEffortLevel = (value: unknown): value is EffortLevel =>
 
 export type Locale = 'zh-CN' | 'en-US'
 
-/** 附加提示词里的时间精度：只给日期 / 大致时间 / 精确到分 */
+/** 附加提示词里的时间精度：只给日期 / 大致时间 / 精确到秒 */
 export const TIME_MODES = ['date', 'rough', 'exact'] as const
 export type TimeMode = (typeof TIME_MODES)[number]
 
@@ -84,7 +84,7 @@ type Settings = {
   customPrompt: string
   /** 附加提示词：是否把当前时间、地区、模型名称告诉模型 */
   reminderTimeEnabled: boolean
-  /** 时间精度：只给日期 / 大致时间 / 精确到分 */
+  /** 时间精度：只给日期 / 大致时间 / 精确到秒 */
   reminderTimeMode: TimeMode
   reminderLocationEnabled: boolean
   reminderModelEnabled: boolean

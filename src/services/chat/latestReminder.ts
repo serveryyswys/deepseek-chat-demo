@@ -36,6 +36,7 @@ export const formatClock = (locale: Locale, now = new Date()): string =>
   new Intl.DateTimeFormat(locale, {
     hour: '2-digit',
     minute: '2-digit',
+    second: '2-digit',
     hour12: false,
   }).format(now)
 
@@ -126,16 +127,11 @@ export const createLatestReminder = (
   const parts: string[] = []
   if (settings.reminderTimeEnabled) {
     parts.push(formatDate(now) ?? '', weekday)
-    // 时间取用户本机时钟：大致时间只到小时，精确时间到分
-    if (settings.reminderTimeMode === 'rough' || settings.reminderTimeMode === 'exact') {
-      parts.push(
-        new Intl.DateTimeFormat(
-          settings.locale,
-          settings.reminderTimeMode === 'exact'
-            ? { hour: '2-digit', minute: '2-digit', hour12: false }
-            : { hour: 'numeric' }
-        ).format(now)
-      )
+    // 时间取用户本机时钟：大致时间只到小时，精确时间到秒
+    if (settings.reminderTimeMode === 'exact') {
+      parts.push(formatClock(settings.locale, now))
+    } else if (settings.reminderTimeMode === 'rough') {
+      parts.push(new Intl.DateTimeFormat(settings.locale, { hour: 'numeric' }).format(now))
     }
   }
   if (settings.reminderLocationEnabled) {
