@@ -228,7 +228,7 @@
   - 默认地址 `https://apifetch.xclcs.top`，可在「设置 → 模型谱 → 搜索 → 网页代理地址」
     换成自己的地址，清空则不使用中转；
   - 中转是一个零依赖的 Cloudflare Worker，源码与部署说明见
-    [chat-demo-relay](https://github.com/yyswys-yjyj/chat-demo-relay)；
+    [chat-demo-relay](https://github.com/serveryyswys/chat-demo-relay)；
   - 中转不可用时再试同源转发，站点自己配了这段也会命中；
 
   ```nginx
