@@ -5,6 +5,7 @@ import { classifyApiError } from '../api/errors.js'
 import { TTS_SAMPLE_RATE } from '../api/speech.js'
 import { synthesizeText } from '../spectrum/speech.js'
 import { useSettings } from '../settings.js'
+import { toSpeechText } from './speechText.js'
 
 /**
  * 朗读：同一时间只读一条回复。
@@ -23,6 +24,9 @@ export const useReadAloud = create<ReadAloudState>(() => ({ messageId: null, sta
 
 /** 首帧前多缓冲一点，减少网络抖动造成的断续 */
 const START_DELAY = 0.1
+
+/** 清洗后没有可念的字：单独提示，不当成合成失败 */
+const EMPTY_SPEECH = new Error('nothing to read')
 
 let current: { controller: AbortController; context: AudioContext } | null = null
 
@@ -55,6 +59,9 @@ const toFloat32 = (bytes: Uint8Array) => {
 }
 
 export const describeReadAloudError = (error: unknown): TranslationMessage | string => {
+  if (error === EMPTY_SPEECH) {
+    return { key: 'ttsNothingToRead' }
+  }
   if (error instanceof ApiError && error.kind === 'protocol') {
     return error.message
   }
@@ -88,6 +95,12 @@ export const toggleReadAloud = (
   if (reading === messageId) {
     return
   }
+  // 先去掉工具标签、卡片 JSON 与 markdown 符号，服务端不认这些自造语法
+  const speech = toSpeechText(text)
+  if (!speech) {
+    onError(EMPTY_SPEECH)
+    return
+  }
   const controller = new AbortController()
   const context = new AudioContext({ sampleRate: TTS_SAMPLE_RATE })
   current = { controller, context }
@@ -100,7 +113,7 @@ export const toggleReadAloud = (
     let lastSource: AudioBufferSourceNode | null = null
     let rest = new Uint8Array(0)
     try {
-      const stream = await synthesizeText(text, apiKey ?? '', ttsVoice, controller.signal)
+      const stream = await synthesizeText(speech, apiKey ?? '', ttsVoice, controller.signal)
       const reader = stream.getReader()
       controller.signal.addEventListener('abort', () => void reader.cancel().catch(() => {}))
       for (;;) {

@@ -300,6 +300,7 @@ export const zh = {
   ttsPlay: '朗读',
   ttsStop: '停止朗读',
   ttsUnavailable: '这条回答暂时无法朗读',
+  ttsNothingToRead: '这条回复只有标记、代码或图片，没有可朗读的文字',
   ttsFailed: '朗读失败，请稍后再试',
   retry: '重试',
   reminderModel: '模型',

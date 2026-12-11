@@ -320,6 +320,7 @@ export const en = {
   ttsPlay: 'Read aloud',
   ttsStop: 'Stop reading',
   ttsUnavailable: 'This answer cannot be read aloud right now',
+  ttsNothingToRead: 'This reply is only markup, code or images, so there is nothing to read',
   ttsFailed: 'Failed to read aloud. Please try again later.',
   retry: 'Retry',
   reminderModel: 'Model',
