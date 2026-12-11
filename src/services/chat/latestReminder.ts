@@ -83,7 +83,8 @@ export const createIdentityPrompt = (
   if (settings.reminderLocationEnabled) {
     const place = locationName(settings.location, settings.locale)
     if (place) {
-      parts.push(translate('identityLocation', { location: place }))
+      // 前面已经报了「用户是…」，这里接着用「位于…」，不重复主语
+      parts.push(translate(userName ? 'identityAt' : 'identityLocation', { location: place }))
     }
   }
   const lines = [`${head}${period}`]

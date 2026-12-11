@@ -282,8 +282,9 @@ export const en = {
   identityModel: 'You are {model}',
   identityAssistant: 'You are a helpful assistant',
   identityNow: 'it is now {time}',
-  identityUser: 'you are the assistant of {name}{birthday}',
+  identityUser: 'the user is {name}{birthday}',
   identityBirthday: ' (born {birthday})',
+  identityAt: 'located in {location}',
   identityLocation: 'the user is located in {location}',
   settingsTemperature: 'Temperature',
   settingsTemperatureDescription:
