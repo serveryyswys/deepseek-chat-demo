@@ -39,7 +39,7 @@ export const SEARCH_PRESETS: SearchPreset[] = [
     hintKey: 'settingsSearchLocalHint',
     baseUrl: '',
     needsKey: false,
-    keyword: false,
+    keyword: true,
   },
   {
     id: 'deepseek',
@@ -324,6 +324,84 @@ const hitsOf = (value: unknown): SearchHit[] => {
 
 const trimBase = (value: string): string => value.replace(/\/+$/, '')
 
+/** 本地检索：借只读阅读器抓 Bing 的 RSS 结果，不需要 Key；同一关键词短期缓存 */
+const LOCAL_CACHE_TTL = 5 * 60_000
+const LOCAL_CACHE_LIMIT = 20
+const localCache = new Map<string, { at: number; hits: SearchHit[] }>()
+
+const decodeEntities = (value: string): string =>
+  value
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+
+/** 阅读器把 RSS 转成 Markdown：每个结果是一条标题链接，下面是摘要、原文链接与时间 */
+const parseBingRss = (text: string): SearchHit[] => {
+  const hits: SearchHit[] = []
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim()
+    const heading = /^#{2,4}\s*\[(.+?)\]\((https?:\/\/[^)\s]+)\)$/.exec(trimmed)
+    if (heading) {
+      hits.push({
+        title: decodeEntities(heading[1]),
+        url: decodeEntities(heading[2]),
+        snippet: '',
+      })
+      continue
+    }
+    const current = hits[hits.length - 1]
+    if (!current || current.snippet || !trimmed) {
+      continue
+    }
+    // 摘要后面紧跟一条裸链接和发布时间，这两类不当作摘要
+    if (/^\[?https?:\/\//.test(trimmed) || /^[A-Z][a-z]{2}, \d/.test(trimmed)) {
+      continue
+    }
+    current.snippet = decodeEntities(trimmed)
+  }
+  const seen = new Set<string>()
+  return hits.filter((hit) => {
+    if (seen.has(hit.url)) {
+      return false
+    }
+    if (/(^|\.)bing\.com$|(^|\.)microsoft\.com$/i.test(new URL(hit.url).hostname)) {
+      return false
+    }
+    seen.add(hit.url)
+    return true
+  })
+}
+
+const localSearch = async (keyword: string, signal: AbortSignal): Promise<SearchHit[]> => {
+  const key = keyword.trim()
+  const cached = localCache.get(key)
+  if (cached && Date.now() - cached.at < LOCAL_CACHE_TTL) {
+    return cached.hits
+  }
+  const target = `https://www.bing.com/search?q=${encodeURIComponent(key.slice(0, 200))}&format=rss`
+  const response = await fetch(`https://r.jina.ai/${target}`, {
+    signal,
+    headers: { Accept: 'text/plain' },
+  })
+  if (!response.ok) {
+    throw new Error(`local search ${response.status}`)
+  }
+  const text = (await response.text()).trim()
+  // 阅读器报错时返回 JSON，不当作检索结果
+  if (!text || text.startsWith('{')) {
+    throw new Error('local search unavailable')
+  }
+  const hits = parseBingRss(text).slice(0, MAX_RESULTS)
+  localCache.set(key, { at: Date.now(), hits })
+  if (localCache.size > LOCAL_CACHE_LIMIT) {
+    const oldest = [...localCache.entries()].sort((a, b) => a[1].at - b[1].at)[0]
+    localCache.delete(oldest[0])
+  }
+  return hits
+}
+
 /** 阿里云百炼没有独立的检索接口：走 Anthropic 兼容的 Messages 接口，用服务端工具检索与抓取 */
 const dashscopeCall = async (
   entry: SearchEntry,
@@ -371,6 +449,9 @@ const providerSearch = async (
     return translate('webSearchToolEmptyQuery')
   }
   const base = trimBase(entry.baseUrl)
+  if (provider === 'local') {
+    return formatHits(await localSearch(keyword, signal))
+  }
   if (provider === 'dashscope') {
     if (!base) {
       return translate('webSearchToolNoBase')
