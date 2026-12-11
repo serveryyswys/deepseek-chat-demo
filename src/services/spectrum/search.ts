@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { translate, type TranslationKey } from '../../i18n/index.js'
 import { request } from '../api/client.js'
 import type { MessageUsage } from '../api/types.js'
-import { relayUrl } from '../chat/relay.js'
+import { DEFAULT_RELAY, relayUrl } from '../chat/relay.js'
 import { runWebFetch } from '../chat/webFetch.js'
 import { searchToolResult } from '../chat/webSearch.js'
 import { onSettingsApplied } from '../settings.js'
@@ -38,7 +38,8 @@ export const SEARCH_PRESETS: SearchPreset[] = [
     id: 'local',
     nameKey: 'settingsSearchLocal',
     hintKey: 'settingsSearchLocalHint',
-    baseUrl: '',
+    // 中转地址：默认用项目自建的 Worker，可换成自己的
+    baseUrl: DEFAULT_RELAY,
     needsKey: false,
     keyword: true,
   },

@@ -394,9 +394,8 @@ export const en = {
   settingsSpectrumTabAux: 'Auxiliary',
   settingsSearch: 'Search source',
   settingsSearchDescription: 'Searching and page reading go through the active source',
-  settingsRelay: 'Web relay URL',
-  settingsRelayHint:
-    'Page reading and local search go through {url}; clear it to turn relaying off',
+  settingsRelay: 'Relay URL',
+  settingsRelayHint: 'Local search and page reading go through it; defaults to {url}',
   settingsSearchAdd: 'Add search source',
   settingsSearchRemove: 'Remove search source',
   settingsSearchKey: 'Search API key',
