@@ -40,6 +40,63 @@ export const formatClock = (locale: Locale, now = new Date()): string =>
   }).format(now)
 
 /**
+ * 系统提示词开头的身位说明。
+ * latest_reminder 只喂给服务端，模型本身读不到，所以把同一批信息在正文里再说一遍。
+ */
+export const createIdentityPrompt = (
+  settings: ReminderSource,
+  modelLabel: string,
+  now = new Date()
+): string => {
+  const zh = settings.locale === 'zh-CN'
+  const joiner = zh ? '，' : ', '
+  const period = zh ? '。' : '.'
+  const head =
+    settings.reminderModelEnabled && modelLabel
+      ? translate('identityModel', { model: modelLabel })
+      : translate('identityAssistant')
+  const parts: string[] = []
+  if (settings.reminderTimeEnabled) {
+    const date = new Intl.DateTimeFormat(settings.locale, {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    }).format(now)
+    const weekday = new Intl.DateTimeFormat(settings.locale, { weekday: 'long' }).format(now)
+    const day = zh ? `${date} ${weekday}` : `${weekday}, ${date}`
+    const clock =
+      settings.reminderTimeMode === 'exact'
+        ? formatClock(settings.locale, now)
+        : settings.reminderTimeMode === 'rough'
+          ? new Intl.DateTimeFormat(settings.locale, { hour: 'numeric' }).format(now)
+          : ''
+    parts.push(translate('identityNow', { time: clock ? `${day} ${clock}` : day }))
+  }
+  const userName = settings.reminderUserEnabled ? settings.userName.trim() : ''
+  if (userName) {
+    const birthday =
+      settings.reminderBirthdayEnabled && settings.userBirthday
+        ? translate('identityBirthday', { birthday: settings.userBirthday })
+        : ''
+    parts.push(translate('identityUser', { name: userName, birthday }))
+  }
+  if (settings.reminderLocationEnabled) {
+    const place = locationName(settings.location, settings.locale)
+    if (place) {
+      parts.push(translate('identityLocation', { location: place }))
+    }
+  }
+  const lines = [`${head}${period}`]
+  if (parts.length > 0) {
+    const sentence = parts.join(joiner)
+    // 英文按句首大写，不依赖各片段自己的大小写
+    const text = zh ? sentence : `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}`
+    lines.push(`${text}${period}`)
+  }
+  return lines.join('\n')
+}
+
+/**
  * 提醒内容：
  * - DeepSeek 接口只认 <date>,<weekday>,<location>,<platform>,<language> 五个字段，
  *   多一个字段就会解析失败，因此这类模型只注入官方元信息；

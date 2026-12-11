@@ -279,6 +279,12 @@ export const en = {
   settingsReminderBirthdayDescription:
     'Tell the model your birthday for age- or date-aware replies',
   systemExactTime: 'Current time: {time}.',
+  identityModel: 'You are {model}',
+  identityAssistant: 'You are a helpful assistant',
+  identityNow: 'it is now {time}',
+  identityUser: 'you are the assistant of {name}{birthday}',
+  identityBirthday: ' (born {birthday})',
+  identityLocation: 'the user is located in {location}',
   settingsTemperature: 'Temperature',
   settingsTemperatureDescription:
     'Lower is steadier, higher is more random; no effect in thinking mode',
