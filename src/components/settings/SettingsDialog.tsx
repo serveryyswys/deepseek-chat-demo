@@ -2864,7 +2864,7 @@ const AddSearchDialog = ({ onClose }: { onClose: () => void }) => {
   )
 }
 
-/** 搜索源：当前来源负责检索与读取，其余来源可切换或删除 */
+/** 搜索源：指派开关放在列表前面，来源多时不用滑到底；各来源可切换或删除 */
 const SpectrumSearch = () => {
   const t = useTranslate()
   const entries = useSearch((state) => state.entries)
@@ -2887,6 +2887,7 @@ const SpectrumSearch = () => {
           </Button>
         }
       />
+      {entries.length > 0 ? <SearchRoles entries={entries} /> : null}
       {entries.map((entry) => {
         const preset = findSearchPreset(entry.provider)
         return (
@@ -2979,7 +2980,6 @@ const SpectrumSearch = () => {
           </div>
         )
       })}
-      {entries.length > 0 ? <SearchRoles entries={entries} /> : null}
       {dialog ? <AddSearchDialog onClose={() => setDialog(false)} /> : null}
     </>
   )
