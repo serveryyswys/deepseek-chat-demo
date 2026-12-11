@@ -154,8 +154,10 @@ const parseCard = (source: string): CardData | null => {
     return null
   }
   const record = body as Record<string, unknown>
+  const type = textOf(record.type, 20).toLowerCase()
   const title = textOf(record.title, 80)
-  if (!title) {
+  // 时间卡可以只给 value，其余卡片必须有标题
+  if (!title && type !== 'time') {
     return null
   }
   const data: CardData = { title }
@@ -187,7 +189,7 @@ const parseCard = (source: string): CardData | null => {
   if (footer) {
     data.footer = footer
   }
-  if (textOf(record.type, 20).toLowerCase() === 'location') {
+  if (type === 'location') {
     data.type = 'location'
     const address = textOf(record.address, 120)
     if (address) {
@@ -197,7 +199,7 @@ const parseCard = (source: string): CardData | null => {
     if (coords) {
       data.coords = coords
     }
-  } else if (textOf(record.type, 20).toLowerCase() === 'time') {
+  } else if (type === 'time') {
     data.type = 'time'
     const value = textOf(record.value, 20)
     if (value) {
