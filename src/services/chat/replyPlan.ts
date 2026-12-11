@@ -248,8 +248,8 @@ export const planReply = ({
   const edits = images && settings.imageGenSupportsEdit
   // 查看图片：开启图片生成即可把已生成的图放进上下文
   const reads = native && settings.imageGenEnabled
-  // 余额查询只在开关打开时声明，避免每轮都多一个工具
-  const balance = native && settings.balanceToolEnabled
+  // 余额查询是否可用只由开关决定；声明函数工具时还要叠加思考模式
+  const balance = settings.balanceToolEnabled
   const textAgent = native
     ? !thinking &&
       (searchViaText ||
@@ -259,7 +259,7 @@ export const planReply = ({
         reads ||
         balance ||
         ((settings.subagentsEnabled || settings.cursorEnabled) && !fineReadingFailed))
-    : searchViaText || files || webFetch
+    : searchViaText || files || webFetch || balance
   const toolMode =
     files ||
     subagents ||

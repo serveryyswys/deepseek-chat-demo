@@ -169,6 +169,7 @@ export type TextToolCall = {
     | 'edit_image'
     | 'read'
     | 'read_image'
+    | 'query_balance'
   input: Record<string, string>
   raw: string
 }
@@ -184,6 +185,7 @@ const TOOL_NAMES = new Set([
   'edit_image',
   'read',
   'read_image',
+  'query_balance',
 ])
 
 /** JSON 参数转成统一的字符串表；数组（如 files）用逗号连接 */
