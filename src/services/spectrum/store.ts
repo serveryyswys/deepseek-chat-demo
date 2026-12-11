@@ -333,7 +333,9 @@ export const removeProvider = (id: string): void => {
 }
 
 const presetKeyOf = (presetId: string | undefined): string =>
-  presetId === 'deepseek-openai' ? 'deepseek' : (presetId ?? '')
+  presetId === 'deepseek-openai' || presetId === 'deepseek-responses'
+    ? 'deepseek'
+    : (presetId ?? '')
 
 const catalogOf = (providerId: string, modelId: string) => {
   const provider = useSpectrum.getState().providers.find((item) => item.id === providerId)

@@ -47,6 +47,7 @@ const KIND_HOSTS: ReadonlyArray<readonly [BalanceKind, RegExp]> = [
 const KIND_PRESETS: Record<string, BalanceKind> = {
   deepseek: 'deepseek',
   'deepseek-openai': 'deepseek',
+  'deepseek-responses': 'deepseek',
   moonshot: 'moonshot',
   siliconflow: 'siliconflow',
   openrouter: 'openrouter',
