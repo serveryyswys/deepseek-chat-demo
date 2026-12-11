@@ -220,6 +220,21 @@
   没有就清掉正文、补一条提醒再生成一次；只补一次，不会无限重试。
 - **关闭模式**：为了让客户端工具能声明出去，服务端仍会带上搜索工具，因此额外用一条系统提示
   要求本轮不要联网搜索，只允许阅读用户给出的链接。
+- **本地搜索源**：搜索源选「本地搜索」时不需要 Key，客户端取 Bing 的 RSS 结果做关键词检索，
+  仍可继续用 `webfetch` 读正文。优先请求同源的 `/localsearch?q=…&format=rss`，站点没配这个
+  转发时回退到第三方阅读器 `r.jina.ai`（部分网络下不可达）。
+
+  同源转发是可选的部署优化，在站点配置里加一段即可：
+
+  ```nginx
+  location = /localsearch {
+      proxy_pass https://www.bing.com/search;
+      proxy_set_header Host www.bing.com;
+      proxy_set_header User-Agent "Mozilla/5.0";
+      proxy_ssl_server_name on;
+      proxy_ssl_name www.bing.com;
+  }
+  ```
 
 ## 官网限制做成了可配置
 

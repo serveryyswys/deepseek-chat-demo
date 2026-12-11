@@ -324,7 +324,7 @@ const hitsOf = (value: unknown): SearchHit[] => {
 
 const trimBase = (value: string): string => value.replace(/\/+$/, '')
 
-/** 本地检索：借只读阅读器抓 Bing 的 RSS 结果，不需要 Key；同一关键词短期缓存 */
+/** 本地检索：优先走同源转发取 Bing RSS，取不到再回退只读阅读器；不需要 Key */
 const LOCAL_CACHE_TTL = 5 * 60_000
 const LOCAL_CACHE_LIMIT = 20
 const localCache = new Map<string, { at: number; hits: SearchHit[] }>()
@@ -337,8 +337,38 @@ const decodeEntities = (value: string): string =>
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
 
+const stripTags = (value: string): string => value.replace(/<[^>]+>/g, ' ')
+
+/** 去掉重复与搜索站自己的链接 */
+const cleanHits = (hits: SearchHit[]): SearchHit[] => {
+  const seen = new Set<string>()
+  return hits.filter((hit) => {
+    if (!hit.url || seen.has(hit.url)) {
+      return false
+    }
+    if (/(^|\.)bing\.com$|(^|\.)microsoft\.com$/i.test(new URL(hit.url).hostname)) {
+      return false
+    }
+    seen.add(hit.url)
+    return true
+  })
+}
+
+/** 同源接口直接返回 RSS：item 里是标题、链接与带 HTML 的摘要 */
+const parseBingXml = (xml: string): SearchHit[] => {
+  const doc = new DOMParser().parseFromString(xml, 'text/xml')
+  const hits = [...doc.querySelectorAll('item')].map((item) => ({
+    title: decodeEntities(item.querySelector('title')?.textContent?.trim() ?? ''),
+    url: decodeEntities(item.querySelector('link')?.textContent?.trim() ?? ''),
+    snippet: decodeEntities(
+      stripTags(item.querySelector('description')?.textContent?.trim() ?? '')
+    ).trim(),
+  }))
+  return cleanHits(hits)
+}
+
 /** 阅读器把 RSS 转成 Markdown：每个结果是一条标题链接，下面是摘要、原文链接与时间 */
-const parseBingRss = (text: string): SearchHit[] => {
+const parseBingMarkdown = (text: string): SearchHit[] => {
   const hits: SearchHit[] = []
   for (const line of text.split(/\r?\n/)) {
     const trimmed = line.trim()
@@ -361,17 +391,33 @@ const parseBingRss = (text: string): SearchHit[] => {
     }
     current.snippet = decodeEntities(trimmed)
   }
-  const seen = new Set<string>()
-  return hits.filter((hit) => {
-    if (seen.has(hit.url)) {
-      return false
+  return cleanHits(hits)
+}
+
+/** 站点自己的转发接口，取不到（未部署或返回网页）时返回 null */
+const fetchSameOriginRss = async (
+  query: string,
+  signal: AbortSignal
+): Promise<SearchHit[] | null> => {
+  try {
+    const response = await fetch(`/localsearch?q=${query}&format=rss`, {
+      signal,
+      headers: { Accept: 'application/rss+xml, application/xml' },
+    })
+    if (!response.ok) {
+      return null
     }
-    if (/(^|\.)bing\.com$|(^|\.)microsoft\.com$/i.test(new URL(hit.url).hostname)) {
-      return false
+    const text = await response.text()
+    if (!text.includes('<rss') && !text.includes('<channel')) {
+      return null
     }
-    seen.add(hit.url)
-    return true
-  })
+    return parseBingXml(text)
+  } catch (error) {
+    if (signal.aborted) {
+      throw error
+    }
+    return null
+  }
 }
 
 const localSearch = async (keyword: string, signal: AbortSignal): Promise<SearchHit[]> => {
@@ -380,7 +426,20 @@ const localSearch = async (keyword: string, signal: AbortSignal): Promise<Search
   if (cached && Date.now() - cached.at < LOCAL_CACHE_TTL) {
     return cached.hits
   }
-  const target = `https://www.bing.com/search?q=${encodeURIComponent(key.slice(0, 200))}&format=rss`
+  const query = encodeURIComponent(key.slice(0, 200))
+  const remember = (hits: SearchHit[]): SearchHit[] => {
+    localCache.set(key, { at: Date.now(), hits })
+    if (localCache.size > LOCAL_CACHE_LIMIT) {
+      const oldest = [...localCache.entries()].sort((a, b) => a[1].at - b[1].at)[0]
+      localCache.delete(oldest[0])
+    }
+    return hits
+  }
+  const sameOrigin = await fetchSameOriginRss(query, signal)
+  if (sameOrigin && sameOrigin.length > 0) {
+    return remember(sameOrigin.slice(0, MAX_RESULTS))
+  }
+  const target = `https://www.bing.com/search?q=${query}&format=rss`
   const response = await fetch(`https://r.jina.ai/${target}`, {
     signal,
     headers: { Accept: 'text/plain' },
@@ -393,13 +452,7 @@ const localSearch = async (keyword: string, signal: AbortSignal): Promise<Search
   if (!text || text.startsWith('{')) {
     throw new Error('local search unavailable')
   }
-  const hits = parseBingRss(text).slice(0, MAX_RESULTS)
-  localCache.set(key, { at: Date.now(), hits })
-  if (localCache.size > LOCAL_CACHE_LIMIT) {
-    const oldest = [...localCache.entries()].sort((a, b) => a[1].at - b[1].at)[0]
-    localCache.delete(oldest[0])
-  }
-  return hits
+  return remember(parseBingMarkdown(text).slice(0, MAX_RESULTS))
 }
 
 /** 阿里云百炼没有独立的检索接口：走 Anthropic 兼容的 Messages 接口，用服务端工具检索与抓取 */
