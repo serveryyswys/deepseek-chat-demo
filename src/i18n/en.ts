@@ -641,6 +641,10 @@ export const en = {
   settingsFork: 'Branch button',
   settingsForkDescription:
     'Show “Branch in new chat” under each answer to start a new chat from that answer',
+  settingsSpoiler: 'Text spoiler',
+  settingsSpoilerDescription: 'Wrap text as !this! to keep it hidden until clicked',
+  settingsCard: 'Service card',
+  settingsCardDescription: 'Pass JSON inside <card> to render info cards such as time or weather',
   settingsSync: 'Cloud storage',
   settingsSyncDescription: 'Sync chats to S3-compatible storage across devices',
   settingsSyncEndpoint: 'Endpoint',

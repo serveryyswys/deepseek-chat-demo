@@ -15,6 +15,7 @@ import { EDIT_TOOL, IMAGE_TOOL, READ_TOOL, imageGenReady } from './imageGen.js'
 import { buildToolProtocol } from './textAgent.js'
 import { createIdentityPrompt } from './latestReminder.js'
 import { modelName } from '../models.js'
+import { CARD_ICON_HINT } from '../markdown/cardSpec.js'
 import type { AssistantMessage, FileAttachment } from './types.js'
 import { WEB_SEARCH_TOOL } from './webSearch.js'
 
@@ -38,6 +39,14 @@ const FETCH_PROMPT =
   '当前模型没有联网检索接口：需要外部信息时，用户消息里给出了链接就用 webfetch 读取正文；没有链接时直接说明无法检索，不要编造来源。'
 const FETCH_STRICT_PROMPT =
   '当前模型没有联网检索接口：本轮若用户消息里给出了链接，必须先读取链接正文再回答；没有链接时直接说明无法检索。'
+
+/** 扩展功能「挡板」：让模型用 !内容! 包住需要点一下才显示的内容 */
+const SPOILER_PROMPT =
+  '需要让用户先遮住、点开再看的内容（答案、剧透、关键结论）用 !内容! 包起来：写在同一行内，内容里不要再用感叹号，也不要嵌套。'
+/** 扩展功能「服务卡片」：一行一张 <card>，body 是 JSON */
+const CARD_PROMPT = `需要展示时间、天气、比分、指标这类结构化信息时，另起一行只放一张卡片：
+<card>{"icon":"sun","title":"深圳 · 晴","subtitle":"体感 28℃","items":[{"label":"温度","value":"26℃"},{"label":"湿度","value":"62%"}],"footer":"14:03 更新"}</card>
+规则：整张卡片写在一行；body 必须是合法 JSON，不要注释与尾逗号；title 必填，subtitle、footer 可选，items 最多 6 条；icon 只能取这些名字：${CARD_ICON_HINT}；卡片之外照常写说明，不要解释这段 XML。`
 
 /**
  * 本轮可以在客户端执行的本地工具。
@@ -298,7 +307,14 @@ export const planReply = ({
         reads,
       })
     : ''
-  const system = [identityPrompt, baseSystem, protocol, searchPrompt].filter(Boolean).join('\n\n')
+  // 挡板与服务卡片各自有开关，关着时不向模型提这套语法
+  const extras = [
+    settings.spoilerEnabled ? SPOILER_PROMPT : '',
+    settings.cardEnabled ? CARD_PROMPT : '',
+  ]
+  const system = [identityPrompt, baseSystem, ...extras, protocol, searchPrompt]
+    .filter(Boolean)
+    .join('\n\n')
   const tools = supportsTools
     ? declaredTools(
         serverSearch,

@@ -22,6 +22,8 @@ import { CodeBlock } from './CodeBlock.js'
 import { ImageAsLink, Link } from './Link.js'
 import { InlineMath, MathBlock } from './MathFormula.js'
 import { InlineToolsContext } from './inlineTools.js'
+import { ServiceCard } from './ServiceCard.js'
+import { Spoiler } from './Spoiler.js'
 
 /** 正文中间的工具行：按序号从上下文取工具数据 */
 const InlineTool = memo(function InlineTool({ index }: { index: number }) {
@@ -156,6 +158,10 @@ const MarkdownPhrasingContentItem = memo(function MarkdownPhrasingContentItem({
       return <TextContent>{node.value}</TextContent>
     case 'citation':
       return <CitationLink source={node.source} />
+    case 'spoiler':
+      return <Spoiler value={node.value} />
+    case 'card':
+      return <ServiceCard data={node.data} />
     case 'cursor':
       // AI 光标：行内闪烁的竖线，只在实际生成时出现
       return <span className="ds-markdown-cursor" aria-hidden />
@@ -226,6 +232,8 @@ const MarkdownBlockContentOrDefinitionContent = memo(
           return <Table node={node} key={index} />
         case 'list':
           return <List key={index} node={node} loading={loading} />
+        case 'card':
+          return <ServiceCard key={index} data={node.data} />
         default:
           // 脚注与定义已在解析时换成段落
           return null

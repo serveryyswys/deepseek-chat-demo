@@ -143,6 +143,10 @@ type Settings = {
   cursorEnabled: boolean
   /** 扩展功能：回答操作栏提供「在新对话中分支」 */
   forkEnabled: boolean
+  /** 扩展功能：!内容! 渲染成点击才显示的挡板 */
+  spoilerEnabled: boolean
+  /** 扩展功能：<card>{json}</card> 渲染成信息卡片 */
+  cardEnabled: boolean
   /** 扩展功能：允许模型生成图片 */
   imageGenEnabled: boolean
   /** 扩展功能：设置里的「图库」图片管理器 */
@@ -237,6 +241,8 @@ const KEYS = {
   subagentModelId: 'chat-demo:subagent-model-id',
   cursorEnabled: 'chat-demo:cursor-enabled',
   forkEnabled: 'chat-demo:fork-enabled',
+  spoilerEnabled: 'chat-demo:spoiler-enabled',
+  cardEnabled: 'chat-demo:card-enabled',
   imageGenEnabled: 'chat-demo:image-gen-enabled',
   galleryEnabled: 'chat-demo:gallery-enabled',
   spectrumEnabled: 'chat-demo:spectrum-enabled',
@@ -418,6 +424,8 @@ const readSettings = (): Settings => ({
   cursorEnabled: read(KEYS.cursorEnabled) === 'true',
   // 各扩展功能互不依赖，分支按钮只在自身开关打开时出现在操作栏
   forkEnabled: read(KEYS.forkEnabled) === 'true',
+  spoilerEnabled: read(KEYS.spoilerEnabled) === 'true',
+  cardEnabled: read(KEYS.cardEnabled) === 'true',
   imageGenEnabled: read(KEYS.imageGenEnabled) === 'true',
   galleryEnabled: read(KEYS.galleryEnabled) === 'true',
   spectrumEnabled: read(KEYS.spectrumEnabled) === 'true',
@@ -757,6 +765,16 @@ export const setCursorEnabled = (cursorEnabled: boolean) => {
 export const setForkEnabled = (forkEnabled: boolean) => {
   write(KEYS.forkEnabled, String(forkEnabled))
   useSettings.setState({ forkEnabled })
+}
+
+export const setSpoilerEnabled = (spoilerEnabled: boolean) => {
+  write(KEYS.spoilerEnabled, String(spoilerEnabled))
+  useSettings.setState({ spoilerEnabled })
+}
+
+export const setCardEnabled = (cardEnabled: boolean) => {
+  write(KEYS.cardEnabled, String(cardEnabled))
+  useSettings.setState({ cardEnabled })
 }
 
 export const setImageGenEnabled = (imageGenEnabled: boolean) => {

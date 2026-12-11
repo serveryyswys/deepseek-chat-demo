@@ -416,3 +416,105 @@
     opacity: 0;
   }
 }
+
+/**
+ * 挡板：!内容! 解析成的按钮。
+ * 默认把文字涂成和底色一致，点一下才显示。
+ */
+.ds-spoiler {
+  display: inline;
+  margin: 0;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 4px;
+  background-color: var(--dsw-alias-markdown-inline-code);
+  color: transparent;
+  font: inherit;
+  line-height: inherit;
+  cursor: pointer;
+  transition: color 0.12s ease;
+}
+
+.ds-spoiler:hover,
+.ds-spoiler:focus-visible {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.ds-spoiler-shown,
+.ds-spoiler-shown:hover {
+  color: inherit;
+  background-color: transparent;
+}
+
+/** 服务卡片：<card>{json}</card> 渲染出的信息块 */
+.ds-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: fit-content;
+  max-width: 420px;
+  margin: 10px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 14px;
+  background-color: var(--dsw-alias-markdown-inline-code);
+}
+
+.ds-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ds-card-icon {
+  flex: none;
+  color: var(--dsw-alias-brand-text);
+}
+
+.ds-card-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ds-card-title {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 600;
+}
+
+.ds-card-subtitle {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+}
+
+.ds-card-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px 20px;
+  margin: 0;
+}
+
+.ds-card-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ds-card-item dt {
+  color: var(--dsw-alias-label-caption);
+  font-size: 12px;
+}
+
+.ds-card-item dd {
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ds-card-footer {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}

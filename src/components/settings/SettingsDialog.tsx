@@ -122,6 +122,8 @@ import {
   setSubagentsEnabled,
   setCursorEnabled,
   setForkEnabled,
+  setSpoilerEnabled,
+  setCardEnabled,
   setGalleryEnabled,
   setBetterSearchEnabled,
   setSearchMode,
@@ -3234,6 +3236,8 @@ const ExtensionsSettings = () => {
   const maxSubagentDepth = useSettings((state) => state.maxSubagentDepth)
   const cursorEnabled = useSettings((state) => state.cursorEnabled)
   const forkEnabled = useSettings((state) => state.forkEnabled)
+  const spoilerEnabled = useSettings((state) => state.spoilerEnabled)
+  const cardEnabled = useSettings((state) => state.cardEnabled)
   const imageGenEnabled = useSettings((state) => state.imageGenEnabled)
   const galleryEnabled = useSettings((state) => state.galleryEnabled)
   const betterSearchEnabled = useSettings((state) => state.betterSearchEnabled)
@@ -3379,6 +3383,26 @@ const ExtensionsSettings = () => {
         status={null}
         action={
           <LimitSwitch checked={forkEnabled} label={t('settingsFork')} onChange={setForkEnabled} />
+        }
+      />
+      <SettingCell
+        label={t('settingsSpoiler')}
+        description={t('settingsSpoilerDescription')}
+        status={null}
+        action={
+          <LimitSwitch
+            checked={spoilerEnabled}
+            label={t('settingsSpoiler')}
+            onChange={setSpoilerEnabled}
+          />
+        }
+      />
+      <SettingCell
+        label={t('settingsCard')}
+        description={t('settingsCardDescription')}
+        status={null}
+        action={
+          <LimitSwitch checked={cardEnabled} label={t('settingsCard')} onChange={setCardEnabled} />
         }
       />
       <SettingCell
