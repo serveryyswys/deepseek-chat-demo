@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { useTranslate } from '../../i18n/index.js'
 import { estimateUsage } from '../../services/budget.js'
 import { estimateWithPricing } from '../../services/spectrum/pricing.js'
+import { useSettings } from '../../services/settings.js'
 import type { AssistantMessage } from '../../services/chat/types.js'
 import { modelName } from '../../services/models.js'
 import { useAnchoredPosition, useDismiss } from '../base/anchored.js'
@@ -63,14 +64,15 @@ export const UsagePopover = ({ message }: { message: AssistantMessage }) => {
     { align: 'end', offset: 6 }
   )
   useDismiss(open, [anchorRef, floatingRef], () => setOpen(false))
+  const spectrumOn = useSettings((state) => state.spectrumEnabled)
   if (!message.usage) {
     return null
   }
   const model = message.model ?? 'deepseek-flash'
   // 模型谱里选的模型按真实名字展示，内置模型继续用界面名
   const label = message.modelLabel ?? modelName(model)
-  // 模型谱里配了用量模板就按它的单价算，否则沿用内置 DeepSeek 价格表
-  const pricing = message.modelPricing?.enabled ? message.modelPricing : null
+  // 模型谱关闭时一律按内置人民币价表算，不看消息里留下的用量模板
+  const pricing = spectrumOn && message.modelPricing?.enabled ? message.modelPricing : null
   const estimate = pricing
     ? estimateWithPricing(message.usage, pricing)
     : estimateUsage(message.usage, model)
