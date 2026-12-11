@@ -604,6 +604,10 @@ async function* streamAnthropic(target: Target, body: CreateMessageRequest, sign
   const base = target.provider.baseUrl.replace(/\/+$/, '')
   // 只有 DeepSeek 认识思考、标题与安全审核这些扩展字段，其他 Anthropic 兼容服务按标准字段发
   const deepseek = target.provider.presetId === 'deepseek'
+  // DeepSeek 端点要求客户端工具与 deepseek_web_search 一起声明；其它兼容服务不认识 deepseek_* 工具
+  const tools = isDeepSeekAnthropic(target.provider)
+    ? body.tools
+    : (body.tools ?? []).filter((tool) => 'input_schema' in tool)
   const payload: Record<string, unknown> = {
     model: target.modelId,
     system: body.system,
@@ -613,10 +617,7 @@ async function* streamAnthropic(target: Target, body: CreateMessageRequest, sign
     temperature: body.temperature,
     top_p: body.top_p,
     stop_sequences: body.stop_sequences,
-    // 只发客户端函数工具；deepseek_web_search 这类服务端工具 Anthropic 不认识
-    ...(body.tools?.some((tool) => 'input_schema' in tool)
-      ? { tools: body.tools.filter((tool) => 'input_schema' in tool) }
-      : {}),
+    ...(tools && tools.length > 0 ? { tools } : {}),
     ...(deepseek
       ? {
           thinking: body.thinking,
