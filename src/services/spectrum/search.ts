@@ -31,6 +31,8 @@ export type SearchPreset = {
   needsKey: boolean
   /** 是否能按关键词检索；不能时只读取已知链接 */
   keyword: boolean
+  /** 是否能按关键词搜图；没有图片接口的来源不能指派图片搜索 */
+  image: boolean
 }
 
 export const SEARCH_PRESETS: SearchPreset[] = [
@@ -42,6 +44,7 @@ export const SEARCH_PRESETS: SearchPreset[] = [
     baseUrl: DEFAULT_RELAY,
     needsKey: false,
     keyword: true,
+    image: false,
   },
   {
     id: 'deepseek',
@@ -50,6 +53,7 @@ export const SEARCH_PRESETS: SearchPreset[] = [
     baseUrl: '',
     needsKey: true,
     keyword: true,
+    image: false,
   },
   {
     id: 'zhipu',
@@ -58,6 +62,7 @@ export const SEARCH_PRESETS: SearchPreset[] = [
     baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
     needsKey: true,
     keyword: true,
+    image: false,
   },
   {
     id: 'dashscope',
@@ -66,6 +71,7 @@ export const SEARCH_PRESETS: SearchPreset[] = [
     baseUrl: '',
     needsKey: true,
     keyword: true,
+    image: false,
   },
   {
     id: 'tavily',
@@ -74,6 +80,7 @@ export const SEARCH_PRESETS: SearchPreset[] = [
     baseUrl: 'https://api.tavily.com',
     needsKey: true,
     keyword: true,
+    image: true,
   },
   {
     id: 'exa',
@@ -82,6 +89,7 @@ export const SEARCH_PRESETS: SearchPreset[] = [
     baseUrl: 'https://api.exa.ai',
     needsKey: true,
     keyword: true,
+    image: false,
   },
   {
     id: 'brave',
@@ -90,6 +98,7 @@ export const SEARCH_PRESETS: SearchPreset[] = [
     baseUrl: 'https://api.search.brave.com/res/v1',
     needsKey: true,
     keyword: true,
+    image: true,
   },
   {
     id: 'searxng',
@@ -98,6 +107,7 @@ export const SEARCH_PRESETS: SearchPreset[] = [
     baseUrl: '',
     needsKey: false,
     keyword: true,
+    image: true,
   },
 ]
 
@@ -117,7 +127,7 @@ export type SearchEntry = {
 }
 
 /** 复合搜索提供商（界面上叫「配置搜索提供商」）：把不同用途指派到不同搜索源 */
-export const SEARCH_ROLES = ['keyword', 'fetch'] as const
+export const SEARCH_ROLES = ['keyword', 'fetch', 'image'] as const
 export type SearchRole = (typeof SEARCH_ROLES)[number]
 /** 用途 → 搜索源 id；缺省表示沿用当前搜索源 */
 export type SearchRoles = Partial<Record<SearchRole, string>>
@@ -260,6 +270,15 @@ export const searchCanQuery = (): boolean => {
     return false
   }
   return findSearchPreset(active.entry.provider)?.keyword ?? false
+}
+
+/** 图片搜索是否可用：当前图片源必须有图片接口 */
+export const searchCanImage = (): boolean => {
+  const active = searchFor('image')
+  if (!active) {
+    return false
+  }
+  return findSearchPreset(active.entry.provider)?.image ?? false
 }
 
 export const addSearchProvider = (provider: SearchProvider, apiKey: string): string => {
@@ -796,5 +815,137 @@ export const runFetchTool = async (url: string, signal: AbortSignal): Promise<st
       throw error
     }
     return `读取失败：${error instanceof Error ? error.message : String(error)}`
+  }
+}
+
+// ---------- 图片检索 ----------
+
+type ImageHit = { title: string; image: string; page: string }
+
+const formatImages = (hits: ImageHit[]): string =>
+  hits.length === 0
+    ? translate('imageSearchToolNoResult')
+    : [
+        translate('imageSearchToolIntro', { count: hits.length }),
+        ...hits.map(
+          (hit, index) => `${index + 1}. ${hit.title}\n图片：${hit.image}\n来源：${hit.page}`
+        ),
+      ].join('\n\n')
+
+/** 各来源的图片检索；只有 SearXNG、Brave、Tavily 提供图片接口 */
+const providerImageSearch = async (
+  provider: SearchProvider,
+  entry: SearchEntry,
+  apiKey: string,
+  query: string,
+  signal: AbortSignal
+): Promise<string> => {
+  const keyword = query.trim()
+  const base = trimBase(entry.baseUrl)
+  if (provider === 'searxng') {
+    const response = await request(
+      `${base}/search?q=${encodeURIComponent(keyword)}&format=json&categories=images`,
+      { method: 'GET', headers: { Accept: 'application/json' }, signal }
+    )
+    const body = (await response.json()) as unknown
+    const list = isRecord(body) && Array.isArray(body.results) ? body.results : []
+    const hits = list.flatMap((item) => {
+      if (!isRecord(item) || typeof item.img_src !== 'string' || !item.img_src) {
+        return []
+      }
+      return [
+        {
+          title: typeof item.title === 'string' && item.title ? item.title : item.img_src,
+          image: item.img_src,
+          page: typeof item.url === 'string' ? item.url : '',
+        },
+      ]
+    })
+    return formatImages(hits.slice(0, MAX_RESULTS))
+  }
+  if (provider === 'brave') {
+    const response = await request(
+      `${base}/images/search?q=${encodeURIComponent(keyword)}&count=${MAX_RESULTS}`,
+      {
+        method: 'GET',
+        headers: { Accept: 'application/json', 'X-Subscription-Token': apiKey },
+        signal,
+      }
+    )
+    const body = (await response.json()) as unknown
+    const list = isRecord(body) && Array.isArray(body.results) ? body.results : []
+    const hits = list.flatMap((item) => {
+      if (!isRecord(item)) {
+        return []
+      }
+      const properties = isRecord(item.properties) ? item.properties : {}
+      const image = typeof properties.url === 'string' ? properties.url : ''
+      if (!image) {
+        return []
+      }
+      return [
+        {
+          title: typeof item.title === 'string' && item.title ? item.title : image,
+          image,
+          page: typeof item.url === 'string' ? item.url : '',
+        },
+      ]
+    })
+    return formatImages(hits.slice(0, MAX_RESULTS))
+  }
+  if (provider === 'tavily') {
+    const response = await request(`${base}/search`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: keyword, max_results: MAX_RESULTS, include_images: true }),
+      signal,
+    })
+    const body = (await response.json()) as unknown
+    const list = isRecord(body) && Array.isArray(body.images) ? body.images : []
+    // images 可以是直链数组，也可以是 {url, description}
+    const hits = list.flatMap((item) =>
+      typeof item === 'string'
+        ? [{ title: item, image: item, page: '' }]
+        : isRecord(item) && typeof item.url === 'string'
+          ? [
+              {
+                title:
+                  typeof item.description === 'string' && item.description
+                    ? item.description
+                    : item.url,
+                image: item.url,
+                page: '',
+              },
+            ]
+          : []
+    )
+    return formatImages(hits.slice(0, MAX_RESULTS))
+  }
+  return translate('imageSearchToolUnsupported')
+}
+
+/** 图片检索的统一入口：按「图片搜索」指派的搜索源取图片直链 */
+export const runImageSearchTool = async (query: string, signal: AbortSignal): Promise<string> => {
+  const keyword = query.trim()
+  if (!keyword) {
+    return translate('imageSearchToolEmptyQuery')
+  }
+  const active = searchFor('image')
+  if (!active || !searchCanImage()) {
+    return translate('imageSearchToolUnsupported')
+  }
+  try {
+    return await providerImageSearch(
+      active.entry.provider,
+      active.entry,
+      active.apiKey,
+      keyword,
+      signal
+    )
+  } catch (error) {
+    if (signal.aborted) {
+      throw error
+    }
+    return translate('imageSearchToolFailed')
   }
 }

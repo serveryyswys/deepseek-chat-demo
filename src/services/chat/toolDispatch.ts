@@ -3,9 +3,9 @@ import type { ChatModel, MessageUsage } from '../api/types.js'
 import { runFileTool } from './fileTools.js'
 import { runBalanceTool } from './balanceTool.js'
 import { loadFile } from './db.js'
-import { runImageTool, runReadImageTool } from './imageGen.js'
+import { runImageTool, runReadImageTool, runReadUrlImage } from './imageGen.js'
 import { transcribeAudio } from '../spectrum/speech.js'
-import { runFetchTool, runSearchTool } from '../spectrum/search.js'
+import { runFetchTool, runImageSearchTool, runSearchTool } from '../spectrum/search.js'
 import { isChatModel, useSettings } from '../settings.js'
 import { pickSubagentFiles, runSubagent } from './subagent.js'
 import type { FileAttachment } from './types.js'
@@ -18,6 +18,8 @@ export type ToolAllow = {
   edits: boolean
   reads: boolean
   search: boolean
+  /** 按关键词取网图直链 */
+  imageSearch: boolean
   /** 非原生模型读取已知链接 */
   fetch: boolean
   /** 模型主动查询当前提供商的余额 */
@@ -112,6 +114,9 @@ export const runToolCall = async (
       }),
     }
   }
+  if (name === 'image_search' && allow.imageSearch) {
+    return { content: await runImageSearchTool(String(input.query ?? ''), signal) }
+  }
   if (name === 'webfetch' && allow.fetch) {
     return { content: await runFetchTool(String(input.url ?? ''), signal) }
   }
@@ -122,6 +127,14 @@ export const runToolCall = async (
   if ((name === 'read' || name === 'read_image') && allow.reads) {
     const target = String(input.file ?? input.image ?? '').trim()
     const file = findFile(runtime.attached, target)
+    // 网址先探测是不是图片：是就下载进图库并放进上下文，不是按网页正文读取
+    if (!file && /^https?:\/\//i.test(target)) {
+      const fetched = await runReadUrlImage(target, signal)
+      if (fetched.kind === 'image') {
+        return { content: fetched.content, images: fetched.images, files: fetched.files }
+      }
+      return { content: await runFetchTool(target, signal) }
+    }
     if (!file) {
       return { content: `读取失败：对话里没有「${target}」这个附件。` }
     }

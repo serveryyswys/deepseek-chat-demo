@@ -2996,6 +2996,13 @@ const SearchRoles = ({ entries }: { entries: SearchEntry[] }) => {
     { value: '', label: t('settingsSearchRoleDefault') },
     ...entries.map((entry) => ({ value: entry.id, label: entry.name })),
   ]
+  // 只有带图片接口的来源能搜图，其余不列进来，避免选中后才发现不可用
+  const imageOptions = [
+    { value: '', label: t('settingsSearchRoleDefault') },
+    ...entries
+      .filter((entry) => findSearchPreset(entry.provider)?.image)
+      .map((entry) => ({ value: entry.id, label: entry.name })),
+  ]
   return (
     <div className={styles.spectrumGroup}>
       <SettingCell
@@ -3022,6 +3029,19 @@ const SearchRoles = ({ entries }: { entries: SearchEntry[] }) => {
           onChange={(value) => setSearchRole('fetch', value || null)}
         />
       </label>
+      {imageOptions.length > 1 ? (
+        <label className={styles.spectrumFormRow}>
+          <span className={styles.spectrumStackLabel}>{t('settingsSearchRoleImage')}</span>
+          <Select
+            ariaLabel={t('settingsSearchRoleImage')}
+            value={roles.image ?? ''}
+            options={imageOptions}
+            onChange={(value) => setSearchRole('image', value || null)}
+          />
+        </label>
+      ) : (
+        <p className={styles.spectrumHint}>{t('settingsSearchRoleImageNone')}</p>
+      )}
     </div>
   )
 }

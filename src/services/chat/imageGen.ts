@@ -48,12 +48,13 @@ export const READ_TOOL: ClientToolDefinition = {
   description: [
     '读取对话里某个附件的内容：图片进上下文、音频先转写成文字、文本按需给出正文。',
     'file 填附件文件名，或上一轮 Markdown 图片路径里 attachment: 后面的 id。',
+    'file 也可以是一张图片的网址：先判断链接是不是图片，是就下载进图库并放进上下文，不是就按网页正文读取。',
     '图片读入后下一轮就能描述或继续修改。',
   ].join(''),
   input_schema: {
     type: 'object',
     properties: {
-      file: { type: 'string', description: '附件文件名，或 attachment: 后面的附件 id' },
+      file: { type: 'string', description: '附件文件名、attachment: 后面的附件 id，或图片网址' },
     },
     required: ['file'],
   },
@@ -320,6 +321,79 @@ export const runReadImageTool = async (
       content: `查看图片失败：${error instanceof Error ? error.message : String(error)}`,
       images: [],
     }
+  }
+}
+
+/** 网络图片：按扩展名兜底判断，避免服务端不给 content-type */
+const URL_IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|avif|svg)$/i
+/** 单张网络图片上限，超过就不进上下文 */
+const MAX_URL_IMAGE_BYTES = 20 * 1024 * 1024
+
+export type UrlImageResult =
+  /** 链接不是图片：由调用方按网页正文读取 */
+  { kind: 'other' } | { kind: 'image'; content: string; images: string[]; files: FileAttachment[] }
+
+/**
+ * read 指向网址时先判断是不是图片：是就下载进本机图库（来源记为网络下载），
+ * 再按查看图片的方式上传并放进上下文；不是图片交给网页抓取。
+ */
+export const runReadUrlImage = async (
+  url: string,
+  signal?: AbortSignal
+): Promise<UrlImageResult> => {
+  let blob: Blob
+  try {
+    const response = await fetch(url, { signal, cache: 'no-store' })
+    if (!response.ok) {
+      return { kind: 'other' }
+    }
+    const declared = (response.headers.get('content-type') ?? '').toLowerCase()
+    if (!declared.startsWith('image/') && !URL_IMAGE_EXT.test(new URL(url).pathname)) {
+      return { kind: 'other' }
+    }
+    blob = await response.blob()
+  } catch (error) {
+    if (signal?.aborted) {
+      throw error
+    }
+    // 跨域限制或目标不可达：当作读不到图片，交给网页抓取给出提示
+    return { kind: 'other' }
+  }
+  const mimeType = blob.type.startsWith('image/') ? blob.type : ''
+  if (!mimeType) {
+    return { kind: 'other' }
+  }
+  if (blob.size > MAX_URL_IMAGE_BYTES) {
+    return {
+      kind: 'image',
+      content: `读取失败：这张图超过 20 MB，没有放进上下文。`,
+      images: [],
+      files: [],
+    }
+  }
+  const id = crypto.randomUUID()
+  const name = `web-${Date.now()}-1.${mimeExt(mimeType)}`
+  const file: FileAttachment = {
+    id,
+    serverId: null,
+    name,
+    size: blob.size,
+    isImage: true,
+    mimeType,
+  }
+  await saveFiles([{ id, blob: blob.slice(0, blob.size, mimeType) }])
+  // 复用查看图片的上传路径：附件先落库，再按文件名找回来
+  const read = await runReadImageTool({ image: name }, [file], signal)
+  return {
+    kind: 'image',
+    content: [
+      `已把这张网图下载到图库（${name}）。`,
+      read.content,
+      '需要展示时把下面这一行 Markdown 原样放进回答：',
+      `![网络图片](${ATTACHMENT_SCHEME}${id})`,
+    ].join('\n'),
+    images: read.images,
+    files: [file],
   }
 }
 

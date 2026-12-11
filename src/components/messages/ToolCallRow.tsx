@@ -68,19 +68,24 @@ export const ToolCallRow = ({
             ? t('toolSubagent', { task: String(input.task ?? '…') })
             : name === 'web_search'
               ? t('toolWebSearch', { query: clip(String(input.query ?? '')) || '…' })
-              : name === 'webfetch'
-                ? t('toolWebFetch', { url: clip(String(input.url ?? '')) || '…' })
-                : name === 'query_balance'
-                  ? t('toolQueryBalance')
-                  : name === 'grep'
-                    ? t('toolGrep', { pattern: pattern || '…' })
-                    : t('toolReadFile', { name: file || '…' })
+              : name === 'image_search'
+                ? t('toolImageSearch', { query: clip(String(input.query ?? '')) || '…' })
+                : name === 'webfetch'
+                  ? t('toolWebFetch', { url: clip(String(input.url ?? '')) || '…' })
+                  : name === 'query_balance'
+                    ? t('toolQueryBalance')
+                    : name === 'grep'
+                      ? t('toolGrep', { pattern: pattern || '…' })
+                      : t('toolReadFile', { name: file || '…' })
   const icon =
     name === 'generate_image' || name === 'edit_image' || name === 'read_image' ? (
       <IconImageOutline16 />
     ) : name === 'dispatch_subagent' ? (
       <IconSubagentOutline16 />
-    ) : name === 'grep' || name === 'web_search' || name === 'query_balance' ? (
+    ) : name === 'grep' ||
+      name === 'web_search' ||
+      name === 'image_search' ||
+      name === 'query_balance' ? (
       <IconSearchOutline16 />
     ) : (
       <IconFileTextOutline16 />

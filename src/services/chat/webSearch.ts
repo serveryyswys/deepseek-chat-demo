@@ -23,6 +23,22 @@ export const WEB_SEARCH_TOOL: ClientToolDefinition = {
   },
 }
 
+/** 图片检索：按关键词找网图，返回图片直链与来源页面；要看图再用 read */
+export const IMAGE_SEARCH_TOOL: ClientToolDefinition = {
+  name: 'image_search',
+  description: [
+    '按关键词搜索网络图片，返回图片直链与来源页面，结果是图片地址而不是网页正文。',
+    '要真的看到某张图、描述它或判断是否合适时，再对图片地址调用 read。',
+  ].join(''),
+  input_schema: {
+    type: 'object',
+    properties: {
+      query: { type: 'string', description: '想找的画面，越具体越好' },
+    },
+    required: ['query'],
+  },
+}
+
 /** 一次检索最多回传的结果条数，避免长结果挤占上下文 */
 const MAX_RESULTS = 8
 /** 每条摘要保留的字符数 */

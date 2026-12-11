@@ -403,9 +403,12 @@ export const en = {
   settingsSearchDescription: 'Searching and page reading follow the configured sources',
   settingsSearchComposite: 'Configure search providers',
   settingsSearchCompositeHint:
-    'Assign keyword search and page reading to different sources; unassigned uses the active source',
+    'Assign keyword search, page reading and image search to different sources; unassigned uses the active source',
   settingsSearchRoleKeyword: 'Keyword search',
   settingsSearchRoleFetch: 'Page reading',
+  settingsSearchRoleImage: 'Image search',
+  settingsSearchRoleImageNone:
+    'No source can search images yet: add SearXNG, Brave or Tavily first',
   settingsSearchRoleDefault: 'Use the active source',
   settingsRelay: 'Relay URL',
   settingsRelayHint: 'Local search and page reading go through it; defaults to {url}',
@@ -589,6 +592,7 @@ export const en = {
   searchStrictReminder:
     'No web search has happened in this reply yet. Run a search first (call the web_search tool in thinking mode, or emit the web_search calltool directive without thinking), then answer.',
   toolWebSearch: 'Search: {query}',
+  toolImageSearch: 'Image search: {query}',
   toolWebFetch: 'Reading page: {url}',
   webSearchToolIntro: 'Web search results ({count}):',
   webSearchToolNoResult:
@@ -598,6 +602,12 @@ export const en = {
   webSearchToolLocalNoQuery:
     'The active search source can only read known links. Provide a URL or switch to a source that supports keyword search.',
   webSearchToolNoBase: 'Search failed: fill in the source endpoint first.',
+  imageSearchToolIntro: 'Found {count} images:',
+  imageSearchToolNoResult: 'No images found. Try different wording.',
+  imageSearchToolEmptyQuery: 'The image search query was empty.',
+  imageSearchToolFailed: 'Image search failed. Try another keyword.',
+  imageSearchToolUnsupported:
+    'The active source has no image search API. Assign image search to SearXNG, Brave or Tavily under "Configure search providers".',
   galleryTitle: 'Gallery',
   galleryLoading: 'Loading…',
   galleryNoMatch: 'No images match this filter',
@@ -607,6 +617,7 @@ export const en = {
   galleryFilterAll: 'All',
   galleryFilterUser: 'Uploaded',
   galleryFilterGenerated: 'Generated',
+  galleryFilterNetwork: 'Downloaded',
   gallerySelectAll: 'Select all',
   gallerySelectMode: 'Select multiple',
   gallerySelectedCount: '{count} selected',

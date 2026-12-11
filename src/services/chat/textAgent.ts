@@ -15,6 +15,8 @@ const OPEN_TAG = /<calltool\s+name\s*=\s*["']([^"']+)["']\s*>([\s\S]*)$/i
 export type ToolProtocolOptions = {
   /** 标准 / 严格模式：联网检索做成客户端函数工具 */
   search: boolean
+  /** 图片检索：按「图片搜索」指派的来源取网图直链 */
+  imageSearch: boolean
   /** 没有检索接口的模型：改为读取已知链接 */
   fetch: boolean
   files: boolean
@@ -30,6 +32,7 @@ export type ToolProtocolOptions = {
 /** 追加到 system 末尾的协议说明，只列出当前可用的工具 */
 export const buildToolProtocol = ({
   search,
+  imageSearch,
   fetch,
   files,
   subagents,
@@ -41,6 +44,7 @@ export const buildToolProtocol = ({
 }: ToolProtocolOptions): string => {
   const names = [
     search ? 'web_search' : '',
+    imageSearch ? 'image_search' : '',
     fetch ? 'webfetch' : '',
     files ? 'read_file、grep' : '',
     subagents ? 'dispatch_subagent' : '',
@@ -53,6 +57,9 @@ export const buildToolProtocol = ({
   const calls: string[] = []
   if (search) {
     calls.push('<calltool name="web_search">{"query":"检索关键词"}</calltool>')
+  }
+  if (imageSearch) {
+    calls.push('<calltool name="image_search">{"query":"想找的画面"}</calltool>')
   }
   if (fetch) {
     calls.push('<calltool name="webfetch">{"url":"https://example.com/page"}</calltool>')
@@ -98,6 +105,9 @@ export const buildToolProtocol = ({
     search
       ? 'web_search 由客户端执行检索并返回网页标题、链接与摘要；需要外部事实、时效信息时先检索再回答，不要编造来源。'
       : '',
+    imageSearch
+      ? 'image_search 按关键词搜网图，返回图片直链；要真的看到某张图时再对它的图片地址调用 read，不要凭空描述图片。'
+      : '',
     fetch
       ? 'webfetch 由客户端打开一个已知网址并返回正文；没有关键词检索能力，只能读用户给出的链接，不要假装检索。'
       : '',
@@ -125,6 +135,7 @@ export const buildToolProtocol = ({
     .join('\n')
   const params = [
     search ? 'web_search 支持 query（检索关键词）' : '',
+    imageSearch ? 'image_search 支持 query（想找的画面）' : '',
     fetch ? 'webfetch 支持 url（完整网址，必须带 http:// 或 https://）' : '',
     files ? 'read_file 支持 file、start_line、end_line、start_char' : '',
     files ? 'grep 支持 pattern、file、max_results' : '',
@@ -160,6 +171,7 @@ ${
 export type TextToolCall = {
   name:
     | 'web_search'
+    | 'image_search'
     | 'webfetch'
     | 'read_file'
     | 'grep'
@@ -176,6 +188,7 @@ export type TextToolCall = {
 
 const TOOL_NAMES = new Set([
   'web_search',
+  'image_search',
   'webfetch',
   'read_file',
   'grep',

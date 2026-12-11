@@ -8,7 +8,7 @@ import {
   type SearchMode,
 } from '../settings.js'
 import { activeModel, useSpectrum } from '../spectrum/store.js'
-import { searchCanQuery, searchFor } from '../spectrum/search.js'
+import { searchCanImage, searchCanQuery, searchFor } from '../spectrum/search.js'
 import type { ModelPricing, Protocol, ProviderConfig } from '../spectrum/types.js'
 import { FILE_TOOLS, subagentTool } from './fileTools.js'
 import { EDIT_TOOL, IMAGE_TOOL, READ_TOOL, imageGenReady } from './imageGen.js'
@@ -17,7 +17,7 @@ import { createIdentityPrompt } from './latestReminder.js'
 import { modelName } from '../models.js'
 import { CARD_ICON_HINT } from '../markdown/cardSpec.js'
 import type { AssistantMessage, FileAttachment } from './types.js'
-import { WEB_SEARCH_TOOL } from './webSearch.js'
+import { WEB_SEARCH_TOOL, IMAGE_SEARCH_TOOL } from './webSearch.js'
 import { BALANCE_TOOL } from './balanceTool.js'
 
 type Settings = ReturnType<typeof useSettings.getState>
@@ -70,6 +70,8 @@ export type LocalTools = {
   reads: boolean
   /** 思考模式下的 web_search 函数工具 */
   search: boolean
+  /** image_search：按关键词取网图直链 */
+  imageSearch: boolean
   /** 非原生模型：读取已知链接的正文，替代检索 */
   fetch: boolean
   /** 模型主动查询当前提供商的余额 */
@@ -145,6 +147,7 @@ export const resolveSearchMode = (settings: Settings): SearchMode => {
 const declaredTools = (
   search: boolean,
   webSearch: boolean,
+  imageSearch: boolean,
   files: boolean,
   subagents: boolean,
   images: boolean,
@@ -153,10 +156,11 @@ const declaredTools = (
   balance: boolean,
   subagentModels: string[] = []
 ): NonNullable<CreateMessageRequest['tools']> => {
-  if (files || subagents || images || edits || reads || webSearch || balance) {
+  if (files || subagents || images || edits || reads || webSearch || imageSearch || balance) {
     return [
       { type: 'deepseek_web_search', name: 'deepseek_web_search' },
       ...(webSearch ? [{ ...WEB_SEARCH_TOOL }] : []),
+      ...(imageSearch ? [{ ...IMAGE_SEARCH_TOOL }] : []),
       ...(files ? FILE_TOOLS.map((tool) => ({ ...tool })) : []),
       ...(subagents ? [{ ...subagentTool(subagentModels) }] : []),
       ...(images ? [{ ...IMAGE_TOOL }] : []),
@@ -242,6 +246,8 @@ export const planReply = ({
     searchEnabled &&
     (native ? searchMode === 'standard' || searchMode === 'strict' || !serverSearch : true)
   const searchViaText = clientSearch && !thinking
+  // 图片搜索：指派到有图片接口的来源时才提供，取回的是图片直链
+  const imageSearch = searchEnabled && settings.spectrumEnabled && searchCanImage()
   // 读取已知链接：配置了搜索源，或非原生模型没有检索接口时的兜底
   const webFetch = searchEnabled && (fetchSource !== null || !native)
 
@@ -260,19 +266,21 @@ export const planReply = ({
   const textAgent = native
     ? !thinking &&
       (searchViaText ||
+        imageSearch ||
         files ||
         images ||
         edits ||
         reads ||
         balance ||
         ((settings.subagentsEnabled || settings.cursorEnabled) && !fineReadingFailed))
-    : searchViaText || files || webFetch || balance
+    : searchViaText || imageSearch || files || webFetch || balance
   const toolMode =
     files ||
     subagents ||
     balance ||
     textAgent ||
     (clientSearch && thinking) ||
+    (imageSearch && thinking) ||
     ((images || edits || reads) && thinking)
 
   const local: LocalTools = {
@@ -282,6 +290,7 @@ export const planReply = ({
     edits,
     reads,
     search: clientSearch,
+    imageSearch,
     fetch: webFetch,
     balance,
   }
@@ -328,6 +337,7 @@ export const planReply = ({
   const protocol = textAgent
     ? buildToolProtocol({
         search: searchViaText,
+        imageSearch: imageSearch && !thinking,
         fetch: webFetch,
         files,
         subagents: native && settings.subagentsEnabled && !fineReadingFailed,
@@ -350,6 +360,7 @@ export const planReply = ({
     ? declaredTools(
         serverSearch,
         clientSearch && thinking,
+        imageSearch && thinking,
         files && thinking,
         subagents,
         images && thinking,

@@ -9,7 +9,7 @@ import { openLightbox } from '../base/lightboxState.js'
 import { showToast } from '../base/toastState.js'
 import styles from './GallerySettings.module.css'
 
-type Origin = 'user' | 'generated'
+type Origin = 'user' | 'generated' | 'network'
 type Item = {
   id: string
   url: string
@@ -19,8 +19,23 @@ type Item = {
   origin: Origin
 }
 
+/** 模型从网址下载的图统一叫 web-…，据此与用户上传、生成图区分 */
+const NETWORK_NAME = /^web-\d/i
+
 type Filter = 'all' | Origin
 type Sort = 'new' | 'old'
+
+/** 同一附件被多处引用时取更「重」的来源：生成 > 网络下载 > 用户上传 */
+const originRank = (origin: Origin): number =>
+  origin === 'generated' ? 2 : origin === 'network' ? 1 : 0
+
+/** 筛选与角标共用的来源文案 */
+const ORIGIN_LABELS = {
+  all: 'galleryFilterAll',
+  user: 'galleryFilterUser',
+  generated: 'galleryFilterGenerated',
+  network: 'galleryFilterNetwork',
+} as const
 
 /** 图库：本机全部图片原件，支持筛选、排序、多选下载 ZIP 与右键操作 */
 export const GallerySettings = () => {
@@ -45,13 +60,20 @@ export const GallerySettings = () => {
       for (const session of sessions) {
         for (const message of session.messages) {
           for (const file of message.files ?? []) {
-            const origin: Origin = message.role === 'assistant' ? 'generated' : 'user'
+            const origin: Origin = NETWORK_NAME.test(file.name)
+              ? 'network'
+              : message.role === 'assistant'
+                ? 'generated'
+                : 'user'
             const previous = meta.get(file.id)
             meta.set(file.id, {
               name: file.name,
               createdAt: Math.max(previous?.createdAt ?? 0, message.createdAt),
-              // 同一附件同时被上传与生成引用时，按生成处理
-              origin: previous?.origin === 'generated' ? 'generated' : origin,
+              // 同一附件被多处引用时按更明确的来源处理
+              origin:
+                previous && originRank(previous.origin) > originRank(origin)
+                  ? previous.origin
+                  : origin,
             })
           }
         }
@@ -248,18 +270,14 @@ export const GallerySettings = () => {
       </div>
       <div className={styles.toolbar}>
         <div className={styles.filters}>
-          {(['all', 'user', 'generated'] as const).map((value) => (
+          {(['all', 'user', 'generated', 'network'] as const).map((value) => (
             <button
               key={value}
               type="button"
               className={`${styles.filter} ${filter === value ? styles.filterActive : ''}`}
               onClick={() => setFilter(value)}
             >
-              {value === 'all'
-                ? t('galleryFilterAll')
-                : value === 'user'
-                  ? t('galleryFilterUser')
-                  : t('galleryFilterGenerated')}
+              {t(ORIGIN_LABELS[value])}
             </button>
           ))}
         </div>
@@ -320,9 +338,15 @@ export const GallerySettings = () => {
           {shown.map((item) => (
             <div
               key={item.id}
-              className={`${styles.card} ${item.origin === 'user' ? styles.userCard : styles.generatedCard} ${
-                selected.has(item.id) ? styles.cardSelected : ''
-              } ${selecting ? styles.selectingCard : ''}`}
+              className={`${styles.card} ${
+                item.origin === 'user'
+                  ? styles.userCard
+                  : item.origin === 'network'
+                    ? styles.networkCard
+                    : styles.generatedCard
+              } ${selected.has(item.id) ? styles.cardSelected : ''} ${
+                selecting ? styles.selectingCard : ''
+              }`}
               onClick={selecting ? () => toggle(item.id) : undefined}
             >
               <img
@@ -355,9 +379,7 @@ export const GallerySettings = () => {
                   />
                 </label>
               ) : null}
-              <span className={styles.badge}>
-                {item.origin === 'user' ? t('galleryFilterUser') : t('galleryFilterGenerated')}
-              </span>
+              <span className={styles.badge}>{t(ORIGIN_LABELS[item.origin])}</span>
               <span className={styles.name}>{item.name}</span>
             </div>
           ))}

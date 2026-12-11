@@ -376,9 +376,12 @@ export const zh = {
   settingsSearch: '搜索源',
   settingsSearchDescription: '检索与读取网页由配置好的搜索源执行',
   settingsSearchComposite: '配置搜索提供商',
-  settingsSearchCompositeHint: '把关键词检索与网页抓取指派给不同搜索源，未指派时沿用当前搜索源',
+  settingsSearchCompositeHint:
+    '把关键词检索、网页抓取、图片搜索指派给不同搜索源，未指派时沿用当前搜索源',
   settingsSearchRoleKeyword: '关键词检索',
   settingsSearchRoleFetch: '网页抓取',
+  settingsSearchRoleImage: '图片搜索',
+  settingsSearchRoleImageNone: '当前没有能搜图的来源：先添加 SearXNG、Brave 或 Tavily',
   settingsSearchRoleDefault: '沿用当前搜索源',
   settingsRelay: '中转地址',
   settingsRelayHint: '本地检索与网页正文都经它转发，默认 {url}',
@@ -565,6 +568,7 @@ export const zh = {
   searchStrictReminder:
     '本轮还没有联网检索。请先完成一次检索（思考模式调用 web_search 工具，非思考模式输出 web_search 的 calltool 指令），再给出回答。',
   toolWebSearch: '检索：{query}',
+  toolImageSearch: '搜索图片：{query}',
   toolWebFetch: '读取网页：{url}',
   webSearchToolIntro: '联网检索结果（{count} 条）：',
   webSearchToolNoResult: '没有检索到可用结果。请基于已有信息作答，并说明未能获取外部来源。',
@@ -573,6 +577,12 @@ export const zh = {
   webSearchToolLocalNoQuery:
     '当前搜索源只能读取已知链接：请给出具体网址，或换用支持关键词检索的搜索源。',
   webSearchToolNoBase: '检索失败：请先填写搜索源的接口地址。',
+  imageSearchToolIntro: '找到 {count} 张图片：',
+  imageSearchToolNoResult: '没有找到图片，可以换个说法再搜。',
+  imageSearchToolEmptyQuery: '缺少图片搜索关键词。',
+  imageSearchToolFailed: '图片搜索失败，请换个关键词重试。',
+  imageSearchToolUnsupported:
+    '当前来源没有图片检索接口：请在「配置搜索提供商」里把图片搜索指派给 SearXNG、Brave 或 Tavily。',
   galleryTitle: '图库',
   galleryLoading: '加载中…',
   galleryNoMatch: '当前筛选下没有图片',
@@ -582,6 +592,7 @@ export const zh = {
   galleryFilterAll: '全部',
   galleryFilterUser: '用户上传',
   galleryFilterGenerated: '模型生成',
+  galleryFilterNetwork: '网络下载',
   gallerySelectAll: '全选',
   gallerySelectMode: '多选',
   gallerySelectedCount: '已选 {count} 张',

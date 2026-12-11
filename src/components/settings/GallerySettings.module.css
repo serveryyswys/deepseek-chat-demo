@@ -141,6 +141,11 @@
   outline-color: #8b5cf6;
 }
 
+/* 网络下载：橙色语义色，与上传（蓝）、生成（紫）区分 */
+.networkCard:hover {
+  outline-color: #f59e0b;
+}
+
 .cardSelected {
   outline: 2px solid #3b82f6;
   outline-offset: -2px;
@@ -148,6 +153,10 @@
 
 .generatedCard.cardSelected {
   outline-color: #8b5cf6;
+}
+
+.networkCard.cardSelected {
+  outline-color: #f59e0b;
 }
 
 .thumb {
