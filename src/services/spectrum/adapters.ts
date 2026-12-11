@@ -1,4 +1,5 @@
 import { ApiError, request } from '../api/client.js'
+import { FILES_BETA, carriesFile } from '../api/files.js'
 import { readMessageEvent } from '../api/parseEvent.js'
 import { readServerSentEvents } from '../api/sse.js'
 import type {
@@ -115,6 +116,18 @@ const newId = (): string =>
 
 const clip = (value: string, limit: number): string =>
   value.length > limit ? `${value.slice(0, limit)}…` : value
+
+/** 只有 DeepSeek 的 Anthropic 兼容地址认识 Files API 的 beta 头，别家带上可能直接 400 */
+const isDeepSeekAnthropic = (provider: ProviderConfig): boolean => {
+  if (provider.presetId === 'deepseek') {
+    return true
+  }
+  try {
+    return /(^|\.)deepseek\.com$/i.test(new URL(provider.baseUrl).hostname)
+  } catch {
+    return false
+  }
+}
 
 /** 非 Anthropic 协议拿不到 file_id，图片与文档按占位文本进入上下文 */
 const flattenContent = (
@@ -615,6 +628,9 @@ async function* streamAnthropic(target: Target, body: CreateMessageRequest, sign
     method: 'POST',
     headers: {
       ...anthropicHeader(target.apiKey),
+      ...(isDeepSeekAnthropic(target.provider) && carriesFile(body.messages)
+        ? { 'anthropic-beta': FILES_BETA }
+        : {}),
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
     },
