@@ -662,6 +662,7 @@ export const zh = {
   toolSubagent: '派遣子代理：{task}',
   subagentEmptyResult: '子代理没有返回内容',
   subagentFailed: '子代理执行失败：{message}',
+  toolQueryBalance: '查询余额',
   toolReadFile: '读取 {name}',
   toolImageGenerate: '生成图片 {prompt}',
   toolImageEdit: '编辑图片 {prompt}',

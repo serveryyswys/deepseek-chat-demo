@@ -706,6 +706,7 @@ export const en = {
   toolSubagent: 'Dispatching sub-agent: {task}',
   subagentEmptyResult: 'The sub-agent returned nothing',
   subagentFailed: 'Sub-agent failed: {message}',
+  toolQueryBalance: 'Check balance',
   toolReadFile: 'Reading {name}',
   toolImageGenerate: 'Generating image {prompt}',
   toolImageEdit: 'Editing image {prompt}',
