@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { translate, type TranslationKey } from '../../i18n/index.js'
 import { request } from '../api/client.js'
 import type { MessageUsage } from '../api/types.js'
+import { relayUrl } from '../chat/relay.js'
 import { runWebFetch } from '../chat/webFetch.js'
 import { searchToolResult } from '../chat/webSearch.js'
 import { onSettingsApplied } from '../settings.js'
@@ -394,24 +395,29 @@ const parseBingMarkdown = (text: string): SearchHit[] => {
   return cleanHits(hits)
 }
 
+/** 取一份 RSS 并解析；地址不可用或返回网页时返回 null */
+const fetchRss = async (url: string, signal: AbortSignal): Promise<SearchHit[] | null> => {
+  const response = await fetch(url, {
+    signal,
+    headers: { Accept: 'application/rss+xml, application/xml' },
+  })
+  if (!response.ok) {
+    return null
+  }
+  const text = await response.text()
+  if (!text.includes('<rss') && !text.includes('<channel')) {
+    return null
+  }
+  return parseBingXml(text)
+}
+
 /** 站点自己的转发接口，取不到（未部署或返回网页）时返回 null */
 const fetchSameOriginRss = async (
   query: string,
   signal: AbortSignal
 ): Promise<SearchHit[] | null> => {
   try {
-    const response = await fetch(`/localsearch?q=${query}&format=rss`, {
-      signal,
-      headers: { Accept: 'application/rss+xml, application/xml' },
-    })
-    if (!response.ok) {
-      return null
-    }
-    const text = await response.text()
-    if (!text.includes('<rss') && !text.includes('<channel')) {
-      return null
-    }
-    return parseBingXml(text)
+    return await fetchRss(`/localsearch?q=${query}&format=rss`, signal)
   } catch (error) {
     if (signal.aborted) {
       throw error
@@ -426,7 +432,8 @@ const localSearch = async (keyword: string, signal: AbortSignal): Promise<Search
   if (cached && Date.now() - cached.at < LOCAL_CACHE_TTL) {
     return cached.hits
   }
-  const query = encodeURIComponent(key.slice(0, 200))
+  const raw = key.slice(0, 200)
+  const query = encodeURIComponent(raw)
   const remember = (hits: SearchHit[]): SearchHit[] => {
     localCache.set(key, { at: Date.now(), hits })
     if (localCache.size > LOCAL_CACHE_LIMIT) {
@@ -434,6 +441,20 @@ const localSearch = async (keyword: string, signal: AbortSignal): Promise<Search
       localCache.delete(oldest[0])
     }
     return hits
+  }
+  // 先走中转：国内直连 Bing 与公共阅读器都不稳
+  const relay = relayUrl({ q: raw, format: 'rss' })
+  if (relay) {
+    try {
+      const hits = await fetchRss(relay, signal)
+      if (hits && hits.length > 0) {
+        return remember(hits.slice(0, MAX_RESULTS))
+      }
+    } catch (error) {
+      if (signal.aborted) {
+        throw error
+      }
+    }
   }
   const sameOrigin = await fetchSameOriginRss(query, signal)
   if (sameOrigin && sameOrigin.length > 0) {

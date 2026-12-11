@@ -221,10 +221,15 @@
 - **关闭模式**：为了让客户端工具能声明出去，服务端仍会带上搜索工具，因此额外用一条系统提示
   要求本轮不要联网搜索，只允许阅读用户给出的链接。
 - **本地搜索源**：搜索源选「本地搜索」时不需要 Key，客户端取 Bing 的 RSS 结果做关键词检索，
-  仍可继续用 `webfetch` 读正文。优先请求同源的 `/localsearch?q=…&format=rss`，站点没配这个
-  转发时回退到第三方阅读器 `r.jina.ai`（部分网络下不可达）。
+  仍可继续用 `webfetch` 读正文。请求顺序是「网页代理地址 → 同源 `/localsearch` → `r.jina.ai`」。
 
-  同源转发是可选的部署优化，在站点配置里加一段即可：
+  国内到 `r.jina.ai` 会被 DNS 污染，公共 CORS 中转也已基本关停，所以默认走自建中转：
+
+  - 默认地址 `https://apifetch.xclcs.top`，可在「设置 → 模型谱 → 搜索 → 网页代理地址」
+    换成自己的地址，清空则不使用中转；
+  - 中转是一个零依赖的 Cloudflare Worker，源码与部署说明见
+    [chat-demo-relay](https://github.com/yyswys-yjyj/chat-demo-relay)；
+  - 中转不可用时再试同源转发，站点自己配了这段也会命中；
 
   ```nginx
   location = /localsearch {

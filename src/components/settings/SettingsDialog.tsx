@@ -92,6 +92,7 @@ import {
   useSearch,
   writeSearchKey,
 } from '../../services/spectrum/search.js'
+import { DEFAULT_RELAY, readRelay, writeRelay } from '../../services/chat/relay.js'
 import { setSpectrumEnabled } from '../../services/settings.js'
 import { regionCodes, getRegionName, provinces } from '../../services/location.js'
 import {
@@ -2828,6 +2829,7 @@ const SpectrumSearch = () => {
   const entries = useSearch((state) => state.entries)
   const activeId = useSearch((state) => state.activeId)
   const [dialog, setDialog] = useState(false)
+  const [relay, setRelay] = useState(() => readRelay())
   return (
     <>
       <SettingCell
@@ -2845,6 +2847,15 @@ const SpectrumSearch = () => {
           </Button>
         }
       />
+      <SpectrumField
+        label={t('settingsRelay')}
+        value={relay}
+        onCommit={(value) => {
+          writeRelay(value)
+          setRelay(readRelay())
+        }}
+      />
+      <p className={styles.spectrumHint}>{t('settingsRelayHint', { url: DEFAULT_RELAY })}</p>
       {entries.map((entry) => {
         const preset = findSearchPreset(entry.provider)
         return (

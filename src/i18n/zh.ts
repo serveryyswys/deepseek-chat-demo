@@ -368,6 +368,8 @@ export const zh = {
   settingsSpectrumTabAux: '辅助模型',
   settingsSearch: '搜索源',
   settingsSearchDescription: '检索与读取网页都由当前搜索源执行',
+  settingsRelay: '网页代理地址',
+  settingsRelayHint: '正文读取与本地搜索经 {url} 转发，清空则不用中转',
   settingsSearchAdd: '添加搜索源',
   settingsSearchRemove: '删除搜索源',
   settingsSearchKey: '搜索 API Key',
