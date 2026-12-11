@@ -538,6 +538,8 @@ export const zh = {
   settingsCard: '服务卡片',
   settingsCardDescription: '用 <card> 传一段 JSON，渲染成时间、天气这类信息卡片',
   settingsBalanceTool: '查询余额',
+  settingsClaudeRoleplay: '自称 Claude（趣味）',
+  settingsClaudeRoleplayDescription: '以 Claude 的身份回答，只对 Anthropic 协议下的 DeepSeek 生效',
   settingsBalanceToolDescription: '模型可主动查当前提供商的余额，用卡片或口头告诉你',
   settingsImageGen: '图片生成',
   settingsGallery: '图库',

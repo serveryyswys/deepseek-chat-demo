@@ -125,6 +125,7 @@ import {
   setSpoilerEnabled,
   setCardEnabled,
   setBalanceToolEnabled,
+  setClaudeRoleplayEnabled,
   setGalleryEnabled,
   setBetterSearchEnabled,
   setSearchMode,
@@ -986,6 +987,8 @@ const ModelParamsSettings = () => {
   const userName = useSettings((state) => state.userName)
   const reminderBirthdayEnabled = useSettings((state) => state.reminderBirthdayEnabled)
   const userBirthday = useSettings((state) => state.userBirthday)
+  const spectrumEnabled = useSettings((state) => state.spectrumEnabled)
+  const claudeRoleplayEnabled = useSettings((state) => state.claudeRoleplayEnabled)
   return (
     <>
       <ParamsTextCell
@@ -997,6 +1000,20 @@ const ModelParamsSettings = () => {
         onToggle={setCustomPromptEnabled}
         onChange={setCustomPrompt}
       />
+      {spectrumEnabled ? null : (
+        <SettingCell
+          label={t('settingsClaudeRoleplay')}
+          description={t('settingsClaudeRoleplayDescription')}
+          status={null}
+          action={
+            <LimitSwitch
+              checked={claudeRoleplayEnabled}
+              label={t('settingsClaudeRoleplay')}
+              onChange={setClaudeRoleplayEnabled}
+            />
+          }
+        />
+      )}
       <SettingCell
         label={t('settingsReminderTime')}
         description={t('settingsReminderTimeDescription')}
@@ -1664,6 +1681,8 @@ type ModelDraft = {
   native: boolean
   safety: boolean
   pricing: ModelPricing
+  /** 趣味项：以 Claude 的身份回答 */
+  roleplay: boolean
 }
 
 const draftOf = (model: ModelConfig): ModelDraft => ({
@@ -1683,6 +1702,7 @@ const draftOf = (model: ModelConfig): ModelDraft => ({
   native: model.native,
   safety: model.safety,
   pricing: model.pricing,
+  roleplay: model.roleplay === 'claude',
 })
 
 const CAPABILITY_LABELS: Record<Capability, TranslationKey> = {
@@ -1766,6 +1786,7 @@ const SpectrumModelEditor = ({
           native: provider.presetId === 'deepseek' && provider.protocol === 'anthropic',
           safety: false,
           pricing: emptyPricing(),
+          roleplay: false,
         }
   )
   const [error, setError] = useState('')
@@ -1814,6 +1835,7 @@ const SpectrumModelEditor = ({
       native: draft.native,
       safety: draft.safety,
       pricing: draft.pricing,
+      roleplay: draft.roleplay ? 'claude' : undefined,
     })
     onClose()
   }
@@ -2004,6 +2026,20 @@ const SpectrumModelEditor = ({
                   />
                 }
               />
+              {provider.protocol === 'anthropic' ? (
+                <SettingCell
+                  label={t('settingsClaudeRoleplay')}
+                  description={t('settingsClaudeRoleplayDescription')}
+                  status={null}
+                  action={
+                    <LimitSwitch
+                      checked={draft.roleplay}
+                      label={t('settingsClaudeRoleplay')}
+                      onChange={(roleplay) => patch({ roleplay })}
+                    />
+                  }
+                />
+              ) : null}
               <SettingCell
                 label={t('settingsSpectrumSafety')}
                 description={t('settingsSpectrumSafetyDescription')}

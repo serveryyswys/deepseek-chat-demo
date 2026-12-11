@@ -174,6 +174,7 @@ const parseModel = (value: unknown, provider?: ProviderConfig): ModelConfig | nu
     native: typeof native === 'boolean' ? native : Boolean(nativeDefault),
     safety: safety === true,
     pricing: parsePricing((value as { pricing?: unknown }).pricing),
+    ...(value.roleplay === 'claude' ? { roleplay: 'claude' as const } : {}),
   }
 }
 

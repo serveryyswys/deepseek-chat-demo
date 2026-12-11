@@ -149,6 +149,8 @@ type Settings = {
   cardEnabled: boolean
   /** 扩展功能：模型可主动查询账户余额 */
   balanceToolEnabled: boolean
+  /** 趣味项：未开模型谱时让内置 DeepSeek 自称 Claude */
+  claudeRoleplayEnabled: boolean
   /** 扩展功能：允许模型生成图片 */
   imageGenEnabled: boolean
   /** 扩展功能：设置里的「图库」图片管理器 */
@@ -246,6 +248,7 @@ const KEYS = {
   spoilerEnabled: 'chat-demo:spoiler-enabled',
   cardEnabled: 'chat-demo:card-enabled',
   balanceToolEnabled: 'chat-demo:balance-tool-enabled',
+  claudeRoleplayEnabled: 'chat-demo:claude-roleplay-enabled',
   imageGenEnabled: 'chat-demo:image-gen-enabled',
   galleryEnabled: 'chat-demo:gallery-enabled',
   spectrumEnabled: 'chat-demo:spectrum-enabled',
@@ -430,6 +433,7 @@ const readSettings = (): Settings => ({
   spoilerEnabled: read(KEYS.spoilerEnabled) === 'true',
   cardEnabled: read(KEYS.cardEnabled) === 'true',
   balanceToolEnabled: read(KEYS.balanceToolEnabled) === 'true',
+  claudeRoleplayEnabled: read(KEYS.claudeRoleplayEnabled) === 'true',
   imageGenEnabled: read(KEYS.imageGenEnabled) === 'true',
   galleryEnabled: read(KEYS.galleryEnabled) === 'true',
   spectrumEnabled: read(KEYS.spectrumEnabled) === 'true',
@@ -784,6 +788,11 @@ export const setCardEnabled = (cardEnabled: boolean) => {
 export const setBalanceToolEnabled = (balanceToolEnabled: boolean) => {
   write(KEYS.balanceToolEnabled, String(balanceToolEnabled))
   useSettings.setState({ balanceToolEnabled })
+}
+
+export const setClaudeRoleplayEnabled = (claudeRoleplayEnabled: boolean) => {
+  write(KEYS.claudeRoleplayEnabled, String(claudeRoleplayEnabled))
+  useSettings.setState({ claudeRoleplayEnabled })
 }
 
 export const setImageGenEnabled = (imageGenEnabled: boolean) => {

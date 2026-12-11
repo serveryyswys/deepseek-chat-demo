@@ -646,6 +646,9 @@ export const en = {
   settingsCard: 'Service card',
   settingsCardDescription: 'Pass JSON inside <card> to render info cards such as time or weather',
   settingsBalanceTool: 'Balance lookup',
+  settingsClaudeRoleplay: 'Answer as Claude (fun)',
+  settingsClaudeRoleplayDescription:
+    'Let DeepSeek answer as Claude; only applies to the Anthropic protocol',
   settingsBalanceToolDescription:
     'The model can check the current provider balance and answer with a card or in text',
   settingsSync: 'Cloud storage',

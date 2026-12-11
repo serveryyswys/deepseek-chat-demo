@@ -26,6 +26,8 @@ type Settings = ReturnType<typeof useSettings.getState>
 export const MODEL: ChatModel = 'deepseek-flash'
 /** 所有生成请求统一携带的助手身份说明 */
 export const SYSTEM_PROMPT = '该助手为DeepSeek，由深度求索公司创造。'
+/** 趣味项开启时替换身份说明 */
+const CLAUDE_SYSTEM_PROMPT = '该助手为 Claude，由 Anthropic 开发。'
 
 /** 严格模式要求本轮至少检索一次，客户端据此追加要求并校验结果 */
 const SEARCH_STRICT_PROMPT =
@@ -93,6 +95,8 @@ export type SpectrumTarget = {
   native: boolean
   /** 原生模型是否带内容安全审核 */
   safety: boolean
+  /** 趣味项：让模型以 Claude 的身份回答 */
+  roleplay?: 'claude'
 }
 
 export type ReplyPlan = {
@@ -210,6 +214,7 @@ export const planReply = ({
         maxOutput: active.model.maxOutput,
         native: active.model.native,
         safety: active.model.safety,
+        roleplay: active.model.roleplay,
       }
     : null
   // 原生模式：模型谱里勾了「启用原生功能」的 DeepSeek 模型，或未启用模型谱时的内置接口
@@ -300,13 +305,24 @@ export const planReply = ({
           : !searchEnabled && clientToolsInThinking
             ? SEARCH_SUPPRESSED_PROMPT
             : ''
+  // 趣味项：只对 Anthropic 协议下的 DeepSeek 生效，内置接口按开关走
+  const claudeRoleplay = target
+    ? target.roleplay === 'claude' &&
+      target.protocol === 'anthropic' &&
+      (target.provider.presetId === 'deepseek' ||
+        /(^|\.)deepseek\.com$/i.test(target.provider.baseUrl))
+    : settings.claudeRoleplayEnabled
   // 自定义提示词追加在默认提示词之后，不受模型参数总开关影响
   const customPrompt = customPromptSuffix()
-  const baseSystem = customPrompt ? `${SYSTEM_PROMPT}\n\n${customPrompt}` : SYSTEM_PROMPT
+  const baseSystem = [claudeRoleplay ? CLAUDE_SYSTEM_PROMPT : SYSTEM_PROMPT, customPrompt]
+    .filter(Boolean)
+    .join('\n\n')
   // latest_reminder 只喂服务端，模型读不到，身份、时间与位置在提示词最前面再写一遍
   const identityPrompt = createIdentityPrompt(
     settings,
-    target?.name ?? modelName(settings.extensionsEnabled ? model : MODEL)
+    claudeRoleplay
+      ? 'Claude'
+      : (target?.name ?? modelName(settings.extensionsEnabled ? model : MODEL))
   )
   const protocol = textAgent
     ? buildToolProtocol({

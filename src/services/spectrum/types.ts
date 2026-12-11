@@ -111,6 +111,8 @@ export type ModelConfig = {
   safety: boolean
   /** 用量模板：开启后本轮消耗按这里的单价估算 */
   pricing: ModelPricing
+  /** 趣味项：让 DeepSeek 在 Anthropic 协议下自称 Claude */
+  roleplay?: 'claude'
 }
 
 export const modelRef = (providerId: string, modelId: string): string => `${providerId}/${modelId}`
