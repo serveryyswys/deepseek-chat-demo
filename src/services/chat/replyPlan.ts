@@ -8,7 +8,7 @@ import {
   type SearchMode,
 } from '../settings.js'
 import { activeModel, useSpectrum } from '../spectrum/store.js'
-import { activeSearch, searchCanQuery } from '../spectrum/search.js'
+import { searchCanQuery, searchFor } from '../spectrum/search.js'
 import type { ModelPricing, Protocol, ProviderConfig } from '../spectrum/types.js'
 import { FILE_TOOLS, subagentTool } from './fileTools.js'
 import { EDIT_TOOL, IMAGE_TOOL, READ_TOOL, imageGenReady } from './imageGen.js'
@@ -229,8 +229,9 @@ export const planReply = ({
   const supportsTools = native
   const searchMode = resolveSearchMode(settings)
   const searchEnabled = searchMode !== 'off'
-  // 搜索源：配置后按它执行；未配置时只有原生模型自带检索，其余模型只能读已知链接
-  const searchSource = settings.spectrumEnabled ? activeSearch() : null
+  // 搜索源：按用途取（复合配置），未配置时只有原生模型自带检索，其余模型只能读已知链接
+  const searchSource = settings.spectrumEnabled ? searchFor('keyword') : null
+  const fetchSource = settings.spectrumEnabled ? searchFor('fetch') : null
   const keywordSearch = searchSource ? searchCanQuery() : native
   // 原生模型加 DeepSeek 源（或未配置）走服务端检索，其余情况交给客户端工具
   const serverSearch =
@@ -242,7 +243,7 @@ export const planReply = ({
     (native ? searchMode === 'standard' || searchMode === 'strict' || !serverSearch : true)
   const searchViaText = clientSearch && !thinking
   // 读取已知链接：配置了搜索源，或非原生模型没有检索接口时的兜底
-  const webFetch = searchEnabled && (searchSource !== null || !native)
+  const webFetch = searchEnabled && (fetchSource !== null || !native)
 
   // 文本附件用 read_file / grep 读取，任何协议都成立
   const files = !fineReadingFailed && settings.fineReadingEnabled && toolFiles.length > 0

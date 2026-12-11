@@ -88,9 +88,11 @@ import {
   readSearchKey,
   removeSearch,
   setActiveSearch,
+  setSearchRole,
   updateSearch,
   useSearch,
   writeSearchKey,
+  type SearchEntry,
 } from '../../services/spectrum/search.js'
 import { DEFAULT_RELAY } from '../../services/chat/relay.js'
 import { setSpectrumEnabled } from '../../services/settings.js'
@@ -2977,8 +2979,50 @@ const SpectrumSearch = () => {
           </div>
         )
       })}
+      {entries.length > 0 ? <SearchRoles entries={entries} /> : null}
       {dialog ? <AddSearchDialog onClose={() => setDialog(false)} /> : null}
     </>
+  )
+}
+
+/**
+ * 复合搜索提供商：一个用途用一个搜索源。
+ * 对用户只说「配置搜索提供商」，指派为空时沿用当前搜索源。
+ */
+const SearchRoles = ({ entries }: { entries: SearchEntry[] }) => {
+  const t = useTranslate()
+  const roles = useSearch((state) => state.roles)
+  const options = [
+    { value: '', label: t('settingsSearchRoleDefault') },
+    ...entries.map((entry) => ({ value: entry.id, label: entry.name })),
+  ]
+  return (
+    <div className={styles.spectrumGroup}>
+      <SettingCell
+        label={t('settingsSearchComposite')}
+        description={t('settingsSearchCompositeHint')}
+        status={null}
+        action={null}
+      />
+      <label className={styles.spectrumFormRow}>
+        <span className={styles.spectrumStackLabel}>{t('settingsSearchRoleKeyword')}</span>
+        <Select
+          ariaLabel={t('settingsSearchRoleKeyword')}
+          value={roles.keyword ?? ''}
+          options={options}
+          onChange={(value) => setSearchRole('keyword', value || null)}
+        />
+      </label>
+      <label className={styles.spectrumFormRow}>
+        <span className={styles.spectrumStackLabel}>{t('settingsSearchRoleFetch')}</span>
+        <Select
+          ariaLabel={t('settingsSearchRoleFetch')}
+          value={roles.fetch ?? ''}
+          options={options}
+          onChange={(value) => setSearchRole('fetch', value || null)}
+        />
+      </label>
+    </div>
   )
 }
 

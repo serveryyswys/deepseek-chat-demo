@@ -116,12 +116,19 @@ export type SearchEntry = {
   model?: string
 }
 
+/** 复合搜索提供商（界面上叫「配置搜索提供商」）：把不同用途指派到不同搜索源 */
+export const SEARCH_ROLES = ['keyword', 'fetch'] as const
+export type SearchRole = (typeof SEARCH_ROLES)[number]
+/** 用途 → 搜索源 id；缺省表示沿用当前搜索源 */
+export type SearchRoles = Partial<Record<SearchRole, string>>
+
 const STORE_KEY = 'chat-demo:spectrum-search'
 const KEY_PREFIX = 'chat-demo:spectrum-search-key:'
 
 type SearchState = {
   entries: SearchEntry[]
   activeId: string | null
+  roles: SearchRoles
 }
 
 const read = (key: string): string | null => {
@@ -169,12 +176,12 @@ const parseEntry = (value: unknown): SearchEntry | null => {
 const load = (): SearchState => {
   const raw = read(STORE_KEY)
   if (!raw) {
-    return { entries: [], activeId: null }
+    return { entries: [], activeId: null, roles: {} }
   }
   try {
     const value = JSON.parse(raw) as unknown
     if (!isRecord(value)) {
-      return { entries: [], activeId: null }
+      return { entries: [], activeId: null, roles: {} }
     }
     const seen = new Set<string>()
     const entries = Array.isArray(value.entries)
@@ -191,9 +198,18 @@ const load = (): SearchState => {
       typeof value.activeId === 'string' && entries.some((item) => item.id === value.activeId)
         ? value.activeId
         : (entries[0]?.id ?? null)
-    return { entries, activeId }
+    // 指派的来源被删掉后按未指派处理
+    const rawRoles = isRecord(value.roles) ? value.roles : {}
+    const roles: SearchRoles = {}
+    for (const role of SEARCH_ROLES) {
+      const target = rawRoles[role]
+      if (typeof target === 'string' && entries.some((item) => item.id === target)) {
+        roles[role] = target
+      }
+    }
+    return { entries, activeId, roles }
   } catch {
-    return { entries: [], activeId: null }
+    return { entries: [], activeId: null, roles: {} }
   }
 }
 
@@ -202,8 +218,8 @@ export const useSearch = create<SearchState>(load)
 onSettingsApplied(() => useSearch.setState(load()))
 
 const persist = () => {
-  const { entries, activeId } = useSearch.getState()
-  write(STORE_KEY, JSON.stringify({ entries, activeId }))
+  const { entries, activeId, roles } = useSearch.getState()
+  write(STORE_KEY, JSON.stringify({ entries, activeId, roles }))
   noteSettingsChange()
 }
 
@@ -215,16 +231,31 @@ export const writeSearchKey = (id: string, apiKey: string): void => {
   write(searchKeyName(id), apiKey || null)
 }
 
-/** 当前生效的搜索源；没有添加过时返回 null，由调用方决定回退方式 */
-export const activeSearch = (): { entry: SearchEntry; apiKey: string } | null => {
-  const { entries, activeId } = useSearch.getState()
-  const entry = entries.find((item) => item.id === activeId) ?? entries[0]
+/** 按用途取搜索源：指派了就用指派的那条，否则沿用当前搜索源 */
+export const searchFor = (role: SearchRole): { entry: SearchEntry; apiKey: string } | null => {
+  const { entries, activeId, roles } = useSearch.getState()
+  const id = roles[role]
+  const entry =
+    (id ? entries.find((item) => item.id === id) : undefined) ??
+    entries.find((item) => item.id === activeId) ??
+    entries[0]
   return entry ? { entry, apiKey: readSearchKey(entry.id) } : null
+}
+
+/** 指派用途对应的搜索源；传 null 表示取消指派，沿用当前搜索源 */
+export const setSearchRole = (role: SearchRole, id: string | null): void => {
+  useSearch.setState((state) => ({
+    roles: {
+      ...state.roles,
+      [role]: id && state.entries.some((item) => item.id === id) ? id : undefined,
+    },
+  }))
+  persist()
 }
 
 /** 当前搜索源是否能按关键词检索；本地抓取只能读链接 */
 export const searchCanQuery = (): boolean => {
-  const active = activeSearch()
+  const active = searchFor('keyword')
   if (!active) {
     return false
   }
@@ -265,9 +296,18 @@ export const updateSearch = (id: string, patch: Partial<Omit<SearchEntry, 'id'>>
 export const removeSearch = (id: string): void => {
   const state = useSearch.getState()
   const entries = state.entries.filter((item) => item.id !== id)
+  // 被删的来源不再保留任何用途指派
+  const roles: SearchRoles = {}
+  for (const role of SEARCH_ROLES) {
+    const target = state.roles[role]
+    if (target && target !== id) {
+      roles[role] = target
+    }
+  }
   useSearch.setState({
     entries,
     activeId: state.activeId === id ? (entries[0]?.id ?? null) : state.activeId,
+    roles,
   })
   write(searchKeyName(id), null)
   persist()
@@ -615,7 +655,7 @@ const providerSearch = async (
 }
 
 /**
- * 检索工具的统一入口：按当前搜索源执行，失败不中断回答。
+ * 检索工具的统一入口：按「关键词检索」指派的搜索源执行，失败不中断回答。
  * 没有配置搜索源时沿用内置 DeepSeek 检索（只有原生模型会走到这里）。
  */
 export const runSearchTool = async (
@@ -627,7 +667,7 @@ export const runSearchTool = async (
     onUsage?: (usage: MessageUsage) => void
   }
 ): Promise<string> => {
-  const active = activeSearch()
+  const active = searchFor('keyword')
   if (!active || active.entry.provider === 'deepseek') {
     return searchToolResult(
       { query },
@@ -743,9 +783,9 @@ const providerFetch = async (
   return runWebFetch(url, signal)
 }
 
-/** 读取网页正文的统一入口：按当前搜索源选择抓取方式，失败返回提示 */
+/** 读取网页正文的统一入口：按「网页抓取」指派的搜索源选择抓取方式，失败返回提示 */
 export const runFetchTool = async (url: string, signal: AbortSignal): Promise<string> => {
-  const active = activeSearch()
+  const active = searchFor('fetch')
   if (!active || active.entry.provider === 'local' || active.entry.provider === 'deepseek') {
     return runWebFetch(url, signal)
   }
