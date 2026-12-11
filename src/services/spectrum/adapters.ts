@@ -613,7 +613,10 @@ async function* streamAnthropic(target: Target, body: CreateMessageRequest, sign
     temperature: body.temperature,
     top_p: body.top_p,
     stop_sequences: body.stop_sequences,
-    tools: body.tools,
+    // 只发客户端函数工具；deepseek_web_search 这类服务端工具 Anthropic 不认识
+    ...(body.tools?.some((tool) => 'input_schema' in tool)
+      ? { tools: body.tools.filter((tool) => 'input_schema' in tool) }
+      : {}),
     ...(deepseek
       ? {
           thinking: body.thinking,

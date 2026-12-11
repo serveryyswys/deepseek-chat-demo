@@ -337,7 +337,8 @@ export const planReply = ({
         images && thinking,
         edits && thinking,
         reads && thinking,
-        balance,
+        // 客户端工具只能和 deepseek_web_search 一起在思考模式下声明
+        balance && thinking,
         subagentChoice(settings)
       )
     : null
