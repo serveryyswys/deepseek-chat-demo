@@ -638,3 +638,43 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+
+/** 余额卡：金额大字，状态只用颜色表达，不写死语言 */
+.ds-card-balance {
+  gap: 6px;
+  padding: 18px 20px;
+  border-radius: 16px;
+}
+
+.ds-card-balance-label {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+}
+
+.ds-card-balance-amount {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.ds-card-balance-value {
+  color: var(--dsw-alias-label-primary);
+  font-size: 32px;
+  font-weight: 500;
+  line-height: 40px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ds-card-balance-currency {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
+}
+
+.ds-card-balance-note {
+  color: var(--dsw-alias-label-caption);
+  font-size: 12px;
+}
+
+.ds-card-balance-low .ds-card-balance-value {
+  color: #b3261e;
+}

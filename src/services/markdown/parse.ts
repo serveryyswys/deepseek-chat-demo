@@ -45,8 +45,14 @@ export interface CardData {
   icon?: string
   items?: CardItem[]
   footer?: string
-  /** time 走大号时间 + 表盘，location 走定位排版（不带地图） */
-  type?: 'time' | 'location'
+  /** time 走大号时间 + 表盘，location 走定位排版（不带地图），balance 走余额卡 */
+  type?: 'time' | 'location' | 'balance'
+  /** 余额卡的金额文本，例如 12.34 */
+  amount?: string
+  /** 余额卡的币种，例如 CNY */
+  currency?: string
+  /** 余额卡的状态：ok 表示可用 */
+  status?: string
   /** 时间卡的大号时间，形如 17:38 */
   value?: string
   /** 时间卡的备注，如「今天，+1hr」 */
@@ -156,8 +162,8 @@ const parseCard = (source: string): CardData | null => {
   const record = body as Record<string, unknown>
   const type = textOf(record.type, 20).toLowerCase()
   const title = textOf(record.title, 80)
-  // 时间卡可以只给 value，其余卡片必须有标题
-  if (!title && type !== 'time') {
+  // 时间卡可以只给 value，余额卡可以只给金额
+  if (!title && type !== 'time' && type !== 'balance') {
     return null
   }
   const data: CardData = { title }
@@ -198,6 +204,20 @@ const parseCard = (source: string): CardData | null => {
     const coords = textOf(record.coords, 40)
     if (coords) {
       data.coords = coords
+    }
+  } else if (type === 'balance') {
+    data.type = 'balance'
+    const amount = textOf(record.amount, 24)
+    if (amount) {
+      data.amount = amount
+    }
+    const currency = textOf(record.currency, 8)
+    if (currency) {
+      data.currency = currency
+    }
+    const status = textOf(record.status, 12).toLowerCase()
+    if (status) {
+      data.status = status
     }
   } else if (type === 'time') {
     data.type = 'time'

@@ -80,6 +80,23 @@ const LocationCard = memo(function LocationCard({ data }: { data: CardData }) {
   )
 })
 
+/** 余额卡：金额大字，状态只影响颜色 */
+const BalanceCard = memo(function BalanceCard({ data }: { data: CardData }) {
+  const low = data.status === 'low' || data.status === 'insufficient'
+  return (
+    <div
+      className={low ? 'ds-card ds-card-balance ds-card-balance-low' : 'ds-card ds-card-balance'}
+    >
+      {data.title ? <span className="ds-card-balance-label">{data.title}</span> : null}
+      <div className="ds-card-balance-amount">
+        <span className="ds-card-balance-value">{data.amount ?? data.title}</span>
+        {data.currency ? <span className="ds-card-balance-currency">{data.currency}</span> : null}
+      </div>
+      {data.note ? <span className="ds-card-balance-note">{data.note}</span> : null}
+    </div>
+  )
+})
+
 /** 服务卡片：时间与位置各有专门排版，其余按标题加数据行渲染 */
 export const ServiceCard = memo(function ServiceCard({ data }: { data: CardData }) {
   if (data.type === 'time') {
@@ -87,6 +104,9 @@ export const ServiceCard = memo(function ServiceCard({ data }: { data: CardData 
   }
   if (data.type === 'location') {
     return <LocationCard data={data} />
+  }
+  if (data.type === 'balance') {
+    return <BalanceCard data={data} />
   }
   const Icon = cardIcon(data.icon)
   return (
