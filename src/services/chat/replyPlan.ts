@@ -44,9 +44,11 @@ const FETCH_STRICT_PROMPT =
 const SPOILER_PROMPT =
   '需要让用户先遮住、点开再看的内容（答案、剧透、关键结论）用 !内容! 包起来：写在同一行内，内容里不要再用感叹号，也不要嵌套。'
 /** 扩展功能「服务卡片」：一行一张 <card>，body 是 JSON */
-const CARD_PROMPT = `需要展示时间、天气、比分、指标这类结构化信息时，另起一行只放一张卡片：
-<card>{"icon":"sun","title":"深圳 · 晴","subtitle":"体感 28℃","items":[{"label":"温度","value":"26℃"},{"label":"湿度","value":"62%"}],"footer":"14:03 更新"}</card>
-规则：整张卡片写在一行；body 必须是合法 JSON，不要注释与尾逗号；title 必填，subtitle、footer 可选，items 最多 6 条；icon 只能取这些名字：${CARD_ICON_HINT}；卡片之外照常写说明，不要解释这段 XML。`
+const CARD_PROMPT = `需要展示时间、位置、天气、比分、指标这类结构化信息时，另起一行只放一张卡片，三种写法：
+时间卡：<card>{"type":"time","value":"17:38","subtitle":"Tokyo, Japan (JST)","note":"今天，+1hr"}</card>
+位置卡：<card>{"type":"location","title":"加利福尼亚州附近","address":"美国加利福尼亚州","coords":"37.77, -122.42"}</card>
+其它卡：<card>{"icon":"sun","title":"深圳 · 晴","subtitle":"体感 28℃","items":[{"label":"温度","value":"26℃"},{"label":"湿度","value":"62%"}],"footer":"14:03 更新"}</card>
+规则：整张卡片写在一行；body 必须是合法 JSON，不要注释与尾逗号；时间卡必须有 value（24 小时制 HH:MM），title 可选，note 写时差或日期提示；位置卡必须有 title，地址与坐标知道才写，不画地图也不编造坐标；其它卡 title 必填，items 最多 6 条；icon 只能取这些名字：${CARD_ICON_HINT}；卡片之外照常写说明，不要解释这段 XML。`
 
 /**
  * 本轮可以在客户端执行的本地工具。

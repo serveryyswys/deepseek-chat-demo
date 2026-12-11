@@ -518,3 +518,110 @@
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
 }
+
+/** 时间卡：深色底、大号时间，右侧配一个按时间摆针的表盘 */
+.ds-card-time {
+  flex-direction: row;
+  align-items: center;
+  gap: 22px;
+  min-width: 258px;
+  padding: 18px 20px;
+  border: 0;
+  background-color: #1b1b1d;
+}
+
+.ds-card-time-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ds-card-clock {
+  color: #fff;
+  font-size: 40px;
+  font-weight: 600;
+  letter-spacing: -0.5px;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+.ds-card-time-label {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 13px;
+}
+
+.ds-card-time-zone {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 15px;
+}
+
+.ds-card-time-note {
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 13px;
+}
+
+.ds-card-dial {
+  flex: none;
+  width: 96px;
+  height: 96px;
+}
+
+.ds-card-dial-number {
+  fill: rgba(255, 255, 255, 0.55);
+  font-family: inherit;
+  font-size: 8px;
+}
+
+.ds-card-dial-hour {
+  stroke: #fff;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.ds-card-dial-minute {
+  stroke: #fff;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.ds-card-dial-pin {
+  fill: #f0b23c;
+}
+
+/** 定位卡：标签 + 大字地名，只给文字信息，不画地图 */
+.ds-card-location {
+  gap: 4px;
+  min-width: 232px;
+  padding: 16px 18px;
+}
+
+.ds-card-location-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+}
+
+.ds-card-location-icon {
+  color: var(--dsw-alias-brand-text);
+}
+
+.ds-card-location-title {
+  color: var(--dsw-alias-label-primary);
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.ds-card-location-address {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+}
+
+.ds-card-location-coords {
+  color: var(--dsw-alias-label-caption);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}

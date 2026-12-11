@@ -45,6 +45,16 @@ export interface CardData {
   icon?: string
   items?: CardItem[]
   footer?: string
+  /** time 走大号时间 + 表盘，location 走定位排版（不带地图） */
+  type?: 'time' | 'location'
+  /** 时间卡的大号时间，形如 17:38 */
+  value?: string
+  /** 时间卡的备注，如「今天，+1hr」 */
+  note?: string
+  /** 定位卡的地址 */
+  address?: string
+  /** 经纬度文本，形如 22.4800, 113.9400 */
+  coords?: string
 }
 
 export interface CardNode extends MdAstNode {
@@ -176,6 +186,27 @@ const parseCard = (source: string): CardData | null => {
   const footer = textOf(record.footer, 60)
   if (footer) {
     data.footer = footer
+  }
+  if (textOf(record.type, 20).toLowerCase() === 'location') {
+    data.type = 'location'
+    const address = textOf(record.address, 120)
+    if (address) {
+      data.address = address
+    }
+    const coords = textOf(record.coords, 40)
+    if (coords) {
+      data.coords = coords
+    }
+  } else if (textOf(record.type, 20).toLowerCase() === 'time') {
+    data.type = 'time'
+    const value = textOf(record.value, 20)
+    if (value) {
+      data.value = value
+    }
+    const note = textOf(record.note, 60)
+    if (note) {
+      data.note = note
+    }
   }
   return data
 }
