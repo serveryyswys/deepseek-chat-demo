@@ -18,6 +18,7 @@ import { modelName } from '../models.js'
 import { CARD_ICON_HINT } from '../markdown/cardSpec.js'
 import type { AssistantMessage, FileAttachment } from './types.js'
 import { WEB_SEARCH_TOOL } from './webSearch.js'
+import { BALANCE_TOOL } from './balanceTool.js'
 
 type Settings = ReturnType<typeof useSettings.getState>
 
@@ -68,6 +69,8 @@ export type LocalTools = {
   search: boolean
   /** 非原生模型：读取已知链接的正文，替代检索 */
   fetch: boolean
+  /** 模型主动查询当前提供商的余额 */
+  balance: boolean
 }
 
 /** 模型谱选中的提供商：非空时这一轮按它的协议发请求 */
@@ -142,9 +145,10 @@ const declaredTools = (
   images: boolean,
   edits: boolean,
   reads: boolean,
+  balance: boolean,
   subagentModels: string[] = []
 ): NonNullable<CreateMessageRequest['tools']> => {
-  if (files || subagents || images || edits || reads || webSearch) {
+  if (files || subagents || images || edits || reads || webSearch || balance) {
     return [
       { type: 'deepseek_web_search', name: 'deepseek_web_search' },
       ...(webSearch ? [{ ...WEB_SEARCH_TOOL }] : []),
@@ -153,6 +157,7 @@ const declaredTools = (
       ...(images ? [{ ...IMAGE_TOOL }] : []),
       ...(edits ? [{ ...EDIT_TOOL }] : []),
       ...(reads ? [{ ...READ_TOOL }] : []),
+      ...(balance ? [{ ...BALANCE_TOOL }] : []),
     ]
   }
   const tools: NonNullable<CreateMessageRequest['tools']> = [
@@ -243,6 +248,8 @@ export const planReply = ({
   const edits = images && settings.imageGenSupportsEdit
   // 查看图片：开启图片生成即可把已生成的图放进上下文
   const reads = native && settings.imageGenEnabled
+  // 余额查询只在开关打开时声明，避免每轮都多一个工具
+  const balance = native && settings.balanceToolEnabled
   const textAgent = native
     ? !thinking &&
       (searchViaText ||
@@ -250,11 +257,13 @@ export const planReply = ({
         images ||
         edits ||
         reads ||
+        balance ||
         ((settings.subagentsEnabled || settings.cursorEnabled) && !fineReadingFailed))
     : searchViaText || files || webFetch
   const toolMode =
     files ||
     subagents ||
+    balance ||
     textAgent ||
     (clientSearch && thinking) ||
     ((images || edits || reads) && thinking)
@@ -267,6 +276,7 @@ export const planReply = ({
     reads,
     search: clientSearch,
     fetch: webFetch,
+    balance,
   }
 
   // 搜索工具的约束：标准 / 严格要求模型走客户端函数工具，关闭时禁止联网搜索
@@ -307,6 +317,7 @@ export const planReply = ({
         images,
         edits,
         reads,
+        balance,
       })
     : ''
   // 挡板与服务卡片各自有开关，关着时不向模型提这套语法
@@ -326,6 +337,7 @@ export const planReply = ({
         images && thinking,
         edits && thinking,
         reads && thinking,
+        balance,
         subagentChoice(settings)
       )
     : null

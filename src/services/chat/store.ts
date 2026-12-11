@@ -1419,6 +1419,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
               reads: imageRead,
               search: clientSearch,
               fetch: webFetch,
+              balance: local.balance,
             },
           }
           const results = await Promise.all(
@@ -1498,6 +1499,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
                 reads: imageRead,
                 search: searchViaText,
                 fetch: webFetch,
+                balance: local.balance,
               },
             }
             const results = await Promise.all(

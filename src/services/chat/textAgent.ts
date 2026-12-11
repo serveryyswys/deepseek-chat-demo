@@ -23,6 +23,8 @@ export type ToolProtocolOptions = {
   images: boolean
   edits: boolean
   reads: boolean
+  /** 模型可以主动查一次余额 */
+  balance: boolean
 }
 
 /** 追加到 system 末尾的协议说明，只列出当前可用的工具 */
@@ -35,6 +37,7 @@ export const buildToolProtocol = ({
   images,
   edits,
   reads,
+  balance,
 }: ToolProtocolOptions): string => {
   const names = [
     search ? 'web_search' : '',
@@ -45,6 +48,7 @@ export const buildToolProtocol = ({
     images ? 'generate_image' : '',
     edits ? 'edit_image' : '',
     reads ? 'read' : '',
+    balance ? 'query_balance' : '',
   ]
   const calls: string[] = []
   if (search) {
@@ -74,6 +78,9 @@ export const buildToolProtocol = ({
   if (reads) {
     calls.push('<calltool name="read">{"file":"附件名或附件 id"}</calltool>')
   }
+  if (balance) {
+    calls.push('<calltool name="query_balance">{}</calltool>')
+  }
   if (edits) {
     calls.push(
       '<calltool name="edit_image">{"prompt":"把这张图改成水彩风格","images":["图片文件名"],"size":"1024x1024"}</calltool>'
@@ -102,6 +109,9 @@ export const buildToolProtocol = ({
       : '',
     reads
       ? 'read 把对话里的图片放进上下文、把音频转写成文字；想确认刚生成的图或再修改时先调用它。'
+      : '',
+    balance
+      ? 'query_balance 查当前模型提供商的余额与是否可用；用户问余额、还能用多久、该不该充值时先调用它，再回答。'
       : '',
     cursor
       ? [

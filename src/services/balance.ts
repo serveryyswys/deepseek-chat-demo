@@ -136,6 +136,41 @@ export const refreshBalance = () => {
   }
 }
 
+/** 模型主动查余额拿到的一次性结果；不写入轮询状态 */
+export type BalanceReport = {
+  label: string
+  status: 'ok' | 'insufficient' | 'unsupported' | 'error'
+  amount?: number
+  currency?: string
+}
+
+/** 给工具调用用：查一次当前模型所属提供商的余额 */
+export const queryBalance = async (signal?: AbortSignal): Promise<BalanceReport | null> => {
+  const source = currentSource()
+  if (!source) {
+    return null
+  }
+  if (!source.canCheck) {
+    return { label: source.label, status: 'unsupported' }
+  }
+  try {
+    const snapshot = source.provider
+      ? await fetchProviderBalance(source.provider, source.apiKey, signal)
+      : await fetchBalance(source.apiKey, signal)
+    return {
+      label: source.label,
+      status: snapshot.isAvailable ? 'ok' : 'insufficient',
+      ...(snapshot.amount !== undefined ? { amount: snapshot.amount } : {}),
+      ...(snapshot.currency ? { currency: snapshot.currency } : {}),
+    }
+  } catch (error) {
+    if (error instanceof BalanceUnsupportedError) {
+      return { label: source.label, status: 'unsupported' }
+    }
+    return { label: source.label, status: 'error' }
+  }
+}
+
 /**
  * 应用内唯一的余额轮询入口：模型、提供商或 Key 变化时立刻重查，之后按固定间隔轮询。
  * 每个 tick 重新解析当前模型，避免切模型后还拿上一个提供的 Key 去查。

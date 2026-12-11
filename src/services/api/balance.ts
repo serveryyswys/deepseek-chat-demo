@@ -3,13 +3,17 @@ import { ApiError, API_ORIGIN, request } from './client.js'
 export type BalanceSnapshot = {
   /** 服务端判定的「余额是否可用」；false 即需要提示充值 */
   isAvailable: boolean
+  /** 账户余额数值，厂商没给具体金额时为空 */
+  amount?: number
+  /** 余额币种，只在响应里明确给出时才有 */
+  currency?: string
 }
 
-type BalanceResponse = { is_available?: unknown }
+type BalanceResponse = { is_available?: unknown; balance_infos?: unknown }
 
 /**
  * GET /user/balance 查询账户余额（不产生费用）。
- * 只取 is_available：金额涉及多币种与赠送额度，界面提示不需要展示具体数值。
+ * 界面提示只需要 is_available；模型主动查询时连金额一起取回。
  */
 export const fetchBalance = async (
   apiKey: string,
@@ -24,11 +28,27 @@ export const fetchBalance = async (
   if (typeof body !== 'object' || body === null) {
     throw new ApiError('protocol', '')
   }
-  const { is_available: isAvailable } = body as BalanceResponse
+  const { is_available: isAvailable, balance_infos: infos } = body as BalanceResponse
   if (typeof isAvailable !== 'boolean') {
     throw new ApiError('protocol', '')
   }
-  return { isAvailable }
+  const first =
+    Array.isArray(infos) && typeof infos[0] === 'object' && infos[0] !== null
+      ? (infos[0] as Record<string, unknown>)
+      : null
+  const total = first?.total_balance
+  const amount =
+    typeof total === 'number'
+      ? total
+      : typeof total === 'string' && total.trim() !== ''
+        ? Number(total)
+        : null
+  const currency = typeof first?.currency === 'string' ? first.currency : ''
+  return {
+    isAvailable,
+    ...(amount !== null && Number.isFinite(amount) ? { amount } : {}),
+    ...(currency ? { currency } : {}),
+  }
 }
 
 /** 该厂商没有公开的余额接口：不轮询，避免把 404 当成余额正常或不足 */
@@ -116,7 +136,16 @@ const parse = (kind: BalanceKind, body: Record<string, unknown> | null): Balance
     if (typeof available !== 'boolean') {
       throw new ApiError('protocol', '')
     }
-    return { isAvailable: available }
+    // balance_infos[0] 带币种与总额；多币种时取第一条
+    const infos = Array.isArray(body.balance_infos) ? body.balance_infos : []
+    const first = asRecord(infos[0])
+    const amount = asNumber(first?.total_balance)
+    const currency = typeof first?.currency === 'string' ? first.currency : ''
+    return {
+      isAvailable: available,
+      ...(amount !== null ? { amount } : {}),
+      ...(currency ? { currency } : {}),
+    }
   }
   const data = asRecord(body.data)
   if (!data) {
@@ -128,7 +157,7 @@ const parse = (kind: BalanceKind, body: Record<string, unknown> | null): Balance
     if (balance === null) {
       throw new ApiError('protocol', '')
     }
-    return { isAvailable: balance > 0 }
+    return { isAvailable: balance > 0, amount: balance }
   }
   if (kind === 'siliconflow') {
     const balance =
@@ -136,7 +165,7 @@ const parse = (kind: BalanceKind, body: Record<string, unknown> | null): Balance
     if (balance === null) {
       throw new ApiError('protocol', '')
     }
-    return { isAvailable: balance > 0 }
+    return { isAvailable: balance > 0, amount: balance }
   }
   // OpenRouter：limit_remaining 与 effective_budget.remaining_usd 为 null 表示不限额度
   const keyRemaining = asNumber(data.limit_remaining)
@@ -147,7 +176,11 @@ const parse = (kind: BalanceKind, body: Record<string, unknown> | null): Balance
   if (remainings.length === 0) {
     return { isAvailable: true }
   }
-  return { isAvailable: remainings.every((value) => value > 0) }
+  return {
+    isAvailable: remainings.every((value) => value > 0),
+    amount: Math.min(...remainings),
+    currency: 'USD',
+  }
 }
 
 /**

@@ -645,6 +645,9 @@ export const en = {
   settingsSpoilerDescription: 'Wrap text as !this! to keep it hidden until clicked',
   settingsCard: 'Service card',
   settingsCardDescription: 'Pass JSON inside <card> to render info cards such as time or weather',
+  settingsBalanceTool: 'Balance lookup',
+  settingsBalanceToolDescription:
+    'The model can check the current provider balance and answer with a card or in text',
   settingsSync: 'Cloud storage',
   settingsSyncDescription: 'Sync chats to S3-compatible storage across devices',
   settingsSyncEndpoint: 'Endpoint',

@@ -1,6 +1,7 @@
 import { translate } from '../../i18n/index.js'
 import type { ChatModel, MessageUsage } from '../api/types.js'
 import { runFileTool } from './fileTools.js'
+import { runBalanceTool } from './balanceTool.js'
 import { loadFile } from './db.js'
 import { runImageTool, runReadImageTool } from './imageGen.js'
 import { transcribeAudio } from '../spectrum/speech.js'
@@ -19,6 +20,8 @@ export type ToolAllow = {
   search: boolean
   /** 非原生模型读取已知链接 */
   fetch: boolean
+  /** 模型主动查询当前提供商的余额 */
+  balance: boolean
 }
 
 export type ToolRuntime = {
@@ -111,6 +114,9 @@ export const runToolCall = async (
   }
   if (name === 'webfetch' && allow.fetch) {
     return { content: await runFetchTool(String(input.url ?? ''), signal) }
+  }
+  if (name === 'query_balance' && allow.balance) {
+    return { content: await runBalanceTool(signal) }
   }
   // read 按附件类型分派：图片进上下文、音频走 ASR 转写、文本给正文；视频暂不支持
   if ((name === 'read' || name === 'read_image') && allow.reads) {

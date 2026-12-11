@@ -124,6 +124,7 @@ import {
   setForkEnabled,
   setSpoilerEnabled,
   setCardEnabled,
+  setBalanceToolEnabled,
   setGalleryEnabled,
   setBetterSearchEnabled,
   setSearchMode,
@@ -3238,6 +3239,7 @@ const ExtensionsSettings = () => {
   const forkEnabled = useSettings((state) => state.forkEnabled)
   const spoilerEnabled = useSettings((state) => state.spoilerEnabled)
   const cardEnabled = useSettings((state) => state.cardEnabled)
+  const balanceToolEnabled = useSettings((state) => state.balanceToolEnabled)
   const imageGenEnabled = useSettings((state) => state.imageGenEnabled)
   const galleryEnabled = useSettings((state) => state.galleryEnabled)
   const betterSearchEnabled = useSettings((state) => state.betterSearchEnabled)
@@ -3403,6 +3405,18 @@ const ExtensionsSettings = () => {
         status={null}
         action={
           <LimitSwitch checked={cardEnabled} label={t('settingsCard')} onChange={setCardEnabled} />
+        }
+      />
+      <SettingCell
+        label={t('settingsBalanceTool')}
+        description={t('settingsBalanceToolDescription')}
+        status={null}
+        action={
+          <LimitSwitch
+            checked={balanceToolEnabled}
+            label={t('settingsBalanceTool')}
+            onChange={setBalanceToolEnabled}
+          />
         }
       />
       <SettingCell

@@ -147,6 +147,8 @@ type Settings = {
   spoilerEnabled: boolean
   /** 扩展功能：<card>{json}</card> 渲染成信息卡片 */
   cardEnabled: boolean
+  /** 扩展功能：模型可主动查询账户余额 */
+  balanceToolEnabled: boolean
   /** 扩展功能：允许模型生成图片 */
   imageGenEnabled: boolean
   /** 扩展功能：设置里的「图库」图片管理器 */
@@ -243,6 +245,7 @@ const KEYS = {
   forkEnabled: 'chat-demo:fork-enabled',
   spoilerEnabled: 'chat-demo:spoiler-enabled',
   cardEnabled: 'chat-demo:card-enabled',
+  balanceToolEnabled: 'chat-demo:balance-tool-enabled',
   imageGenEnabled: 'chat-demo:image-gen-enabled',
   galleryEnabled: 'chat-demo:gallery-enabled',
   spectrumEnabled: 'chat-demo:spectrum-enabled',
@@ -426,6 +429,7 @@ const readSettings = (): Settings => ({
   forkEnabled: read(KEYS.forkEnabled) === 'true',
   spoilerEnabled: read(KEYS.spoilerEnabled) === 'true',
   cardEnabled: read(KEYS.cardEnabled) === 'true',
+  balanceToolEnabled: read(KEYS.balanceToolEnabled) === 'true',
   imageGenEnabled: read(KEYS.imageGenEnabled) === 'true',
   galleryEnabled: read(KEYS.galleryEnabled) === 'true',
   spectrumEnabled: read(KEYS.spectrumEnabled) === 'true',
@@ -775,6 +779,11 @@ export const setSpoilerEnabled = (spoilerEnabled: boolean) => {
 export const setCardEnabled = (cardEnabled: boolean) => {
   write(KEYS.cardEnabled, String(cardEnabled))
   useSettings.setState({ cardEnabled })
+}
+
+export const setBalanceToolEnabled = (balanceToolEnabled: boolean) => {
+  write(KEYS.balanceToolEnabled, String(balanceToolEnabled))
+  useSettings.setState({ balanceToolEnabled })
 }
 
 export const setImageGenEnabled = (imageGenEnabled: boolean) => {
