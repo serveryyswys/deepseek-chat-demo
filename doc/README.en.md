@@ -183,9 +183,34 @@ Every item has its own switch: disabling one simply omits that field. Requests s
 
 Two independent switches that only affect how the body is rendered and how the prompt is built.
 
-- **Text shutter**: content wrapped in `!like this!` is rendered as a masked block, hidden by default and expanded on click; Markdown images are never treated as a shutter.
-- **Service cards**: when the model returns `<card>{json}</card>`, the client renders the JSON as a card. Valid types are `time` (large clock with dial), `location` (label, place, address, coordinates, no map) and `balance` (account, amount, currency, turning red when low); anything else is shown as `title` plus key/value pairs. Invalid JSON, or neither `time`/`balance` and no `title`, falls back to the raw text; a card occupying a whole paragraph is promoted to a block element.
-- When the switch is off the prompt never mentions this syntax, so the model never uses it.
+### Service cards
+
+With **Extensions → Service cards** on, just ask "what time is it", "what's the weather like today" or "how much balance is left"; the model puts the answer in a card inside the reply instead of a plain paragraph:
+
+![Time card](images/19-card-time.png)
+
+The card layout depends on the content:
+
+- **Time**: a large clock, the place and time zone, the date, and a dial on the right. For an accurate clock, turn on **Provide current time** under Model parameters and pick *approximate* or *precise*; then choose a province and city in General settings so the card can show the region and time zone.
+- **Location**: label, place, address and coordinates as text only — no map.
+- **Balance**: account, amount and currency, turning red when the balance is low.
+- **Generic**: anything else is shown as a title plus a few key/value rows, e.g. weather (today, tomorrow, temperature, tips, what to wear) or notes about a place.
+
+![Weather card](images/20-card-weather.png)
+
+When a lookup fails the card still appears and states the reason, so the model never invents numbers:
+
+![Card when a lookup fails](images/21-card-weather-fail.png)
+
+These Model parameters decide what the model knows and therefore what a card can say:
+
+![Time and location under Model parameters](images/18-card-context-settings.png)
+
+### Text shutter
+
+Content wrapped in `!like this!` is rendered as a masked block: hidden by default, expanded on click; Markdown images are never treated as a shutter.
+
+With both switches off the prompt never mentions this syntax, so the model never uses it.
 
 ## Balance query
 
