@@ -79,7 +79,7 @@ Chat uses `deepseek-flash` by default and talks to the Anthropic-compatible Mess
 
 ### Inherited from the official chat-demo
 
-Multiple sessions with time grouping, rename and delete, edit a prompt, regenerate, version switching, deep thinking and smart search (with collapsible thinking titles and search / browse / find step rows), Markdown with syntax highlighting, KaTeX, Mermaid, attachments and voice input, read-aloud, Chinese/English and light/dark themes, history import and export. All of it is kept as-is.
+Multiple sessions with time grouping, rename and delete, edit a prompt, regenerate, version switching, deep thinking and smart search (with collapsible thinking titles and search / browse / find step rows), web search with source citations (collapsible thinking block, superscript citations in the answer, a "N pages" chip that opens the source list — see below), Markdown with syntax highlighting, KaTeX, Mermaid, attachments and voice input, read-aloud, Chinese/English and light/dark themes, history import and export. All of it is kept as-is.
 
 ### Restored from the official website
 
@@ -89,8 +89,7 @@ Multiple sessions with time grouping, rename and delete, edit a prompt, regenera
 - **Multi-select and batch actions**: an entry at the top-right of the list enters selection mode for batch pin, unpin and delete.
 - **Context menu**: right-click a session to rename, pin, unpin, multi-select or delete it.
 - **Pinned group**: pinned sessions form their own group at the top of the list.
-- **Turn cost**: expand the button under an answer to see input/output tokens, cache hits, unit prices, cost and context usage.
-
+- **Turn cost**: expand the button under an answer to see input/output tokens, cache hits, unit prices, cost and context usage. Prices follow the official Model & Pricing page: DeepSeek Flash charges 0.02 per million cached input tokens, 1 per million uncached input tokens and 4 per million output tokens (CNY, doubled during peak hours), and DeepSeek V4 Pro charges 0.15 / 4.5 / 13.5. Beijing time Monday to Friday 9:00–12:00 and 14:00–18:00 counts as peak, everything else as off-peak. With the model spectrum on, the per-model usage template wins instead.
 - **Message navigator**: shows your reading position on the right and jumps to any message.
 - **Back to bottom**: appears after scrolling up; jumps to the latest message.
 - **Image lightbox**: images in the body and in messages open as a large preview with left/right switching.
@@ -98,19 +97,11 @@ Multiple sessions with time grouping, rename and delete, edit a prompt, regenera
 - **Long paste**: very long pastes are turned into a text attachment automatically, and can be restored to the input box later.
 - **Attachments when editing**: editing a sent prompt carries its attachments into the editor so you can add or remove them.
 
-### Deep thinking and web search
+None of the above exist in the original chat-demo; they were restored to match the official site. What a real conversation looks like (expand the thinking block to see the fetched pages and the reasoning; open the source panel and the turn cost under an answer):
 
-![A real conversation with deep thinking, web retrieval and citations](images/10-chat.png)
-
-The screenshots in this document come from real conversations. Expand the thinking block to see "Thought for 3 s", the pages that were fetched and the step-by-step reasoning; the superscript numbers in the answer open their sources.
-
-- **Thinking block**: collapsed to a one-line summary by default; expand it for the full reasoning. With thinking translation on it can be shown in your UI language.
-- **Retrieval steps**: "Visited 5 pages" and "Found 19 pages" are listed as separate rows inside the thinking block, with clickable links.
-- **Source panel**: the "46 pages" chip under an answer opens the source list on the right, with title, site, date and snippet (see below).
+![Deep thinking and web search](images/10-chat.png)
 
 ![Search source panel](images/11-search-sources.png)
-
-Expanding "turn cost" under an answer shows that turn's token usage, cache hits, unit prices, cost and context usage:
 
 ![Turn cost](images/13-turn-cost.png)
 
@@ -172,7 +163,9 @@ Turning on **Settings → Extensions → Model spectrum** adds a "Model spectrum
 Turning on **Settings → Extensions → Model parameters** adds a "Model parameters" page; turning it off hides the page and its parameters.
 
 - **Independent of the master switch**: custom prompt (appended after the default system prompt, main chat only) and content safety checking.
-- **Behind the master switch**: when "Enable custom model parameters" is off, the parameters below are greyed out and not sent — the server defaults apply.
+- - **Behind the master switch**: when "Enable custom model parameters" is off, the following fields are greyed out and not sent; the server defaults apply.
+The table below is the sample-output field, shared by every protocol:
+- **Fields depend on the protocol**: while configuring a single model in the model spectrum, only the parameters that protocol actually understands are shown. Anthropic exposes `temperature`, `top_p`, `top_k` and `stop_sequences`, plus `reasoning_effort` (low / high / max) and `thinking.budget_tokens` (1024–65536) when the model supports thinking; OpenAI Chat exposes `temperature`, `top_p`, `top_k`, `stop`, `seed` and `reasoning_effort`; OpenAI Responses uses `reasoning.effort` (low / medium / high); Gemini uses `thinkingConfig.thinkingBudget` (0–65536).
 
 | Parameter    | Field            | Range                           |
 | ------------ | ---------------- | ------------------------------- |
