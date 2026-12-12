@@ -120,6 +120,10 @@ This group is entirely additional, **off by default**, and each switch is indepe
 
 ![Extension switches](images/02-extensions.png)
 
+Scrolling further reveals the rest of the list (sub-agent dispatch, AI cursor, branch button, text shutter, service cards, balance query, image generation, gallery, better web search, collaborative storage), each with its own switch:
+
+![Extension switches (second half)](images/12-extensions.png)
+
 | Feature                | Description                                                                                                        |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Model & reasoning level | Shows the current model and reasoning level at the bottom-right of the composer; switch models and drag the slider |
