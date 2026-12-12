@@ -145,7 +145,7 @@ The screenshot shows a real setup: one DeepSeek provider with `deepseek-flash` a
 Turning on **Settings → Extensions → Model spectrum** adds a "Model spectrum" page and hides the API Key entry under Data management.
 
 - **Provider** = protocol + endpoint + your own key. Built-ins include DeepSeek, OpenAI, Anthropic and Gemini, aggregators such as OpenRouter, SiliconFlow, 302.AI and AiHubMix, and regional platforms such as Kimi, Zhipu, Qwen, Doubao, MiniMax, Hunyuan and Baichuan.
-- **Protocols**: `anthropic` (DeepSeek's native one), `openai-chat`, `openai-responses`, `gemini`. Adapters normalise all four streaming formats into one event model, so the UI looks identical.
+- **Protocols**: `anthropic` (DeepSeek's native one), `openai-chat`, `openai-responses` and `gemini`. A conversation works the same way under all four; only the endpoint behind it differs.
 - **Models** are referenced as `provider/modelId` and can be enabled or disabled individually, with their own context size and maximum thinking level. Known models get their context and thinking level filled in; unknown ones default to **8K context and level 3**, and every value stays editable.
 - **First activation**: if a DeepSeek API Key was already entered, one DeepSeek provider and two models (both enabled) are created automatically; otherwise the table stays empty.
 - **Keys**: each provider's key is stored locally only and never enters settings sync; the spectrum itself (providers and models) does sync.
@@ -213,9 +213,9 @@ Turning on **Settings → Extensions → Image generation** adds an "Image gener
 
 ## Better web search
 
-![Search sources](images/06-search.png)
+![Search mode: strict](images/14-search-mode-strict.png)
 
-Turning on **Settings → Extensions → Better web search** turns the composer's search button into a four-state picker, and adds a "Search mode" setting — both change the same value:
+Turning on **Settings → Extensions → Better web search** turns the composer's search button into a four-state picker. Each click moves to the next mode, and the button's label and icon show the current one:
 
 | Mode         | Behaviour                                                                       |
 | ------------ | ------------------------------------------------------------------------------- |
@@ -224,20 +224,20 @@ Turning on **Settings → Extensions → Better web search** turns the composer'
 | Standard     | Search becomes a function tool `web_search` the model calls; the client runs it |
 | Strict       | Unless a retrieval or visit happens in the turn, the client clears the answer and forces one retry |
 
-- **How the function tool runs**: after the model calls `web_search`, the client issues a retrieval-only request (declaring only `deepseek_web_search`) and returns page titles, links and snippets as the tool result. With deep thinking off it uses the text protocol `<calltool name="web_search">`` instead; results are likewise fetched by the client.
-- **Strict verification**: a turn passes if it contains a server-side search block (including `read_url` visits) or a `web_search` call; otherwise the body is cleared, a reminder is appended and generation runs once more. Only one retry, never an endless loop.
-- **Off mode**: the server still receives the search tool so that client-side tools can be declared, so an extra system hint asks the model not to search this turn and only to read links the user provided.
-- **Button icons**: each of the four modes has its own icon, so the current mode stays recognisable when the composer collapses to icons only.
-- **Search sources**: add them under Settings → Model spectrum → Search, one entry per source, with an optional key and instance URL. A source can be added only once; "current search source" decides which one is used when no specific assignment exists.
-- **Configure search providers**: the section at the top of the same page assigns sources per purpose — keyword retrieval, web fetching and image search can each use a different source; unassigned purposes use the current search source. Deleting a source clears the assignments pointing at it.
+![Search mode: standard](images/15-search-mode-standard.png)
+
+Each mode has its own icon, so the current one stays recognisable when the composer collapses to icons only. The search sources described below are a different thing: they decide **which service runs searches** and **how each purpose is routed**, while these modes decide **whether and how this turn searches**.
+
+## Search sources
+
+![Search sources](images/17-search-sources.png)
+
+The "Search" page under Model spectrum holds the global search setup: where searches run and which source serves which purpose. It is independent of the modes above — the mode decides whether and how a turn searches, the source decides which service goes out and fetches.
+
+- **Add a source**: pick a service from the list, one entry per source, with an optional key and instance URL. A source can be added only once.
+- **Configure search providers**: the section at the top assigns sources per purpose — keyword retrieval, web fetching and image search can each use a different source; unassigned purposes use the current search source. Deleting a source clears the assignments pointing at it.
 - **Image search**: once assigned to a source with an image API, the model gets an `image_search` tool returning image URLs and source pages by keyword; call `read` on an image URL to actually look at it. Only SearXNG (`categories=images`), Brave (`/images/search`) and Tavily (`include_images`) provide image APIs; DeepSeek only supports reverse image search when you attach an image, not keyword image search.
-- **Local search source**: the "Local search" source needs no key — the client fetches Bing's RSS results for keyword retrieval and can still use `webfetch` for the body. The request order is "relay address → same-origin `/localsearch` → `r.jina.ai`".
-
-  Inside mainland China `r.jina.ai` is DNS-poisoned and public CORS relays are mostly gone, so the default is a self-hosted relay:
-
-  - The default address `https://apifetch.xclcs.top` goes into the "relay address" field of the "Local search" source; replace it with your own or clear it to disable the relay.
-  - The relay is a zero-dependency Cloudflare Worker; see [chat-demo-relay](https://github.com/serveryyswys/chat-demo-relay) for source and deployment.
-  - When the relay is unavailable, same-origin forwarding is tried next — this block makes it work if your site is configured:
+- **Local search**: the "Local search" source needs no key — the client fetches Bing's RSS results and can still use `webfetch` for the body. The request order is "relay address → same-origin `/localsearch` → `r.jina.ai`". The default relay is `https://apifetch.xclcs.top`; it is a zero-dependency Cloudflare Worker, with source and deployment in [chat-demo-relay](https://github.com/serveryyswys/chat-demo-relay). When the relay is unavailable, same-origin forwarding is tried next:
 
   ```nginx
   location = /localsearch {
