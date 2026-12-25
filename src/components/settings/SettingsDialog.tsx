@@ -2230,7 +2230,10 @@ const SpectrumModelEditor = ({
                         },
                       })
                     return (
-                      <div key={index} className={styles.spectrumGroup}>
+                      <div
+                        key={index}
+                        className={clsx(styles.spectrumGroup, styles.spectrumWindow)}
+                      >
                         <div className={styles.spectrumFormGrid}>
                           <label className={styles.spectrumFormRow}>
                             <span className={styles.spectrumStackLabel}>
@@ -2326,7 +2329,7 @@ const SpectrumModelEditor = ({
                   <Button
                     variant="outlined"
                     size="s"
-                    className={styles.cellButton}
+                    className={clsx(styles.cellButton, styles.spectrumWindowAdd)}
                     onClick={() =>
                       patch({
                         pricing: {

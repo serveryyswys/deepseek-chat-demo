@@ -950,6 +950,16 @@
   border-radius: 12px;
 }
 
+/* 区间价时段卡片：底部留白，避免删除按钮贴着边框 */
+.spectrumWindow {
+  padding: 6px 12px 12px;
+}
+
+/* 添加时段按钮与上方时段卡片留出间隔 */
+.spectrumWindowAdd {
+  margin-top: 10px;
+}
+
 /* 模型行：控件太多，改成名称一行、控件下一行，避免把名称挤成竖排 */
 .spectrumModelRow {
   flex-wrap: wrap;
