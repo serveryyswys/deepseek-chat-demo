@@ -395,6 +395,17 @@ export const en = {
   settingsSpectrumPriceUnitThousand: 'Per 1K tokens',
   settingsSpectrumPriceCurrency: 'Currency',
   settingsSpectrumPriceDescription: 'Enter prices in the chosen unit; 0 means free',
+  settingsSpectrumPriceMode: 'Pricing mode',
+  settingsSpectrumPriceModeHint:
+    'Flat uses one set of prices; time windows price each range separately, falling back to flat outside them',
+  settingsSpectrumPriceModeFlat: 'Flat',
+  settingsSpectrumPriceModeWindow: 'Time windows',
+  settingsSpectrumPriceWindowHint:
+    'Each window has its own prices, matched against local time; an end earlier than the start crosses midnight (e.g. 22:00–08:00)',
+  settingsSpectrumPriceWindowStart: 'Start time',
+  settingsSpectrumPriceWindowEnd: 'End time',
+  settingsSpectrumPriceWindowAdd: 'Add window',
+  settingsSpectrumPriceWindowRemove: 'Remove window',
   settingsSpectrumTabProviders: 'Providers',
   settingsSpectrumTabModels: 'Models',
   settingsSpectrumTabSearch: 'Search',

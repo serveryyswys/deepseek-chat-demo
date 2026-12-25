@@ -107,8 +107,34 @@ const parsePricing = (value: unknown): ModelPricing => {
     return base
   }
   const num = (input: unknown) => (Number.isFinite(Number(input)) ? Math.max(0, Number(input)) : 0)
+  // 时段只认 HH:MM，写错的丢掉，避免算出离谱价格
+  const clock = (input: unknown): string | null =>
+    typeof input === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(input) ? input : null
+  const windows = Array.isArray(value.windows)
+    ? value.windows.flatMap((item) => {
+        if (!isRecord(item)) {
+          return []
+        }
+        const start = clock(item.start)
+        const end = clock(item.end)
+        if (!start || !end) {
+          return []
+        }
+        return [
+          {
+            start,
+            end,
+            input: num(item.input),
+            output: num(item.output),
+            cacheInput: num(item.cacheInput),
+            cacheOutput: num(item.cacheOutput),
+          },
+        ]
+      })
+    : []
   return {
     enabled: value.enabled === true,
+    mode: value.mode === 'window' ? 'window' : 'flat',
     cache: value.cache === true,
     input: num(value.input),
     output: num(value.output),
@@ -116,6 +142,7 @@ const parsePricing = (value: unknown): ModelPricing => {
     cacheOutput: num(value.cacheOutput),
     unit: value.unit === 'per-1k' ? 'per-1k' : 'per-1m',
     currency: value.currency === 'USD' ? 'USD' : 'CNY',
+    windows,
   }
 }
 

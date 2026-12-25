@@ -66,9 +66,24 @@ export type PriceUnit = (typeof PRICE_UNITS)[number]
 export const CURRENCIES = ['CNY', 'USD'] as const
 export type Currency = (typeof CURRENCIES)[number]
 
+/** 计价方式：常规价一套单价；区间价按时段各用各的单价，时段外回退到常规价 */
+export const PRICING_MODES = ['flat', 'window'] as const
+export type PricingMode = (typeof PRICING_MODES)[number]
+
+/** 区间价的一个时段：本地时间 HH:MM，含开始不含结束；结束早于开始表示跨零点 */
+export type PriceWindow = {
+  start: string
+  end: string
+  input: number
+  output: number
+  cacheInput: number
+  cacheOutput: number
+}
+
 /** 模型的用量模板：单价按上面选的单位书写，缓存价格可选 */
 export type ModelPricing = {
   enabled: boolean
+  mode: PricingMode
   /** 模型是否支持缓存价格 */
   cache: boolean
   input: number
@@ -77,10 +92,13 @@ export type ModelPricing = {
   cacheOutput: number
   unit: PriceUnit
   currency: Currency
+  /** 区间价模式的时段；没有命中时用上面的常规价 */
+  windows: PriceWindow[]
 }
 
 export const emptyPricing = (): ModelPricing => ({
   enabled: false,
+  mode: 'flat',
   cache: false,
   input: 0,
   output: 0,
@@ -88,6 +106,7 @@ export const emptyPricing = (): ModelPricing => ({
   cacheOutput: 0,
   unit: 'per-1m',
   currency: 'CNY',
+  windows: [],
 })
 
 export type ModelConfig = {

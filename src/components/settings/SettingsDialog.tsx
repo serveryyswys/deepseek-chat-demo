@@ -58,6 +58,7 @@ import {
   type ModelConfig,
   type ModelPricing,
   type ParamValue,
+  type PriceWindow,
   type ProviderConfig,
   type ThinkingLevel,
 } from '../../services/spectrum/types.js'
@@ -2071,6 +2072,29 @@ const SpectrumModelEditor = ({
           />
           {draft.pricing.enabled ? (
             <>
+              <SettingCell
+                label={t('settingsSpectrumPriceMode')}
+                description={t('settingsSpectrumPriceModeHint')}
+                status={null}
+                action={
+                  <Select
+                    ariaLabel={t('settingsSpectrumPriceMode')}
+                    value={draft.pricing.mode}
+                    options={[
+                      { value: 'flat', label: t('settingsSpectrumPriceModeFlat') },
+                      { value: 'window', label: t('settingsSpectrumPriceModeWindow') },
+                    ]}
+                    onChange={(value) =>
+                      patch({
+                        pricing: {
+                          ...draft.pricing,
+                          mode: value === 'window' ? 'window' : 'flat',
+                        },
+                      })
+                    }
+                  />
+                }
+              />
               <div className={styles.spectrumFormGrid}>
                 <label className={styles.spectrumFormRow}>
                   <span className={styles.spectrumStackLabel}>
@@ -2174,6 +2198,140 @@ const SpectrumModelEditor = ({
                   />
                 </label>
               </div>
+              {draft.pricing.mode === 'window' ? (
+                <>
+                  <p className={styles.spectrumHint}>{t('settingsSpectrumPriceWindowHint')}</p>
+                  {draft.pricing.windows.map((item, index) => {
+                    const patchWindow = (change: Partial<PriceWindow>) =>
+                      patch({
+                        pricing: {
+                          ...draft.pricing,
+                          windows: draft.pricing.windows.map((entry, position) =>
+                            position === index ? { ...entry, ...change } : entry
+                          ),
+                        },
+                      })
+                    return (
+                      <div key={index} className={styles.spectrumGroup}>
+                        <div className={styles.spectrumFormGrid}>
+                          <label className={styles.spectrumFormRow}>
+                            <span className={styles.spectrumStackLabel}>
+                              {t('settingsSpectrumPriceWindowStart')}
+                            </span>
+                            <input
+                              className={styles.spectrumField}
+                              type="time"
+                              aria-label={t('settingsSpectrumPriceWindowStart')}
+                              value={item.start}
+                              onChange={(event) => patchWindow({ start: event.target.value })}
+                            />
+                          </label>
+                          <label className={styles.spectrumFormRow}>
+                            <span className={styles.spectrumStackLabel}>
+                              {t('settingsSpectrumPriceWindowEnd')}
+                            </span>
+                            <input
+                              className={styles.spectrumField}
+                              type="time"
+                              aria-label={t('settingsSpectrumPriceWindowEnd')}
+                              value={item.end}
+                              onChange={(event) => patchWindow({ end: event.target.value })}
+                            />
+                          </label>
+                        </div>
+                        <div className={styles.spectrumFormGrid}>
+                          <label className={styles.spectrumFormRow}>
+                            <span className={styles.spectrumStackLabel}>
+                              {t('settingsSpectrumPriceInput')}
+                            </span>
+                            <PriceInput
+                              label={t('settingsSpectrumPriceInput')}
+                              value={item.input}
+                              onChange={(input) => patchWindow({ input })}
+                            />
+                          </label>
+                          <label className={styles.spectrumFormRow}>
+                            <span className={styles.spectrumStackLabel}>
+                              {t('settingsSpectrumPriceOutput')}
+                            </span>
+                            <PriceInput
+                              label={t('settingsSpectrumPriceOutput')}
+                              value={item.output}
+                              onChange={(output) => patchWindow({ output })}
+                            />
+                          </label>
+                        </div>
+                        {draft.pricing.cache ? (
+                          <div className={styles.spectrumFormGrid}>
+                            <label className={styles.spectrumFormRow}>
+                              <span className={styles.spectrumStackLabel}>
+                                {t('settingsSpectrumPriceCacheInput')}
+                              </span>
+                              <PriceInput
+                                label={t('settingsSpectrumPriceCacheInput')}
+                                value={item.cacheInput}
+                                onChange={(cacheInput) => patchWindow({ cacheInput })}
+                              />
+                            </label>
+                            <label className={styles.spectrumFormRow}>
+                              <span className={styles.spectrumStackLabel}>
+                                {t('settingsSpectrumPriceCacheOutput')}
+                              </span>
+                              <PriceInput
+                                label={t('settingsSpectrumPriceCacheOutput')}
+                                value={item.cacheOutput}
+                                onChange={(cacheOutput) => patchWindow({ cacheOutput })}
+                              />
+                            </label>
+                          </div>
+                        ) : null}
+                        <Button
+                          variant="dangerOutlined"
+                          size="s"
+                          className={styles.cellButton}
+                          onClick={() =>
+                            patch({
+                              pricing: {
+                                ...draft.pricing,
+                                windows: draft.pricing.windows.filter(
+                                  (_, position) => position !== index
+                                ),
+                              },
+                            })
+                          }
+                        >
+                          {t('settingsSpectrumPriceWindowRemove')}
+                        </Button>
+                      </div>
+                    )
+                  })}
+                  <Button
+                    variant="outlined"
+                    size="s"
+                    className={styles.cellButton}
+                    onClick={() =>
+                      patch({
+                        pricing: {
+                          ...draft.pricing,
+                          windows: [
+                            ...draft.pricing.windows,
+                            {
+                              start: '00:00',
+                              end: '08:00',
+                              input: draft.pricing.input,
+                              output: draft.pricing.output,
+                              cacheInput: draft.pricing.cacheInput,
+                              cacheOutput: draft.pricing.cacheOutput,
+                            },
+                          ],
+                        },
+                      })
+                    }
+                  >
+                    {t('settingsSpectrumPriceWindowAdd')}
+                  </Button>
+                </>
+              ) : null}
             </>
           ) : null}
         </>

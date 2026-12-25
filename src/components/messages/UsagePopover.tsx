@@ -74,7 +74,7 @@ export const UsagePopover = ({ message }: { message: AssistantMessage }) => {
   // 模型谱关闭时一律按内置人民币价表算，不看消息里留下的用量模板
   const pricing = spectrumOn && message.modelPricing?.enabled ? message.modelPricing : null
   const estimate = pricing
-    ? estimateWithPricing(message.usage, pricing)
+    ? estimateWithPricing(message.usage, pricing, message.createdAt)
     : estimateUsage(message.usage, model)
   const usd = pricing?.currency === 'USD'
   const contextTokens =
