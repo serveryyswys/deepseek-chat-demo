@@ -29,8 +29,11 @@ export type ParamValue =
   | ParamValue[]
   | { [key: string]: ParamValue }
 
-/** 计价模式：按量计费查余额；资源包没有余额，按每日额度限制；两者兼用时查余额也限额度 */
-export const BILLING_MODES = ['usage', 'package', 'both'] as const
+/**
+ * 计价模式：两种模式用的不是同一个接口（如 Coding Plan 有独立地址与 Key），
+ * 按量计费查余额；资源包没有余额，按每日额度限制。
+ */
+export const BILLING_MODES = ['usage', 'package'] as const
 export type BillingMode = (typeof BILLING_MODES)[number]
 
 export const isBillingMode = (value: unknown): value is BillingMode =>

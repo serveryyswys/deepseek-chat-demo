@@ -337,8 +337,8 @@ export const zh = {
   settingsSpectrumBilling: '计价模式',
   settingsSpectrumBillingUsage: '按量计费',
   settingsSpectrumBillingPackage: '资源包',
-  settingsSpectrumBillingBoth: '两者兼用',
-  settingsSpectrumBillingHint: '资源包不查余额，按「防沉迷」的每日额度限制',
+  settingsSpectrumBillingHint:
+    '资源包（如 Coding Plan）有独立接口地址与 Key，和按量接口不通用；资源包不查余额，按「防沉迷」的每日额度限制',
   settingsSpectrumLocalCorsHint:
     '本机 Ollama 默认只放行 localhost，需用 OLLAMA_ORIGINS 允许本站域名',
   settingsSpectrumLocalTitle: '本机服务需要允许本站来源',

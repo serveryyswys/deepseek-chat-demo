@@ -2209,7 +2209,6 @@ const PROTOCOL_LABELS: Record<ProviderConfig['protocol'], TranslationKey> = {
 const BILLING_LABELS: Record<BillingMode, TranslationKey> = {
   usage: 'settingsSpectrumBillingUsage',
   package: 'settingsSpectrumBillingPackage',
-  both: 'settingsSpectrumBillingBoth',
 }
 
 /** 新增提供商：先选类型，再填名称、地址与密钥 */
@@ -2230,15 +2229,17 @@ const SpectrumProviderDialog = ({
   const [billing, setBilling] = useState<BillingMode>('usage')
   const pick = (choice: ProviderPreset | 'custom') => {
     setPreset(choice)
-    setBilling('usage')
     if (choice === 'custom') {
       setName(t('settingsSpectrumCustomProvider'))
       setProtocol('openai-chat')
       setBaseUrl('')
+      setBilling('usage')
     } else {
       setName(choice.name)
       setProtocol(choice.protocol)
       setBaseUrl(choice.baseUrl)
+      // 资源包预设自带计价模式，按量预设保持按量
+      setBilling(choice.billing ?? 'usage')
     }
   }
   const keyword = query.trim().toLowerCase()
@@ -2304,6 +2305,7 @@ const SpectrumProviderDialog = ({
                   <span className={styles.spectrumProviderOptionName}>{item.name}</span>
                   <span className={styles.spectrumProviderOptionMeta}>
                     {t(PROTOCOL_LABELS[item.protocol])}
+                    {item.billing === 'package' ? ` · ${t(BILLING_LABELS.package)}` : ''}
                   </span>
                 </span>
               </button>

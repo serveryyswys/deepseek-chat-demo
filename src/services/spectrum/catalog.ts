@@ -1,4 +1,4 @@
-import type { Capability, Currency, Protocol, ThinkingLevel } from './types.js'
+import type { BillingMode, Capability, Currency, Protocol, ThinkingLevel } from './types.js'
 
 /** 内置提供商预设：点一下就能加，只要再填 API Key。 */
 export type ProviderPreset = {
@@ -8,6 +8,8 @@ export type ProviderPreset = {
   baseUrl: string
   /** 卡片上的分组：官方 / 聚合 / 国内 / 本地 */
   group: 'official' | 'aggregator' | 'region' | 'local'
+  /** 计价模式：资源包（Coding Plan）有独立接口与 Key，单独作为预设，缺省按量计费 */
+  billing?: BillingMode
 }
 
 export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
@@ -100,6 +102,39 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     name: '智谱 GLM',
     protocol: 'openai-chat',
     baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+    group: 'region',
+  },
+  {
+    // GLM Coding Plan：套餐端点和标准 API 不是同一个地址，Key 也分开管理
+    presetId: 'zhipu-coding',
+    name: '智谱 GLM Coding Plan',
+    protocol: 'openai-chat',
+    baseUrl: 'https://open.bigmodel.cn/api/coding/paas/v4',
+    group: 'region',
+    billing: 'package',
+  },
+  {
+    presetId: 'zhipu-coding-anthropic',
+    name: '智谱 GLM Coding Plan（Anthropic）',
+    protocol: 'anthropic',
+    baseUrl: 'https://open.bigmodel.cn/api/anthropic',
+    group: 'region',
+    billing: 'package',
+  },
+  {
+    // 其它厂商的资源包：地址与 Key 以各家 Coding Plan 文档为准，加完自己填
+    presetId: 'coding-plan',
+    name: '资源包（Coding Plan）',
+    protocol: 'openai-chat',
+    baseUrl: '',
+    group: 'region',
+    billing: 'package',
+  },
+  {
+    presetId: 'rainyun',
+    name: '雨云',
+    protocol: 'openai-chat',
+    baseUrl: 'https://ai.rainyun.com/v1',
     group: 'region',
   },
   {

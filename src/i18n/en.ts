@@ -360,8 +360,8 @@ export const en = {
   settingsSpectrumBilling: 'Billing mode',
   settingsSpectrumBillingUsage: 'Pay as you go',
   settingsSpectrumBillingPackage: 'Prepaid package',
-  settingsSpectrumBillingBoth: 'Both',
-  settingsSpectrumBillingHint: 'Packages skip balance checks and use the daily limit instead',
+  settingsSpectrumBillingHint:
+    'Packages such as Coding Plan use their own endpoint and key, separate from pay-as-you-go; they skip balance checks and use the daily limit instead',
   settingsSpectrumLocalCorsHint:
     'Local Ollama only allows localhost origins; allow this site with OLLAMA_ORIGINS',
   settingsSpectrumLocalTitle: 'Allow this origin for the local service',

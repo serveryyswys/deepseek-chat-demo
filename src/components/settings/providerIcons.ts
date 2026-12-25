@@ -52,3 +52,5 @@ export const PROVIDER_ICONS: Record<string, string> = {
 
 /* 同一家厂商的不同协议共用图标 */
 PROVIDER_ICONS['deepseek-responses'] = PROVIDER_ICONS.deepseek
+PROVIDER_ICONS['zhipu-coding'] = PROVIDER_ICONS.zhipu
+PROVIDER_ICONS['zhipu-coding-anthropic'] = PROVIDER_ICONS.zhipu
