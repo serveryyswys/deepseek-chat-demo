@@ -738,6 +738,8 @@ export const en = {
   modelPickerModel: 'Model',
   modelPickerEffort: 'Reasoning level',
   modelPickerGroup: 'DeepSeek',
+  modelPickerSearch: 'Search models…',
+  modelPickerEmpty: 'No matching models',
   modelProNoImageToast: 'DeepSeek-V4-Pro does not accept images; switch to DeepSeek-V4.1-Flash',
   effortUnsupportedToast: 'The server does not support reasoning levels; retried with the default',
   settingDialogAsideAboutOptionLabel: 'About',

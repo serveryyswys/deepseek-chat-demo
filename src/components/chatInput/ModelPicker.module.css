@@ -129,6 +129,38 @@
   padding: 2px;
 }
 
+/* 模型多了就在面板里滚动，搜索框固定在顶部 */
+.listScroll {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.search {
+  box-sizing: border-box;
+  width: 100%;
+  height: 36px;
+  margin-bottom: 4px;
+  padding: 0 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+}
+
+.search:focus {
+  border-color: var(--dsw-alias-border-l3);
+}
+
+.empty {
+  padding: 12px 10px;
+  color: var(--dsw-alias-label-caption);
+  font-size: 13px;
+  line-height: 18px;
+}
+
 .group {
   padding: 6px 10px 4px;
   color: var(--dsw-alias-label-caption);

@@ -692,6 +692,8 @@ export const zh = {
   modelPickerModel: '模型',
   modelPickerEffort: '推理等级',
   modelPickerGroup: 'DeepSeek',
+  modelPickerSearch: '搜索模型…',
+  modelPickerEmpty: '没有匹配的模型',
   modelProNoImageToast: 'DeepSeek-V4-Pro 不支持图片输入，请切换到 DeepSeek-V4.1-Flash',
   effortUnsupportedToast: '服务端不支持推理等级，已按默认等级重试',
   settingDialogAsideAboutOptionLabel: '关于',

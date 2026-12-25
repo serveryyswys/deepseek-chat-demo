@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useAnchoredPosition, useDismiss } from '../base/anchored.js'
 import {
@@ -29,14 +29,38 @@ export const ModelPicker = () => {
   // 模型谱开启后，列表与当前模型都来自模型谱
   const spectrumEnabled = useSettings((state) => state.spectrumEnabled)
   const spectrumModels = useSpectrum((state) => state.models)
+  const spectrumProviders = useSpectrum((state) => state.providers)
   const activeId = useSpectrum((state) => state.activeModelId)
   // 深度思考关闭时推理等级不生效：预览与滑条固定显示 Off，开启后恢复上次选择的档位
   const shownEffort = thinking ? effort : 'off'
+  // 按提供商名分组：模型谱里用提供商自己的名字，内置模型归到 DeepSeek
+  // 同一提供商的模型排在一起，分组标题才不会重复出现
+  const providerOrder = new Map(spectrumProviders.map((provider, index) => [provider.id, index]))
   const options = spectrumEnabled
     ? spectrumModels
         .filter((item) => item.enabled)
-        .map((item) => ({ id: item.id, label: item.name }))
-    : MODEL_ORDER.map((item) => ({ id: item as string, label: modelName(item) }))
+        .map((item) => ({
+          id: item.id,
+          label: item.name,
+          order: providerOrder.get(item.providerId) ?? spectrumProviders.length,
+          group:
+            spectrumProviders.find((provider) => provider.id === item.providerId)?.name ??
+            t('modelPickerGroup'),
+        }))
+        .sort((a, b) => a.order - b.order)
+    : MODEL_ORDER.map((item) => ({
+        id: item as string,
+        label: modelName(item),
+        order: 0,
+        group: t('modelPickerGroup'),
+      }))
+  const [query, setQuery] = useState('')
+  const keyword = query.trim().toLowerCase()
+  const shownOptions = keyword
+    ? options.filter((item) =>
+        [item.label, item.id, item.group].some((value) => value.toLowerCase().includes(keyword))
+      )
+    : options
   const selectedId = spectrumEnabled ? (activeId ?? '') : model
   const selectedLabel =
     options.find((item) => item.id === selectedId)?.label ??
@@ -63,6 +87,7 @@ export const ModelPicker = () => {
   const close = () => {
     setOpen(false)
     setView('root')
+    setQuery('')
   }
 
   // 点浮层与触发按钮之外、或按 Esc 关闭
@@ -135,25 +160,45 @@ export const ModelPicker = () => {
                   )}
                 </>
               ) : view === 'model' ? (
-                <div className={styles.list} role="menu">
-                  <div className={styles.group}>{t('modelPickerGroup')}</div>
-                  {options.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={item.id === selectedId}
-                      className={clsx(styles.item, item.id === selectedId && styles.itemActive)}
-                      onClick={() => {
-                        select(item.id)
-                        close()
-                      }}
-                    >
-                      {item.label}
-                      {item.id === selectedId ? <IconCheckOutline16 /> : null}
-                    </button>
-                  ))}
-                </div>
+                <>
+                  <input
+                    className={styles.search}
+                    value={query}
+                    placeholder={t('modelPickerSearch')}
+                    aria-label={t('modelPickerSearch')}
+                    autoFocus
+                    onChange={(event) => setQuery(event.target.value)}
+                  />
+                  <div className={clsx(styles.list, styles.listScroll)} role="menu">
+                    {shownOptions.length === 0 ? (
+                      <div className={styles.empty}>{t('modelPickerEmpty')}</div>
+                    ) : (
+                      shownOptions.map((item, index) => (
+                        <Fragment key={item.id}>
+                          {index === 0 || shownOptions[index - 1].group !== item.group ? (
+                            <div className={styles.group}>{item.group}</div>
+                          ) : null}
+                          <button
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={item.id === selectedId}
+                            className={clsx(
+                              styles.item,
+                              item.id === selectedId && styles.itemActive
+                            )}
+                            onClick={() => {
+                              select(item.id)
+                              close()
+                            }}
+                          >
+                            {item.label}
+                            {item.id === selectedId ? <IconCheckOutline16 /> : null}
+                          </button>
+                        </Fragment>
+                      ))
+                    )}
+                  </div>
+                </>
               ) : (
                 <div className={styles.list} role="menu">
                   {efforts.map((item) => (
