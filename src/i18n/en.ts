@@ -397,15 +397,20 @@ export const en = {
   settingsSpectrumPriceDescription: 'Enter prices in the chosen unit; 0 means free',
   settingsSpectrumPriceMode: 'Pricing mode',
   settingsSpectrumPriceModeHint:
-    'Flat uses one set of prices; time windows price each range separately, falling back to flat outside them',
+    'Flat uses one set of prices; time windows price each range separately and must cover the full day without overlaps',
   settingsSpectrumPriceModeFlat: 'Flat',
   settingsSpectrumPriceModeWindow: 'Time windows',
   settingsSpectrumPriceWindowHint:
-    'Each window has its own prices, matched against local time; an end earlier than the start crosses midnight (e.g. 22:00–08:00)',
+    'Each window has its own prices, matched against local time; windows must join end to end across 00:00–24:00 with no overlaps or gaps',
   settingsSpectrumPriceWindowStart: 'Start time',
   settingsSpectrumPriceWindowEnd: 'End time',
   settingsSpectrumPriceWindowAdd: 'Add window',
   settingsSpectrumPriceWindowRemove: 'Remove window',
+  settingsSpectrumPriceWindowEmpty: 'Add at least one window',
+  settingsSpectrumPriceWindowInvalid: 'A window cannot start and end at the same time',
+  settingsSpectrumPriceWindowOverlap: 'Windows cannot overlap; adjust the time ranges',
+  settingsSpectrumPriceWindowGap:
+    'Windows must join end to end and cover the full day without gaps',
   settingsSpectrumTabProviders: 'Providers',
   settingsSpectrumTabModels: 'Models',
   settingsSpectrumTabSearch: 'Search',

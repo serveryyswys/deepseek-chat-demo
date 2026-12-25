@@ -1,6 +1,6 @@
 import type { MessageUsage } from '../api/types.js'
 import type { UsageEstimate } from '../budget.js'
-import type { ModelPricing } from './types.js'
+import type { ModelPricing, PriceWindow } from './types.js'
 
 /** 单价换算成「每百万 tokens」，与内置价格表同一口径 */
 export const perMillion = (pricing: ModelPricing, price: number): number =>
@@ -10,6 +10,48 @@ export const perMillion = (pricing: ModelPricing, price: number): number =>
 const toMinutes = (value: string): number => {
   const [hour, minute] = value.split(':')
   return Number(hour) * 60 + Number(minute)
+}
+
+/** 区间价时段的问题类型 */
+export type WindowIssue = 'empty' | 'invalid' | 'overlap' | 'gap'
+
+/** 区间价时段校验：时段需首尾相接完整覆盖全天且不重合，返回问题类型，null 表示通过 */
+export const checkWindows = (windows: PriceWindow[]): WindowIssue | null => {
+  if (windows.length === 0) {
+    return 'empty'
+  }
+  const clock = /^([01]\d|2[0-3]):[0-5]\d$/
+  const spans: { start: number; end: number }[] = []
+  for (const item of windows) {
+    if (!clock.test(item.start) || !clock.test(item.end)) {
+      return 'invalid'
+    }
+    const start = toMinutes(item.start)
+    const end = toMinutes(item.end)
+    if (start === end) {
+      return 'invalid'
+    }
+    // 结束早于开始表示跨零点，拆成两段参与覆盖检查
+    if (start < end) {
+      spans.push({ start, end })
+    } else if (end === 0) {
+      spans.push({ start, end: 1440 })
+    } else {
+      spans.push({ start, end: 1440 }, { start: 0, end })
+    }
+  }
+  spans.sort((a, b) => a.start - b.start)
+  let cursor = 0
+  for (const span of spans) {
+    if (span.start < cursor) {
+      return 'overlap'
+    }
+    if (span.start > cursor) {
+      return 'gap'
+    }
+    cursor = span.end
+  }
+  return cursor === 1440 ? null : 'gap'
 }
 
 /** 取某个时刻生效的单价：区间价命中某个时段就用它，没命中用常规价 */

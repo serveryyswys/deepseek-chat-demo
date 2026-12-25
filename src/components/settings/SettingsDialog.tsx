@@ -63,6 +63,7 @@ import {
   type ThinkingLevel,
 } from '../../services/spectrum/types.js'
 import { BILLING_MODES, type BillingMode } from '../../services/spectrum/types.js'
+import { checkWindows, type WindowIssue } from '../../services/spectrum/pricing.js'
 import {
   kickDevice,
   readAudit,
@@ -1715,6 +1716,13 @@ const CAPABILITY_LABELS: Record<Capability, TranslationKey> = {
   tools: 'settingsSpectrumCapTools',
 }
 
+const WINDOW_ISSUE_LABELS: Record<WindowIssue, TranslationKey> = {
+  empty: 'settingsSpectrumPriceWindowEmpty',
+  invalid: 'settingsSpectrumPriceWindowInvalid',
+  overlap: 'settingsSpectrumPriceWindowOverlap',
+  gap: 'settingsSpectrumPriceWindowGap',
+}
+
 /** 上下文窗口按 1M / 128K 显示，避免一长串数字 */
 const compactContext = (tokens: number): string => {
   if (tokens >= 1_000_000) {
@@ -1811,6 +1819,14 @@ const SpectrumModelEditor = ({
     if (!modelId) {
       setError(t('settingsSpectrumModelIdRequired'))
       return
+    }
+    // 区间价时段必须完整覆盖全天且不重合，否则不通过
+    if (draft.pricing.enabled && draft.pricing.mode === 'window') {
+      const issue = checkWindows(draft.pricing.windows)
+      if (issue) {
+        setError(t(WINDOW_ISSUE_LABELS[issue]))
+        return
+      }
     }
     let extra: Record<string, ParamValue> = {}
     const extraText = draft.extraText.trim()
@@ -2095,28 +2111,30 @@ const SpectrumModelEditor = ({
                   />
                 }
               />
-              <div className={styles.spectrumFormGrid}>
-                <label className={styles.spectrumFormRow}>
-                  <span className={styles.spectrumStackLabel}>
-                    {t('settingsSpectrumPriceInput')}
-                  </span>
-                  <PriceInput
-                    label={t('settingsSpectrumPriceInput')}
-                    value={draft.pricing.input}
-                    onChange={(input) => patch({ pricing: { ...draft.pricing, input } })}
-                  />
-                </label>
-                <label className={styles.spectrumFormRow}>
-                  <span className={styles.spectrumStackLabel}>
-                    {t('settingsSpectrumPriceOutput')}
-                  </span>
-                  <PriceInput
-                    label={t('settingsSpectrumPriceOutput')}
-                    value={draft.pricing.output}
-                    onChange={(output) => patch({ pricing: { ...draft.pricing, output } })}
-                  />
-                </label>
-              </div>
+              {draft.pricing.mode === 'flat' ? (
+                <div className={styles.spectrumFormGrid}>
+                  <label className={styles.spectrumFormRow}>
+                    <span className={styles.spectrumStackLabel}>
+                      {t('settingsSpectrumPriceInput')}
+                    </span>
+                    <PriceInput
+                      label={t('settingsSpectrumPriceInput')}
+                      value={draft.pricing.input}
+                      onChange={(input) => patch({ pricing: { ...draft.pricing, input } })}
+                    />
+                  </label>
+                  <label className={styles.spectrumFormRow}>
+                    <span className={styles.spectrumStackLabel}>
+                      {t('settingsSpectrumPriceOutput')}
+                    </span>
+                    <PriceInput
+                      label={t('settingsSpectrumPriceOutput')}
+                      value={draft.pricing.output}
+                      onChange={(output) => patch({ pricing: { ...draft.pricing, output } })}
+                    />
+                  </label>
+                </div>
+              ) : null}
               <SettingCell
                 label={t('settingsSpectrumPriceCache')}
                 description={t('settingsSpectrumPriceCacheDescription')}
@@ -2129,7 +2147,7 @@ const SpectrumModelEditor = ({
                   />
                 }
               />
-              {draft.pricing.cache ? (
+              {draft.pricing.mode === 'flat' && draft.pricing.cache ? (
                 <div className={styles.spectrumFormGrid}>
                   <label className={styles.spectrumFormRow}>
                     <span className={styles.spectrumStackLabel}>
