@@ -144,7 +144,7 @@ SOURCE_COMMIT=$(git rev-parse --short HEAD) npm run build
 
 设置 → 扩展功能 → 「模型谱」打开后，设置里多出「模型谱」页，数据管理里的 API Key 入口隐藏。
 
-- **提供商** = 协议 + 接口地址 + 自己的密钥。内置 DeepSeek、OpenAI、Anthropic、Gemini，以及 OpenRouter、硅基流动、302.AI、AiHubMix 等聚合商与 Kimi、智谱、通义千问、豆包、MiniMax、混元、百川、雨云等国内平台。
+- **提供商** = 协议 + 接口地址 + 自己的密钥。内置 DeepSeek、OpenAI、Anthropic、Gemini，以及 OpenRouter、硅基流动、302.AI、AiHubMix 等聚合商与 Kimi、智谱、通义千问、豆包、MiniMax、混元、百川、雨云等国内平台。雨云同一地址（`https://ai.rainyun.com/v1`）提供 OpenAI Chat、Responses 与 Anthropic 三种端点，各有一个预设；图标用 Font Awesome 的 cloud-sun-rain（Icons CC BY 4.0）。
 - **协议**：`anthropic`（DeepSeek 同款原生）、`openai-chat`、`openai-responses`、`gemini`。同一段对话在四种协议下用法一致，只是后台走的接口不同。
 - **模型**按 `提供商/模型ID` 引用，可单独启停、改上下文大小与最高思考等级；已收录的模型自动带出上下文与思考等级，未收录的按 **8K 上下文、3 级思考** 处理，随时可以手改。
 - **首次开启**：填过 DeepSeek API Key 就自动建一条 DeepSeek 提供商和两个模型（都开启）；没填就是空表。

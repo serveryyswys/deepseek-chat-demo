@@ -162,6 +162,21 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     group: 'region',
   },
   {
+    // 雨云同一地址也提供 Responses 与 Anthropic 端点
+    presetId: 'rainyun-responses',
+    name: '雨云（Responses）',
+    protocol: 'openai-responses',
+    baseUrl: 'https://ai.rainyun.com/v1',
+    group: 'region',
+  },
+  {
+    presetId: 'rainyun-anthropic',
+    name: '雨云（Anthropic）',
+    protocol: 'anthropic',
+    baseUrl: 'https://ai.rainyun.com/v1',
+    group: 'region',
+  },
+  {
     presetId: 'dashscope',
     name: '通义千问',
     protocol: 'openai-chat',
