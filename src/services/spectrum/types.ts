@@ -66,8 +66,8 @@ export type PriceUnit = (typeof PRICE_UNITS)[number]
 export const CURRENCIES = ['CNY', 'USD'] as const
 export type Currency = (typeof CURRENCIES)[number]
 
-/** 计价方式：常规价一套单价；区间价按时段各用各的单价，时段外回退到常规价 */
-export const PRICING_MODES = ['flat', 'window'] as const
+/** 计价方式：常规价一套单价；区间价按时段各用各的单价；峰谷定价命中峰时段按峰价，其余按谷价 */
+export const PRICING_MODES = ['flat', 'window', 'peak'] as const
 export type PricingMode = (typeof PRICING_MODES)[number]
 
 /** 区间价的一个时段：本地时间 HH:MM，含开始不含结束；起止相同表示全天，结束早于开始表示跨零点 */
@@ -80,6 +80,22 @@ export type PriceWindow = {
   output: number
   cacheInput: number
   cacheOutput: number
+}
+
+/** 一组单价：峰谷定价的峰价、谷价各用一组 */
+export type PriceRate = {
+  input: number
+  output: number
+  cacheInput: number
+  cacheOutput: number
+}
+
+/** 峰谷定价的峰时段：适用星期 + 时间范围，不含价格；未命中任何峰时段时按谷价 */
+export type PeakRule = {
+  /** 生效的星期，0=周日、1=周一 … 6=周六，与 Date.getDay() 一致 */
+  days: number[]
+  start: string
+  end: string
 }
 
 /** 模型的用量模板：单价按上面选的单位书写，缓存价格可选 */
@@ -96,6 +112,10 @@ export type ModelPricing = {
   currency: Currency
   /** 区间价模式的时段；没有命中时用上面的常规价 */
   windows: PriceWindow[]
+  /** 峰谷定价：峰价、谷价与多个峰时段（周 + 时间组） */
+  peak: PriceRate
+  valley: PriceRate
+  peaks: PeakRule[]
 }
 
 export const emptyPricing = (): ModelPricing => ({
@@ -109,6 +129,9 @@ export const emptyPricing = (): ModelPricing => ({
   unit: 'per-1m',
   currency: 'CNY',
   windows: [],
+  peak: { input: 0, output: 0, cacheInput: 0, cacheOutput: 0 },
+  valley: { input: 0, output: 0, cacheInput: 0, cacheOutput: 0 },
+  peaks: [],
 })
 
 export type ModelConfig = {

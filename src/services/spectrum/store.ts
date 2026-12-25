@@ -145,17 +145,48 @@ const parsePricing = (value: unknown): ModelPricing => {
         ]
       })
     : []
-  return {
-    enabled: value.enabled === true,
-    mode: value.mode === 'window' ? 'window' : 'flat',
-    cache: value.cache === true,
+  const peaks = Array.isArray(value.peaks)
+    ? value.peaks.flatMap((item) => {
+        if (!isRecord(item)) {
+          return []
+        }
+        const start = clock(item.start)
+        const end = clock(item.end)
+        if (!start || !end) {
+          return []
+        }
+        return [{ days: weekdays(item.days), start, end }]
+      })
+    : []
+  const flatRate = {
     input: num(value.input),
     output: num(value.output),
     cacheInput: num(value.cacheInput),
     cacheOutput: num(value.cacheOutput),
+  }
+  // 峰价、谷价缺省时沿用常规价，切换模式后不至于全为 0
+  const rate = (input: unknown) => {
+    if (!isRecord(input)) {
+      return flatRate
+    }
+    return {
+      input: num(input.input),
+      output: num(input.output),
+      cacheInput: num(input.cacheInput),
+      cacheOutput: num(input.cacheOutput),
+    }
+  }
+  return {
+    enabled: value.enabled === true,
+    mode: value.mode === 'window' ? 'window' : value.mode === 'peak' ? 'peak' : 'flat',
+    cache: value.cache === true,
+    ...flatRate,
     unit: value.unit === 'per-1k' ? 'per-1k' : 'per-1m',
     currency: value.currency === 'USD' ? 'USD' : 'CNY',
     windows,
+    peak: rate(value.peak),
+    valley: rate(value.valley),
+    peaks,
   }
 }
 

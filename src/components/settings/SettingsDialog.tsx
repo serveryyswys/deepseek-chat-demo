@@ -58,12 +58,14 @@ import {
   type ModelConfig,
   type ModelPricing,
   type ParamValue,
+  type PeakRule,
+  type PriceRate,
   type PriceWindow,
   type ProviderConfig,
   type ThinkingLevel,
 } from '../../services/spectrum/types.js'
 import { BILLING_MODES, type BillingMode } from '../../services/spectrum/types.js'
-import { checkWindows, type WindowIssue } from '../../services/spectrum/pricing.js'
+import { checkPeaks, checkWindows, type WindowIssue } from '../../services/spectrum/pricing.js'
 import {
   kickDevice,
   readAudit,
@@ -1728,6 +1730,142 @@ const WINDOW_ISSUE_LABELS: Record<WindowIssue, TranslationKey> = {
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6]
 const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0]
 
+/** 适用星期选择：七个可切换的小圆角按钮 */
+const WeekdayPicker = ({
+  days,
+  onChange,
+}: {
+  days: number[]
+  onChange: (days: number[]) => void
+}) => {
+  const t = useTranslate()
+  return (
+    <div className={styles.spectrumFormRow}>
+      <span className={styles.spectrumStackLabel}>{t('settingsSpectrumPriceWindowDays')}</span>
+      <div className={styles.spectrumWeekdays}>
+        {WEEKDAY_ORDER.map((day, position) => {
+          const active = days.includes(day)
+          const name = t('settingsSpectrumPriceWeekdayNames').split(',')[position]
+          return (
+            <button
+              key={day}
+              type="button"
+              className={clsx(styles.spectrumWeekday, active && styles.spectrumWeekdayActive)}
+              aria-pressed={active}
+              aria-label={name}
+              onClick={() =>
+                onChange(
+                  active
+                    ? days.filter((entry) => entry !== day)
+                    : [...days, day].sort((a, b) => a - b)
+                )
+              }
+            >
+              {name}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+/** 开始 / 结束时间输入 */
+const TimeRangeFields = ({
+  start,
+  end,
+  onChange,
+}: {
+  start: string
+  end: string
+  onChange: (change: { start?: string; end?: string }) => void
+}) => {
+  const t = useTranslate()
+  return (
+    <div className={styles.spectrumFormGrid}>
+      <label className={styles.spectrumFormRow}>
+        <span className={styles.spectrumStackLabel}>{t('settingsSpectrumPriceWindowStart')}</span>
+        <input
+          className={styles.spectrumField}
+          type="time"
+          aria-label={t('settingsSpectrumPriceWindowStart')}
+          value={start}
+          onChange={(event) => onChange({ start: event.target.value })}
+        />
+      </label>
+      <label className={styles.spectrumFormRow}>
+        <span className={styles.spectrumStackLabel}>{t('settingsSpectrumPriceWindowEnd')}</span>
+        <input
+          className={styles.spectrumField}
+          type="time"
+          aria-label={t('settingsSpectrumPriceWindowEnd')}
+          value={end}
+          onChange={(event) => onChange({ end: event.target.value })}
+        />
+      </label>
+    </div>
+  )
+}
+
+/** 一组单价：输入 / 输出，开启缓存价格时再加缓存输入 / 缓存输出 */
+const RateFields = ({
+  rate,
+  cache,
+  onChange,
+}: {
+  rate: PriceRate
+  cache: boolean
+  onChange: (rate: PriceRate) => void
+}) => {
+  const t = useTranslate()
+  return (
+    <>
+      <div className={styles.spectrumFormGrid}>
+        <label className={styles.spectrumFormRow}>
+          <span className={styles.spectrumStackLabel}>{t('settingsSpectrumPriceInput')}</span>
+          <PriceInput
+            label={t('settingsSpectrumPriceInput')}
+            value={rate.input}
+            onChange={(input) => onChange({ ...rate, input })}
+          />
+        </label>
+        <label className={styles.spectrumFormRow}>
+          <span className={styles.spectrumStackLabel}>{t('settingsSpectrumPriceOutput')}</span>
+          <PriceInput
+            label={t('settingsSpectrumPriceOutput')}
+            value={rate.output}
+            onChange={(output) => onChange({ ...rate, output })}
+          />
+        </label>
+      </div>
+      {cache ? (
+        <div className={styles.spectrumFormGrid}>
+          <label className={styles.spectrumFormRow}>
+            <span className={styles.spectrumStackLabel}>
+              {t('settingsSpectrumPriceCacheInput')}
+            </span>
+            <PriceInput
+              label={t('settingsSpectrumPriceCacheInput')}
+              value={rate.cacheInput}
+              onChange={(cacheInput) => onChange({ ...rate, cacheInput })}
+            />
+          </label>
+          <label className={styles.spectrumFormRow}>
+            <span className={styles.spectrumStackLabel}>
+              {t('settingsSpectrumPriceCacheOutput')}
+            </span>
+            <PriceInput
+              label={t('settingsSpectrumPriceCacheOutput')}
+              value={rate.cacheOutput}
+              onChange={(cacheOutput) => onChange({ ...rate, cacheOutput })}
+            />
+          </label>
+        </div>
+      ) : null}
+    </>
+  )
+}
+
 /** 上下文窗口按 1M / 128K 显示，避免一长串数字 */
 const compactContext = (tokens: number): string => {
   if (tokens >= 1_000_000) {
@@ -1830,6 +1968,16 @@ const SpectrumModelEditor = ({
       const issue = checkWindows(draft.pricing.windows)
       if (issue) {
         setError(t(WINDOW_ISSUE_LABELS[issue]))
+        return
+      }
+    }
+    // 峰谷定价的每个峰时段都要勾星期且时间格式正确
+    if (draft.pricing.enabled && draft.pricing.mode === 'peak') {
+      const issue = checkPeaks(draft.pricing.peaks)
+      if (issue) {
+        setError(
+          t(issue === 'days' ? 'settingsSpectrumPeakDaysRequired' : 'settingsSpectrumPeakInvalid')
+        )
         return
       }
     }
@@ -2104,12 +2252,13 @@ const SpectrumModelEditor = ({
                     options={[
                       { value: 'flat', label: t('settingsSpectrumPriceModeFlat') },
                       { value: 'window', label: t('settingsSpectrumPriceModeWindow') },
+                      { value: 'peak', label: t('settingsSpectrumPriceModePeak') },
                     ]}
                     onChange={(value) =>
                       patch({
                         pricing: {
                           ...draft.pricing,
-                          mode: value === 'window' ? 'window' : 'flat',
+                          mode: value === 'window' ? 'window' : value === 'peak' ? 'peak' : 'flat',
                         },
                       })
                     }
@@ -2239,66 +2388,11 @@ const SpectrumModelEditor = ({
                         key={index}
                         className={clsx(styles.spectrumGroup, styles.spectrumWindow)}
                       >
-                        <div className={styles.spectrumFormGrid}>
-                          <label className={styles.spectrumFormRow}>
-                            <span className={styles.spectrumStackLabel}>
-                              {t('settingsSpectrumPriceWindowStart')}
-                            </span>
-                            <input
-                              className={styles.spectrumField}
-                              type="time"
-                              aria-label={t('settingsSpectrumPriceWindowStart')}
-                              value={item.start}
-                              onChange={(event) => patchWindow({ start: event.target.value })}
-                            />
-                          </label>
-                          <label className={styles.spectrumFormRow}>
-                            <span className={styles.spectrumStackLabel}>
-                              {t('settingsSpectrumPriceWindowEnd')}
-                            </span>
-                            <input
-                              className={styles.spectrumField}
-                              type="time"
-                              aria-label={t('settingsSpectrumPriceWindowEnd')}
-                              value={item.end}
-                              onChange={(event) => patchWindow({ end: event.target.value })}
-                            />
-                          </label>
-                        </div>
-                        <div className={styles.spectrumFormRow}>
-                          <span className={styles.spectrumStackLabel}>
-                            {t('settingsSpectrumPriceWindowDays')}
-                          </span>
-                          <div className={styles.spectrumWeekdays}>
-                            {WEEKDAY_ORDER.map((day, position) => {
-                              const active = item.days.includes(day)
-                              const name = t('settingsSpectrumPriceWeekdayNames').split(',')[
-                                position
-                              ]
-                              return (
-                                <button
-                                  key={day}
-                                  type="button"
-                                  className={clsx(
-                                    styles.spectrumWeekday,
-                                    active && styles.spectrumWeekdayActive
-                                  )}
-                                  aria-pressed={active}
-                                  aria-label={name}
-                                  onClick={() =>
-                                    patchWindow({
-                                      days: active
-                                        ? item.days.filter((entry) => entry !== day)
-                                        : [...item.days, day].sort((a, b) => a - b),
-                                    })
-                                  }
-                                >
-                                  {name}
-                                </button>
-                              )
-                            })}
-                          </div>
-                        </div>
+                        <TimeRangeFields start={item.start} end={item.end} onChange={patchWindow} />
+                        <WeekdayPicker
+                          days={item.days}
+                          onChange={(days) => patchWindow({ days })}
+                        />
                         <div className={styles.spectrumFormGrid}>
                           <label className={styles.spectrumFormRow}>
                             <span className={styles.spectrumStackLabel}>
@@ -2390,6 +2484,78 @@ const SpectrumModelEditor = ({
                     }
                   >
                     {t('settingsSpectrumPriceWindowAdd')}
+                  </Button>
+                </>
+              ) : null}
+              {draft.pricing.mode === 'peak' ? (
+                <>
+                  <p className={styles.spectrumHint}>{t('settingsSpectrumPeakHint')}</p>
+                  <div className={styles.spectrumRateTitle}>{t('settingsSpectrumPeakPrice')}</div>
+                  <RateFields
+                    rate={draft.pricing.peak}
+                    cache={draft.pricing.cache}
+                    onChange={(peak) => patch({ pricing: { ...draft.pricing, peak } })}
+                  />
+                  <div className={styles.spectrumRateTitle}>{t('settingsSpectrumValleyPrice')}</div>
+                  <RateFields
+                    rate={draft.pricing.valley}
+                    cache={draft.pricing.cache}
+                    onChange={(valley) => patch({ pricing: { ...draft.pricing, valley } })}
+                  />
+                  {draft.pricing.peaks.map((item, index) => {
+                    const patchPeak = (change: Partial<PeakRule>) =>
+                      patch({
+                        pricing: {
+                          ...draft.pricing,
+                          peaks: draft.pricing.peaks.map((entry, position) =>
+                            position === index ? { ...entry, ...change } : entry
+                          ),
+                        },
+                      })
+                    return (
+                      <div
+                        key={index}
+                        className={clsx(styles.spectrumGroup, styles.spectrumWindow)}
+                      >
+                        <TimeRangeFields start={item.start} end={item.end} onChange={patchPeak} />
+                        <WeekdayPicker days={item.days} onChange={(days) => patchPeak({ days })} />
+                        <Button
+                          variant="dangerOutlined"
+                          size="s"
+                          className={styles.cellButton}
+                          onClick={() =>
+                            patch({
+                              pricing: {
+                                ...draft.pricing,
+                                peaks: draft.pricing.peaks.filter(
+                                  (_, position) => position !== index
+                                ),
+                              },
+                            })
+                          }
+                        >
+                          {t('settingsSpectrumPeakRemove')}
+                        </Button>
+                      </div>
+                    )
+                  })}
+                  <Button
+                    variant="outlined"
+                    size="s"
+                    className={clsx(styles.cellButton, styles.spectrumWindowAdd)}
+                    onClick={() =>
+                      patch({
+                        pricing: {
+                          ...draft.pricing,
+                          peaks: [
+                            ...draft.pricing.peaks,
+                            { days: [...ALL_DAYS], start: '00:00', end: '08:00' },
+                          ],
+                        },
+                      })
+                    }
+                  >
+                    {t('settingsSpectrumPeakAdd')}
                   </Button>
                 </>
               ) : null}

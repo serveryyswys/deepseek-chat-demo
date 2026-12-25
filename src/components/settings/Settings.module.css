@@ -994,6 +994,14 @@
   }
 }
 
+/* 峰谷定价的峰价 / 谷价小标题 */
+.spectrumRateTitle {
+  margin-top: 6px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
 /* 模型行：控件太多，改成名称一行、控件下一行，避免把名称挤成竖排 */
 .spectrumModelRow {
   flex-wrap: wrap;

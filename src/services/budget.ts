@@ -96,8 +96,13 @@ export const mergeUsage = (current: MessageUsage | null, next: MessageUsage): Me
   output_tokens: Math.max(current?.output_tokens ?? 0, next.output_tokens),
 })
 
+/** 模型用量模板命中的计价方式：常规价 / 区间价时段 / 峰价 / 谷价 */
+export type PricingBasis = 'flat' | 'window' | 'peak' | 'valley'
+
 export type UsageEstimate = {
   peak: boolean
+  /** 按模型用量模板估算时记录命中的计价方式；内置价表不填 */
+  basis?: PricingBasis
   input: {
     /** 缓存未命中单价（元 / 百万 tokens） */
     price: number

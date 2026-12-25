@@ -49,6 +49,7 @@ declare const styles: {
   readonly spectrumWeekdays: string
   readonly spectrumWeekday: string
   readonly spectrumWeekdayActive: string
+  readonly spectrumRateTitle: string
   readonly spectrumModelRow: string
 }
 export = styles

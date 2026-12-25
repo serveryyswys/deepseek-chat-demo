@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useTranslate } from '../../i18n/index.js'
-import { estimateUsage } from '../../services/budget.js'
+import { useTranslate, type TranslationKey } from '../../i18n/index.js'
+import { estimateUsage, type PricingBasis } from '../../services/budget.js'
 import { estimateWithPricing } from '../../services/spectrum/pricing.js'
 import { useSettings } from '../../services/settings.js'
 import type { AssistantMessage } from '../../services/chat/types.js'
@@ -10,6 +10,14 @@ import { useAnchoredPosition, useDismiss } from '../base/anchored.js'
 import { IconButton } from '../base/IconButton.js'
 import { IconDatabaseOutline16 } from '../base/icons.js'
 import styles from './UsagePopover.module.css'
+
+/** 模型用量模板命中的计价方式对应文案 */
+const BASIS_KEYS: Record<PricingBasis, TranslationKey> = {
+  flat: 'usageBasisFlat',
+  window: 'usageBasisWindow',
+  peak: 'usageBasisPeak',
+  valley: 'usageBasisValley',
+}
 
 /** 与官网一致，按 1M 上下文估算占用比例 */
 const CONTEXT_TOKENS = 1_000_000
@@ -112,7 +120,10 @@ export const UsagePopover = ({ message }: { message: AssistantMessage }) => {
                 </strong>
               </div>
               <div className={styles.mode}>
-                {t(estimate.peak ? 'usagePeak' : 'usageOffPeak')} · {label}
+                {pricing && estimate.basis
+                  ? t(BASIS_KEYS[estimate.basis])
+                  : t(estimate.peak ? 'usagePeak' : 'usageOffPeak')}{' '}
+                · {label}
               </div>
               <div className={styles.body}>
                 <UsageRow
