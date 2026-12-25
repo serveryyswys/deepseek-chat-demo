@@ -110,6 +110,18 @@ const parsePricing = (value: unknown): ModelPricing => {
   // 时段只认 HH:MM，写错的丢掉，避免算出离谱价格
   const clock = (input: unknown): string | null =>
     typeof input === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(input) ? input : null
+  // 旧数据没有 days 字段，按每天生效处理
+  const allDays = [0, 1, 2, 3, 4, 5, 6]
+  const weekdays = (input: unknown): number[] => {
+    if (!Array.isArray(input)) {
+      return allDays
+    }
+    return [
+      ...new Set(
+        input.filter((day): day is number => Number.isInteger(day) && day >= 0 && day <= 6)
+      ),
+    ].sort((a, b) => a - b)
+  }
   const windows = Array.isArray(value.windows)
     ? value.windows.flatMap((item) => {
         if (!isRecord(item)) {
@@ -122,6 +134,7 @@ const parsePricing = (value: unknown): ModelPricing => {
         }
         return [
           {
+            days: weekdays(item.days),
             start,
             end,
             input: num(item.input),

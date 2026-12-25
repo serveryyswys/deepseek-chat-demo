@@ -46,6 +46,9 @@ declare const styles: {
   readonly spectrumGroup: string
   readonly spectrumWindow: string
   readonly spectrumWindowAdd: string
+  readonly spectrumWeekdays: string
+  readonly spectrumWeekday: string
+  readonly spectrumWeekdayActive: string
   readonly spectrumModelRow: string
 }
 export = styles

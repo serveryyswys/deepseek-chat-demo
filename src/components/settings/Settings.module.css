@@ -960,6 +960,40 @@
   margin-top: 10px;
 }
 
+/* 区间价的适用星期：七个可切换的小圆角按钮 */
+.spectrumWeekdays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.spectrumWeekday {
+  min-width: 32px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  cursor: pointer;
+
+  &:hover {
+    background-color: var(--dsw-specific-sidebar-nav-item-hover);
+  }
+}
+
+.spectrumWeekdayActive {
+  border-color: transparent;
+  background-color: var(--dsw-alias-brand-primary);
+  color: #fff;
+  font-weight: 500;
+
+  &:hover {
+    background-color: var(--dsw-alias-brand-primary);
+  }
+}
+
 /* 模型行：控件太多，改成名称一行、控件下一行，避免把名称挤成竖排 */
 .spectrumModelRow {
   flex-wrap: wrap;

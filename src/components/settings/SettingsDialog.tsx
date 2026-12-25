@@ -1718,10 +1718,15 @@ const CAPABILITY_LABELS: Record<Capability, TranslationKey> = {
 
 const WINDOW_ISSUE_LABELS: Record<WindowIssue, TranslationKey> = {
   empty: 'settingsSpectrumPriceWindowEmpty',
+  days: 'settingsSpectrumPriceWindowDaysRequired',
   invalid: 'settingsSpectrumPriceWindowInvalid',
   overlap: 'settingsSpectrumPriceWindowOverlap',
   gap: 'settingsSpectrumPriceWindowGap',
 }
+
+/** 时段默认每天生效；界面按周一到周日排列，值对应 Date.getDay() */
+const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6]
+const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0]
 
 /** 上下文窗口按 1M / 128K 显示，避免一长串数字 */
 const compactContext = (tokens: number): string => {
@@ -2260,6 +2265,40 @@ const SpectrumModelEditor = ({
                             />
                           </label>
                         </div>
+                        <div className={styles.spectrumFormRow}>
+                          <span className={styles.spectrumStackLabel}>
+                            {t('settingsSpectrumPriceWindowDays')}
+                          </span>
+                          <div className={styles.spectrumWeekdays}>
+                            {WEEKDAY_ORDER.map((day, position) => {
+                              const active = item.days.includes(day)
+                              const name = t('settingsSpectrumPriceWeekdayNames').split(',')[
+                                position
+                              ]
+                              return (
+                                <button
+                                  key={day}
+                                  type="button"
+                                  className={clsx(
+                                    styles.spectrumWeekday,
+                                    active && styles.spectrumWeekdayActive
+                                  )}
+                                  aria-pressed={active}
+                                  aria-label={name}
+                                  onClick={() =>
+                                    patchWindow({
+                                      days: active
+                                        ? item.days.filter((entry) => entry !== day)
+                                        : [...item.days, day].sort((a, b) => a - b),
+                                    })
+                                  }
+                                >
+                                  {name}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
                         <div className={styles.spectrumFormGrid}>
                           <label className={styles.spectrumFormRow}>
                             <span className={styles.spectrumStackLabel}>
@@ -2337,6 +2376,7 @@ const SpectrumModelEditor = ({
                           windows: [
                             ...draft.pricing.windows,
                             {
+                              days: [...ALL_DAYS],
                               start: '00:00',
                               end: '08:00',
                               input: draft.pricing.input,

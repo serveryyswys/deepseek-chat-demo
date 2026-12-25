@@ -13,45 +13,62 @@ const toMinutes = (value: string): number => {
 }
 
 /** 区间价时段的问题类型 */
-export type WindowIssue = 'empty' | 'invalid' | 'overlap' | 'gap'
+export type WindowIssue = 'empty' | 'days' | 'invalid' | 'overlap' | 'gap'
 
-/** 区间价时段校验：时段需首尾相接完整覆盖全天且不重合，返回问题类型，null 表示通过 */
+/** 单个时段在「当天」覆盖的分钟区间：起止相同为全天，结束早于开始跨零点拆两段 */
+const spansOf = (item: PriceWindow): { start: number; end: number }[] => {
+  const start = toMinutes(item.start)
+  const end = toMinutes(item.end)
+  if (start === end) {
+    return [{ start: 0, end: 1440 }]
+  }
+  if (start < end) {
+    return [{ start, end }]
+  }
+  // 结束是 00:00 时只覆盖到当天结束，不产生空段
+  if (end === 0) {
+    return [{ start, end: 1440 }]
+  }
+  return [
+    { start, end: 1440 },
+    { start: 0, end },
+  ]
+}
+
+/** 区间价时段校验：每一天（按适用星期）都要首尾相接覆盖全天且不重合，返回问题类型，null 表示通过 */
 export const checkWindows = (windows: PriceWindow[]): WindowIssue | null => {
   if (windows.length === 0) {
     return 'empty'
   }
   const clock = /^([01]\d|2[0-3]):[0-5]\d$/
-  const spans: { start: number; end: number }[] = []
   for (const item of windows) {
     if (!clock.test(item.start) || !clock.test(item.end)) {
       return 'invalid'
     }
-    const start = toMinutes(item.start)
-    const end = toMinutes(item.end)
-    if (start === end) {
-      return 'invalid'
-    }
-    // 结束早于开始表示跨零点，拆成两段参与覆盖检查
-    if (start < end) {
-      spans.push({ start, end })
-    } else if (end === 0) {
-      spans.push({ start, end: 1440 })
-    } else {
-      spans.push({ start, end: 1440 }, { start: 0, end })
+    if (!Array.isArray(item.days) || item.days.length === 0) {
+      return 'days'
     }
   }
-  spans.sort((a, b) => a.start - b.start)
-  let cursor = 0
-  for (const span of spans) {
-    if (span.start < cursor) {
-      return 'overlap'
+  for (let day = 0; day < 7; day += 1) {
+    const spans = windows
+      .filter((item) => item.days.includes(day))
+      .flatMap((item) => spansOf(item))
+      .sort((a, b) => a.start - b.start)
+    let cursor = 0
+    for (const span of spans) {
+      if (span.start < cursor) {
+        return 'overlap'
+      }
+      if (span.start > cursor) {
+        return 'gap'
+      }
+      cursor = span.end
     }
-    if (span.start > cursor) {
+    if (cursor !== 1440) {
       return 'gap'
     }
-    cursor = span.end
   }
-  return cursor === 1440 ? null : 'gap'
+  return null
 }
 
 /** 取某个时刻生效的单价：区间价命中某个时段就用它，没命中用常规价 */
@@ -62,11 +79,15 @@ const priceAt = (
   if (pricing.mode === 'window') {
     const date = new Date(at)
     const now = date.getHours() * 60 + date.getMinutes()
+    const day = date.getDay()
     const hit = pricing.windows.find((item) => {
+      if (!item.days.includes(day)) {
+        return false
+      }
       const start = toMinutes(item.start)
       const end = toMinutes(item.end)
       if (start === end) {
-        return false
+        return true
       }
       // 结束早于开始表示跨零点
       return start < end ? now >= start && now < end : now >= start || now < end

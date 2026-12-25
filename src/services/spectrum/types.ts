@@ -70,8 +70,10 @@ export type Currency = (typeof CURRENCIES)[number]
 export const PRICING_MODES = ['flat', 'window'] as const
 export type PricingMode = (typeof PRICING_MODES)[number]
 
-/** 区间价的一个时段：本地时间 HH:MM，含开始不含结束；结束早于开始表示跨零点 */
+/** 区间价的一个时段：本地时间 HH:MM，含开始不含结束；起止相同表示全天，结束早于开始表示跨零点 */
 export type PriceWindow = {
+  /** 生效的星期，0=周日、1=周一 … 6=周六，与 Date.getDay() 一致；按命中时刻所在的那天判断 */
+  days: number[]
   start: string
   end: string
   input: number
