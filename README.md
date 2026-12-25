@@ -150,10 +150,13 @@ SOURCE_COMMIT=$(git rev-parse --short HEAD) npm run build
 - **首次开启**：填过 DeepSeek API Key 就自动建一条 DeepSeek 提供商和两个模型（都开启）；没填就是空表。
 - **密钥**：每个提供商的密钥只存本机，不进入设置同步；模型谱本身（提供商与模型）跟着设置同步。
 - **用量模板**：每个模型可单独开启，填输入 / 输出单价，勾选「支持缓存价格」后再填缓存输入、缓存输出；计价单位可选每百万或每千 Token，换算单位默认 CNY（可切 USD）。开启后「本轮消耗」浮层按这套单价算；没开模型谱时一律按内置人民币价表算，不看模型谱留下的模板。
-- **计价模式**：按量计费与资源包用的不是同一个接口（例如 GLM Coding Plan 有独立地址，Key 也与标准 API 分开），
-  所以两者分开选：添加提供商时选「资源包」类预设即带出资源包模式，如「智谱 GLM Coding Plan」
-  （OpenAI 兼容 `https://open.bigmodel.cn/api/coding/paas/v4` 与 Anthropic `https://open.bigmodel.cn/api/anthropic` 两条）
-  和通用的「资源包（Coding Plan）」（地址自己按厂商文档填）。资源包没有余额可查，因此不查余额，
+- **计价模式**：按量计费与资源包用的不是同一个接口（例如 GLM Coding Plan、OpenCode Go 都有独立地址，
+  Key 也与按量分开），所以两者分开选：添加提供商时选「资源包」类预设即带出资源包模式，目前有
+  「智谱 GLM Coding Plan」（OpenAI 兼容 `https://open.bigmodel.cn/api/coding/paas/v4` 与 Anthropic
+  `https://open.bigmodel.cn/api/anthropic` 两条）、「MiniMax M Plan」（Anthropic `https://api.minimax.cn/anthropic/v1`
+  与 OpenAI 兼容 `https://api.minimax.cn/v1`，用订阅 Key）、「OpenCode Go」（`https://opencode.ai/inference/go`
+  下 OpenAI 兼容与 Anthropic 两条，另有按量的「OpenCode（按量）」走 `https://opencode.ai/inference`），
+  以及通用的「资源包（Coding Plan）」（地址自己按厂商文档填）。资源包没有余额可查，因此不查余额，
   直接按「防沉迷」的每日额度限制；按量计费照常查余额。
 - **TTS / ASR**：语音条目单独添加，每条可选 DeepSeek 原生接口或 OpenAI 兼容的 `audio` 接口，分别指定当前使用哪条 TTS 与 ASR；首次开启时按 DeepSeek API Key 自动补上两条 DeepSeek 语音条目。OpenAI 兼容的合成按 `response_format: pcm`（24kHz、16-bit、单声道）取流，与播放端参数一致。
 - **read 工具**：`read_image` 已整合为 `read`，按附件类型分派——图片进上下文、音频走 ASR 转写、文本给出正文，视频留待辅助模型读取；`read` 也接受图片网址，见「图片生成」。旧的 `read_image` 调用仍兼容。

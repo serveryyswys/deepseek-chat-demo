@@ -91,6 +91,30 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     group: 'aggregator',
   },
   {
+    presetId: 'opencode',
+    name: 'OpenCode（按量）',
+    protocol: 'openai-chat',
+    baseUrl: 'https://opencode.ai/inference/openai/v1',
+    group: 'aggregator',
+  },
+  {
+    // Go 套餐走独立的 inference/go 地址，与按量分开
+    presetId: 'opencode-go',
+    name: 'OpenCode Go',
+    protocol: 'openai-chat',
+    baseUrl: 'https://opencode.ai/inference/go/openai/v1',
+    group: 'aggregator',
+    billing: 'package',
+  },
+  {
+    presetId: 'opencode-go-anthropic',
+    name: 'OpenCode Go（Anthropic）',
+    protocol: 'anthropic',
+    baseUrl: 'https://opencode.ai/inference/go/anthropic/v1',
+    group: 'aggregator',
+    billing: 'package',
+  },
+  {
     presetId: 'moonshot',
     name: 'Kimi（月之暗面）',
     protocol: 'openai-chat',
@@ -157,6 +181,23 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     protocol: 'openai-chat',
     baseUrl: 'https://api.minimax.chat/v1',
     group: 'region',
+  },
+  {
+    // M Plan 用订阅 Key（sk-cp-…），与按量 Key 分开；Anthropic 协议是官方推荐接法
+    presetId: 'minimax-plan',
+    name: 'MiniMax M Plan（Anthropic）',
+    protocol: 'anthropic',
+    baseUrl: 'https://api.minimax.cn/anthropic/v1',
+    group: 'region',
+    billing: 'package',
+  },
+  {
+    presetId: 'minimax-plan-openai',
+    name: 'MiniMax M Plan（OpenAI 兼容）',
+    protocol: 'openai-chat',
+    baseUrl: 'https://api.minimax.cn/v1',
+    group: 'region',
+    billing: 'package',
   },
   {
     presetId: 'hunyuan',
