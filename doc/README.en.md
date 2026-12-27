@@ -351,6 +351,7 @@ History import/export in settings uses ZIP. Import replaces all local sessions a
 - The turn cost overlay marks the applied basis: flat, time window, peak or off-peak.
 - The model picker groups by provider and has a search box.
 - Added Rainyun (OpenAI Chat, Responses and Anthropic presets) and coding-plan presets: Zhipu GLM Coding Plan, MiniMax M Plan, OpenCode Go, OpenCode (usage) and a generic package preset; package billing is separate from usage and skips the balance query.
+- The add-provider dialog no longer shows the leftover billing selector; billing follows the chosen preset. Rainyun calls `/v1/chat/completions`, `/v1/responses` and `/v1/messages` for the three protocols.
 
 ### 1.2.0
 

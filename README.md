@@ -357,6 +357,7 @@ API Key 和设置保存在浏览器 localStorage，会话及附件原件保存�
 - 「本轮消耗」浮层标明这一轮命中的计价方式：常规价 / 区间价 / 峰价 / 谷价。
 - 模型选择面板按提供商名分组，顶部加搜索框。
 - 新增雨云提供商（OpenAI Chat、Responses、Anthropic 三个预设）与资源包预设：智谱 GLM Coding Plan、MiniMax M Plan、OpenCode Go、OpenCode（按量）与通用资源包；资源包与按量分开，不查余额。
+- 新增提供商弹层去掉遗留的计价模式选择，计价模式由所选预设带出；雨云三个协议分别走 `/v1/chat/completions`、`/v1/responses`、`/v1/messages`。
 
 ### 1.2.0
 
