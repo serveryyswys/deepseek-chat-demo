@@ -155,6 +155,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     billing: 'package',
   },
   {
+    // OpenAI 兼容：https://ai.rainyun.com/v1/chat/completions
     presetId: 'rainyun',
     name: '雨云',
     protocol: 'openai-chat',
@@ -162,7 +163,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     group: 'region',
   },
   {
-    // 雨云同一地址也提供 Responses 与 Anthropic 端点
+    // Responses：https://ai.rainyun.com/v1/responses
     presetId: 'rainyun-responses',
     name: '雨云（Responses）',
     protocol: 'openai-responses',
@@ -170,6 +171,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     group: 'region',
   },
   {
+    // Anthropic：https://ai.rainyun.com/v1/messages
     presetId: 'rainyun-anthropic',
     name: '雨云（Anthropic）',
     protocol: 'anthropic',

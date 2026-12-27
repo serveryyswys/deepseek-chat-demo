@@ -2611,20 +2611,16 @@ const SpectrumProviderDialog = ({
   const [protocol, setProtocol] = useState<ProviderConfig['protocol']>('openai-chat')
   const [baseUrl, setBaseUrl] = useState('')
   const [apiKey, setApiKey] = useState('')
-  const [billing, setBilling] = useState<BillingMode>('usage')
   const pick = (choice: ProviderPreset | 'custom') => {
     setPreset(choice)
     if (choice === 'custom') {
       setName(t('settingsSpectrumCustomProvider'))
       setProtocol('openai-chat')
       setBaseUrl('')
-      setBilling('usage')
     } else {
       setName(choice.name)
       setProtocol(choice.protocol)
       setBaseUrl(choice.baseUrl)
-      // 资源包预设自带计价模式，按量预设保持按量
-      setBilling(choice.billing ?? 'usage')
     }
   }
   const keyword = query.trim().toLowerCase()
@@ -2639,7 +2635,8 @@ const SpectrumProviderDialog = ({
       protocol,
       baseUrl: baseUrl.trim(),
       apiKey: apiKey.trim(),
-      billing,
+      // 计价模式由所选预设带出：资源包预设自带 package，其余按量计费
+      ...(preset && preset !== 'custom' && preset.billing ? { billing: preset.billing } : {}),
     })
     onCreated(id)
     onClose()
@@ -2733,21 +2730,6 @@ const SpectrumProviderDialog = ({
               }))}
               onChange={setProtocol}
             />
-          </label>
-          <label className={styles.spectrumFormRow}>
-            <span className={styles.spectrumStackLabel}>{t('settingsSpectrumBilling')}</span>
-            <Select
-              ariaLabel={t('settingsSpectrumBilling')}
-              value={billing}
-              options={BILLING_MODES.map((item) => ({
-                value: item,
-                label: t(BILLING_LABELS[item]),
-              }))}
-              onChange={(value) => setBilling(value as BillingMode)}
-            />
-            {billing !== 'usage' ? (
-              <span className={styles.spectrumHint}>{t('settingsSpectrumBillingHint')}</span>
-            ) : null}
           </label>
           <label className={styles.spectrumFormRow}>
             <span className={styles.spectrumStackLabel}>{t('settingsSpectrumBaseUrl')}</span>

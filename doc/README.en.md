@@ -69,11 +69,11 @@ SOURCE_COMMIT=$(git rev-parse --short HEAD) npm run build
 
 Other commands:
 
-| Command          | Purpose              |
-| ---------------- | -------------------- |
+| Command          | Purpose               |
+| ---------------- | --------------------- |
 | `npm run type`   | TypeScript type check |
-| `npm run lint`   | oxlint               |
-| `npm run format` | oxfmt formatting     |
+| `npm run lint`   | oxlint                |
+| `npm run format` | oxfmt formatting      |
 
 Chat uses `deepseek-flash` by default and talks to the Anthropic-compatible Messages / Files API; speech uses the ASR / TTS endpoints. Requests rely on the search, link-reading, title and `latest_reminder` extensions, so a self-hosted service must support the corresponding capabilities. The formats an attachment can actually use are validated on the server side.
 
@@ -117,23 +117,23 @@ Scrolling further reveals the rest of the list (sub-agent dispatch, AI cursor, b
 
 ![Extension switches (second half)](images/12-extensions.png)
 
-| Feature                | Description                                                                                                        |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Model & reasoning level | Shows the current model and reasoning level at the bottom-right of the composer; switch models and drag the slider |
-| Model spectrum          | Replaces the built-in models with a multi-provider list: Anthropic / OpenAI Chat / OpenAI Responses / Gemini       |
-| Model parameters        | Adds a "Model parameters" page for sampling, output, stop sequences and prompts                                    |
-| Thinking translation    | Machine-translates expanded thinking into the UI language via Google or Bing, and can switch back to the original  |
-| Suggested follow-ups    | Generates three plausible follow-up questions from the last few turns; costs one extra model call                  |
-| Deep reading            | Gives the model `read_file` and `grep` tools, and lets it page through long files by itself                       |
-| Sub-agent dispatch      | The main agent can dispatch sub-agents for parallel research, independent verification and bounded-scope subtasks   |
-| AI cursor               | Lets the model revise its own sentences and move the cursor back to continue an earlier paragraph                  |
-| Branch button           | "Branch into a new chat" in the answer toolbar, copying all versions into a new session titled " -branch"          |
-| Text shutter            | Content wrapped in `!like this!` is masked by default and revealed on click                                           |
-| Service cards           | The model returns `<card>{json}</card>`, rendered as time / location / balance cards                                  |
-| Balance query           | The model can call `query_balance` for the current provider and report it as a card or in prose                     |
-| Image generation        | The model can generate or edit images, stored in a local gallery; web images can be pulled into context            |
-| Gallery                 | A "Gallery" settings page to browse, filter, bulk-download and delete local images                                 |
-| Better web search       | Search has four modes (off / smart / standard / strict); strict requires at least one retrieval per turn            |
+| Feature                 | Description                                                                                                            |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Model & reasoning level | Shows the current model and reasoning level at the bottom-right of the composer; switch models and drag the slider     |
+| Model spectrum          | Replaces the built-in models with a multi-provider list: Anthropic / OpenAI Chat / OpenAI Responses / Gemini           |
+| Model parameters        | Adds a "Model parameters" page for sampling, output, stop sequences and prompts                                        |
+| Thinking translation    | Machine-translates expanded thinking into the UI language via Google or Bing, and can switch back to the original      |
+| Suggested follow-ups    | Generates three plausible follow-up questions from the last few turns; costs one extra model call                      |
+| Deep reading            | Gives the model `read_file` and `grep` tools, and lets it page through long files by itself                            |
+| Sub-agent dispatch      | The main agent can dispatch sub-agents for parallel research, independent verification and bounded-scope subtasks      |
+| AI cursor               | Lets the model revise its own sentences and move the cursor back to continue an earlier paragraph                      |
+| Branch button           | "Branch into a new chat" in the answer toolbar, copying all versions into a new session titled " -branch"              |
+| Text shutter            | Content wrapped in `!like this!` is masked by default and revealed on click                                            |
+| Service cards           | The model returns `<card>{json}</card>`, rendered as time / location / balance cards                                   |
+| Balance query           | The model can call `query_balance` for the current provider and report it as a card or in prose                        |
+| Image generation        | The model can generate or edit images, stored in a local gallery; web images can be pulled into context                |
+| Gallery                 | A "Gallery" settings page to browse, filter, bulk-download and delete local images                                     |
+| Better web search       | Search has four modes (off / smart / standard / strict); strict requires at least one retrieval per turn               |
 | Collaborative storage   | Syncs sessions and attachments to S3-compatible storage with per-device merge, concurrency, recovery and settings sync |
 
 ---
@@ -146,7 +146,7 @@ The screenshot shows a real setup: one DeepSeek provider with `deepseek-flash` a
 
 Turning on **Settings → Extensions → Model spectrum** adds a "Model spectrum" page and hides the API Key entry under Data management.
 
-- **Provider** = protocol + endpoint + your own key. Built-ins include DeepSeek, OpenAI, Anthropic and Gemini, aggregators such as OpenRouter, SiliconFlow, 302.AI and AiHubMix, and regional platforms such as Kimi, Zhipu, Qwen, Doubao, MiniMax, Hunyuan, Baichuan and Rainyun (OpenAI Chat, Responses and Anthropic presets on `https://ai.rainyun.com/v1`). Package presets such as Zhipu GLM Coding Plan, MiniMax M Plan, OpenCode Go and OpenCode (usage) are kept separate from usage billing and skip the balance query.
+- **Provider** = protocol + endpoint + your own key. Built-ins include DeepSeek, OpenAI, Anthropic and Gemini, aggregators such as OpenRouter, SiliconFlow, 302.AI and AiHubMix, and regional platforms such as Kimi, Zhipu, Qwen, Doubao, MiniMax, Hunyuan, Baichuan and Rainyun. Rainyun has one preset per protocol: OpenAI-compatible calls `https://ai.rainyun.com/v1/chat/completions`, Responses calls `https://ai.rainyun.com/v1/responses`, and Anthropic calls `https://ai.rainyun.com/v1/messages` (the endpoint field is `https://ai.rainyun.com/v1` for all three). Package presets such as Zhipu GLM Coding Plan, MiniMax M Plan, OpenCode Go and OpenCode (usage) are kept separate from usage billing and skip the balance query.
 - **Protocols**: `anthropic` (DeepSeek's native one), `openai-chat`, `openai-responses` and `gemini`. A conversation works the same way under all four; only the endpoint behind it differs.
 - **Models** are referenced as `provider/modelId` and can be enabled or disabled individually, with their own context size and maximum thinking level. Known models get their context and thinking level filled in; unknown ones default to **8K context and level 3**, and every value stays editable.
 - **First activation**: if a DeepSeek API Key was already entered, one DeepSeek provider and two models (both enabled) are created automatically; otherwise the table stays empty.
@@ -170,15 +170,15 @@ Turning on **Settings → Extensions → Model parameters** adds a "Model parame
 
 - **Independent of the master switch**: custom prompt (appended after the default system prompt, main chat only) and content safety checking.
 - - **Behind the master switch**: when "Enable custom model parameters" is off, the following fields are greyed out and not sent; the server defaults apply.
-The table below is the sample-output field, shared by every protocol:
+    The table below is the sample-output field, shared by every protocol:
 - **Fields depend on the protocol**: while configuring a single model in the model spectrum, only the parameters that protocol actually understands are shown. Anthropic exposes `temperature`, `top_p`, `top_k` and `stop_sequences`, plus `reasoning_effort` (low / high / max) and `thinking.budget_tokens` (1024–65536) when the model supports thinking; OpenAI Chat exposes `temperature`, `top_p`, `top_k`, `stop`, `seed` and `reasoning_effort`; OpenAI Responses uses `reasoning.effort` (low / medium / high); Gemini uses `thinkingConfig.thinkingBudget` (0–65536).
 
-| Parameter    | Field            | Range                           |
-| ------------ | ---------------- | ------------------------------- |
-| Temperature  | `temperature`    | 0–2, ignored in thinking mode   |
-| Nucleus      | `top_p`          | 0–1, usually tune only one      |
-| Max output   | `max_tokens`     | 1–393216 tokens                 |
-| Stop words   | `stop_sequences` | One per line                    |
+| Parameter   | Field            | Range                         |
+| ----------- | ---------------- | ----------------------------- |
+| Temperature | `temperature`    | 0–2, ignored in thinking mode |
+| Nucleus     | `top_p`          | 0–1, usually tune only one    |
+| Max output  | `max_tokens`     | 1–393216 tokens               |
+| Stop words  | `stop_sequences` | One per line                  |
 
 - **Extra reminders**: the same page toggles "current time, region, model name, user name, birthday"; disabled items are not included in the reminder line sent with requests. The user name and birthday must be filled in yourself — left empty, nothing is provided. Time comes from the local clock and can be "date / rough time (to the hour) / exact time (to the second)", defaulting to date.
 - **Pretend to be Claude**: a gimmick. For a DeepSeek model under the Anthropic protocol it can be enabled per model; without the spectrum the same switch stays on this page. When on, the system prompt says "developed by Anthropic" while the custom prompt is still appended. It only changes the wording, not the model or endpoint requested.
@@ -197,7 +197,7 @@ With **Extensions → Service cards** on, just ask "what time is it", "what's th
 
 The card layout depends on the content:
 
-- **Time**: a large clock, the place and time zone, the date, and a dial on the right. For an accurate clock, turn on **Provide current time** under Model parameters and pick *approximate* or *precise*; then choose a province and city in General settings so the card can show the region and time zone.
+- **Time**: a large clock, the place and time zone, the date, and a dial on the right. For an accurate clock, turn on **Provide current time** under Model parameters and pick _approximate_ or _precise_; then choose a province and city in General settings so the card can show the region and time zone.
 - **Location**: label, place, address and coordinates as text only — no map.
 - **Balance**: account, amount and currency, turning red when the balance is low.
 - **Generic**: anything else is shown as a title plus a few key/value rows, e.g. weather (today, tomorrow, temperature, tips, what to wear) or notes about a place.
@@ -248,11 +248,11 @@ Turning on **Settings → Extensions → Image generation** adds an "Image gener
 
 Turning on **Settings → Extensions → Better web search** turns the composer's search button into a four-state picker. Each click moves to the next mode, and the button's label and icon show the current one:
 
-| Mode         | Behaviour                                                                       |
-| ------------ | ------------------------------------------------------------------------------- |
-| Off          | No search tool is declared; the model cannot go online                          |
-| Smart search | Original semantics: the search tool is handed to the model, which decides      |
-| Standard     | Search becomes a function tool `web_search` the model calls; the client runs it |
+| Mode         | Behaviour                                                                                          |
+| ------------ | -------------------------------------------------------------------------------------------------- |
+| Off          | No search tool is declared; the model cannot go online                                             |
+| Smart search | Original semantics: the search tool is handed to the model, which decides                          |
+| Standard     | Search becomes a function tool `web_search` the model calls; the client runs it                    |
 | Strict       | Unless a retrieval or visit happens in the turn, the client clears the answer and forces one retry |
 
 ![Search mode: standard](images/15-search-mode-standard.png)
