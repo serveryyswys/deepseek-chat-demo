@@ -22,10 +22,12 @@ The UI comes straight from the official project: identical colours, layout and c
 
 This repository is a fork of the official DeepSeek [chat-demo](https://github.com/deepseek-ai/chat-demo) v0.1.4, sharing the same code base. The whole app is **a pure static page**: it has no backend of its own — the browser talks directly to whichever API service you configure — and you can also just double-click `index.html` to use it offline.
 
-Two things changed: **details restored to match the official website**, and **extensions the official build doesn't have**. Current version: **1.2.0**.
+Two things changed: **details restored to match the official website**, and **extensions the official build doesn't have**. Current version: **1.3.0**.
 
 - The model spectrum was reorganised into two levels: "provider source → model"; search sources, speech entries and auxiliary models each got their own page.
 - Added image generation, a gallery, service cards, a text shutter, balance queries and "configure search providers".
+- Usage templates support flat, time-window and peak / off-peak pricing, and the turn cost overlay marks which basis applied.
+- The model picker groups by provider and has a search box; added Rainyun and coding-plan presets.
 - Read-aloud now strips markup before synthesising speech.
 
 ## Quick start
@@ -144,12 +146,16 @@ The screenshot shows a real setup: one DeepSeek provider with `deepseek-flash` a
 
 Turning on **Settings → Extensions → Model spectrum** adds a "Model spectrum" page and hides the API Key entry under Data management.
 
-- **Provider** = protocol + endpoint + your own key. Built-ins include DeepSeek, OpenAI, Anthropic and Gemini, aggregators such as OpenRouter, SiliconFlow, 302.AI and AiHubMix, and regional platforms such as Kimi, Zhipu, Qwen, Doubao, MiniMax, Hunyuan and Baichuan.
+- **Provider** = protocol + endpoint + your own key. Built-ins include DeepSeek, OpenAI, Anthropic and Gemini, aggregators such as OpenRouter, SiliconFlow, 302.AI and AiHubMix, and regional platforms such as Kimi, Zhipu, Qwen, Doubao, MiniMax, Hunyuan, Baichuan and Rainyun (OpenAI Chat, Responses and Anthropic presets on `https://ai.rainyun.com/v1`). Package presets such as Zhipu GLM Coding Plan, MiniMax M Plan, OpenCode Go and OpenCode (usage) are kept separate from usage billing and skip the balance query.
 - **Protocols**: `anthropic` (DeepSeek's native one), `openai-chat`, `openai-responses` and `gemini`. A conversation works the same way under all four; only the endpoint behind it differs.
 - **Models** are referenced as `provider/modelId` and can be enabled or disabled individually, with their own context size and maximum thinking level. Known models get their context and thinking level filled in; unknown ones default to **8K context and level 3**, and every value stays editable.
 - **First activation**: if a DeepSeek API Key was already entered, one DeepSeek provider and two models (both enabled) are created automatically; otherwise the table stays empty.
 - **Keys**: each provider's key is stored locally only and never enters settings sync; the spectrum itself (providers and models) does sync.
+- **Model picker**: grouped by provider name with a search box on top, matching model names or IDs.
 - **Usage template**: opt-in per model. Enter input/output prices, tick "supports cache pricing" to also enter cache input/output prices; the unit can be per million or per thousand tokens, with CNY (or USD) as the conversion currency. When enabled, the "turn cost" overlay uses these prices; without the spectrum everything is priced with the built-in CNY table.
+- **Time windows**: pick "Flat", "Time windows" or "Peak / off-peak" as the pricing mode. Time windows let you add several windows, each with its own prices and weekdays; matching uses local time and the weekday (start inclusive, end exclusive; equal start and end means the whole day; an end earlier than the start crosses midnight). Saving requires every day to be covered end to end from 00:00 to 24:00 with no gaps or overlaps.
+- **Peak / off-peak**: enter a peak price and an off-peak price; add any number of peak weekday + time windows; matching any peak window uses the peak price and everything else falls back to the off-peak price. Each peak window must select at least one weekday.
+- **Turn cost overlay**: with the usage template enabled, the overlay states which basis applied — flat, time window, peak or off-peak; without the spectrum it keeps showing the built-in peak / off-peak table.
 - **Billing mode**: a provider can be marked "usage" or "package". Package plans have no balance to query, so the balance query is skipped and a daily quota applies instead.
 - **TTS / ASR**: speech entries are added separately, each either DeepSeek native or an OpenAI-compatible `audio` endpoint; choose which TTS and which ASR are active. On first activation two DeepSeek speech entries are created from the DeepSeek API Key. OpenAI-compatible synthesis streams `response_format: pcm` (24 kHz, 16-bit, mono) to match the player.
 - **The `read` tool**: `read_image` was folded into `read`, which dispatches by attachment type — images enter the context, audio goes through ASR, text returns its body, video is left to auxiliary models. `read` also accepts image URLs (see "Image generation"). Old `read_image` calls still work.
@@ -336,6 +342,15 @@ History import/export in settings uses ZIP. Import replaces all local sessions a
 ![About](images/03-about.png)
 
 ## Changelog
+
+### 1.3.0
+
+- Usage templates gained a pricing mode: flat, time windows or peak / off-peak.
+- Time windows allow several windows, each with its own prices and weekdays; matching uses local time and the weekday, equal start and end means the whole day, and saving requires each day to be covered end to end without overlaps.
+- Peak / off-peak takes a peak price and an off-peak price, with any number of peak weekday + time windows; matching any peak window uses the peak price and everything else falls back to the off-peak price.
+- The turn cost overlay marks the applied basis: flat, time window, peak or off-peak.
+- The model picker groups by provider and has a search box.
+- Added Rainyun (OpenAI Chat, Responses and Anthropic presets) and coding-plan presets: Zhipu GLM Coding Plan, MiniMax M Plan, OpenCode Go, OpenCode (usage) and a generic package preset; package billing is separate from usage and skips the balance query.
 
 ### 1.2.0
 
